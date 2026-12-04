@@ -147,6 +147,7 @@ public final class BedrockPackCompiler {
         return this;
     }
     private SkinCache skins;
+    private boolean discoverDatapackHeads;
 
     /**
      * The player heads the server shows ({@code PlayerHeads}): their skins (hashes) and user names go into the pack
@@ -158,6 +159,7 @@ public final class BedrockPackCompiler {
         this.headSkins = skins == null ? Set.of() : new java.util.TreeSet<>(skins);
         this.headNames = names == null ? Set.of() : new java.util.TreeSet<>(names);
         this.skins = skinCache == null ? null : new SkinCache(skinCache, download);
+        this.discoverDatapackHeads = download;
         return this;
     }
     private boolean pocketJavaLayout = true;
@@ -210,6 +212,25 @@ public final class BedrockPackCompiler {
     private BuildResult build(ResourceIndex resources, List<CustomItemDescriptor> liveItems,
                               VanillaAssetCache vanillaAssets) throws IOException {
         TextureAnimation.MODE.set(TextureAnimation.Mode.of(config.animatedTextures()));
+        var datapack = com.siberanka.twilight.source.DatapackItemCollector.collect(resources);
+        List<CustomItemDescriptor> combined = new ArrayList<>(liveItems);
+        combined.addAll(datapack.items());
+        liveItems = combined;
+        if (displayedItems != null) {
+            Set<String> merged = new java.util.TreeSet<>(displayedItems);
+            merged.addAll(datapack.displayModels());
+            displayedItems = merged;
+        }
+        if (discoverDatapackHeads) {
+            Set<String> merged = new java.util.LinkedHashSet<>(new java.util.TreeSet<>(datapack.heads()));
+            merged.addAll(headSkins);
+            headSkins = merged;
+            // Precompile skull display variants; actual transforms remain runtime-driven.
+            Set<String> own = new java.util.TreeSet<>(displayedOwn);
+            for (String hash : datapack.heads().stream().sorted().limit(com.siberanka.twilight.geyser.CustomSkulls.MAX).toList())
+                own.add("head=" + hash);
+            displayedOwn = own;
+        }
         List<ItemCandidate> candidates = new ItemCandidateCollector(resources).collect(liveItems);
         JavaModelResolver resolver = new JavaModelResolver(resources, vanillaAssets);
         VanillaItemReference vanillaItems = new VanillaItemReference(resources, vanillaAssets);
@@ -217,7 +238,7 @@ public final class BedrockPackCompiler {
         JsonObject textureData = new JsonObject();
         JsonObject mappedItems = new JsonObject();
         List<String> problems = new ArrayList<>();
-        List<String> notices = new ArrayList<>();
+        List<String> notices = new ArrayList<>(datapack.notices());
         DisplayEntityResources displays = new DisplayEntityResources();
         DisplayModels displayModels = new DisplayModels(resources, vanillaAssets, resolver);
         int converted = 0, threeDimensional = 0, displayOnly = 0;
@@ -551,6 +572,9 @@ public final class BedrockPackCompiler {
         writeZip(pack, packFiles);
         Files.write(staging.resolve("custom_mappings/geyser_item_mappings.json"), jsonBytes(mappings));
         JsonObject report = new JsonObject();
+        report.addProperty("datapack_items", datapack.items().size());
+        report.addProperty("datapack_display_models", datapack.displayModels().size());
+        report.addProperty("datapack_heads", datapack.heads().size());
         report.addProperty("candidates", candidates.size());
         report.addProperty("converted", converted);
         report.addProperty("three_dimensional", threeDimensional);

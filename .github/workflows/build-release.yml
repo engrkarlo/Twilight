@@ -2,6 +2,8 @@ name: Build and Release
 
 on:
   workflow_dispatch:
+  push:
+    branches: [datapack-discovery]
 
 permissions:
   contents: read

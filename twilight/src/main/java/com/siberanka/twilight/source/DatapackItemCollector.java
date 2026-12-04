@@ -1,0 +1,185 @@
+/* Copyright (c) 2026 siberanka. Twilight License (PolyForm Noncommercial 1.0.0 + terms), see LICENSE.
+ * Datapack discovery additions for the Twilight fork. */
+package com.siberanka.twilight.source;
+
+import com.google.gson.*;
+import com.siberanka.twilight.integration.heads.HeadSources;
+import java.io.IOException;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/** Static discovery only: never runs a datapack function or grants an item. */
+public final class DatapackItemCollector {
+    private static final long MAX_FILE = 2L * 1024 * 1024;
+    private static final long MAX_TOTAL = 64L * 1024 * 1024;
+    private static final int MAX_ITEMS = 8192;
+    private static final Pattern ID = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
+    // Literal serialized ItemStacks, with id and optional count before components.
+    private static final Pattern STACK = Pattern.compile("\\{\\s*[\"']?id[\"']?\\s*:\\s*[\"']?((?:minecraft:)?[a-z0-9_]+)[\"']?\\s*,\\s*(?:[\"']?count[\"']?\\s*:\\s*\\d+[bBsS]?\\s*,\\s*)?[\"']?components[\"']?\\s*:\\s*\\{\\s*[\"']?(?:minecraft:)?item_model[\"']?\\s*:\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)[\"']?");
+    private static final Pattern COMPONENT_ITEM = Pattern.compile("\\b((?:minecraft:)?[a-z0-9_]+)\\[\\s*(?:minecraft:)?item_model\\s*=\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)[\"']?");
+    private final ResourceIndex resources;
+    private final Map<String, CustomItemDescriptor> items = new TreeMap<>();
+    private final Set<String> displayModels = new TreeSet<>(), heads = new TreeSet<>();
+    private final List<String> notices = new ArrayList<>();
+
+    public record Result(List<CustomItemDescriptor> items, Set<String> displayModels,
+                         Set<String> heads, List<String> notices) {}
+
+    private DatapackItemCollector(ResourceIndex resources) { this.resources = resources; }
+
+    public static Result collect(ResourceIndex resources) throws IOException {
+        return new DatapackItemCollector(resources).collect();
+    }
+
+    private Result collect() throws IOException {
+        long total = 0;
+        for (String path : resources.pathsStartingWith("data/")) {
+            boolean function = path.endsWith(".mcfunction");
+            boolean json = path.endsWith(".json") && (path.contains("/loot_table/") || path.contains("/loot_tables/")
+                    || path.contains("/recipe/") || path.contains("/recipes/")
+                    || path.contains("/item_modifier/") || path.contains("/item_modifiers/"));
+            if (!function && !json) continue;
+            var asset = resources.find(path).orElseThrow();
+            if (asset.size() > MAX_FILE || total + asset.size() > MAX_TOTAL) {
+                note("datapack discovery: size limit skipped " + path);
+                continue;
+            }
+            total += asset.size();
+            String source = asset.readUtf8();
+            if (function) {
+                for (String line : source.split("\\R")) {
+                    if (line.stripLeading().startsWith("#")) continue;
+                    heads.addAll(HeadSources.literalSkins(line));
+                    if (!line.contains("item_model")) continue;
+                    for (Pattern pattern : List.of(STACK, COMPONENT_ITEM)) {
+                        var matcher = pattern.matcher(line);
+                        while (matcher.find()) {
+                            String base = qualify(matcher.group(1)), model = qualify(matcher.group(2));
+                            add(base, model, null, path);
+                            if (line.contains("item_display")) displayModels.add("model=" + model);
+                        }
+                    }
+                }
+            } else {
+                try {
+                    JsonElement tree = JsonParser.parseString(source);
+                    heads.addAll(HeadSources.literalSkins(source));
+                    visit(tree, List.of(), path, 0);
+                } catch (RuntimeException invalid) {
+                    note("datapack discovery: could not parse " + path);
+                }
+            }
+        }
+        return new Result(List.copyOf(items.values()), Set.copyOf(displayModels), Set.copyOf(heads), List.copyOf(notices));
+    }
+
+    private void visit(JsonElement element, List<JsonObject> inherited, String path, int depth) throws IOException {
+        if (depth > 64 || element == null || element.isJsonNull()) return;
+        if (element.isJsonArray()) {
+            for (JsonElement child : element.getAsJsonArray()) visit(child, inherited, path, depth + 1);
+            return;
+        }
+        if (!element.isJsonObject()) return;
+        JsonObject object = element.getAsJsonObject();
+        List<JsonObject> modifiers = new ArrayList<>();
+        for (String key : List.of("functions", "modifier", "modifiers"))
+            components(object.get(key), modifiers, new HashSet<>(), depth + 1);
+        modifiers.addAll(inherited); // entry modifiers run before pool/table modifiers
+        String base = null;
+        if ("minecraft:item".equals(qualify(string(object, "type")))) base = string(object, "name");
+        if (base == null && object.has("components")) {
+            base = string(object, "id");
+            if (base == null) base = string(object, "item");
+        }
+        if (base != null) {
+            List<JsonObject> all = new ArrayList<>();
+            if (object.has("components") && object.get("components").isJsonObject())
+                all.add(object.getAsJsonObject("components"));
+            all.addAll(modifiers);
+            // Keep conditional alternatives rather than assuming mutually exclusive loot conditions are true.
+            for (JsonObject component : all) {
+                String model = component(component, "item_model");
+                if (model == null) continue;
+                JsonObject equipment = equipment(component);
+                if (equipment == null)
+                    for (JsonObject other : all) if ((equipment = equipment(other)) != null) break;
+                add(qualify(base), qualify(model), equipment, path);
+            }
+        }
+        for (var entry : object.entrySet()) {
+            if (Set.of("components", "functions", "modifier", "modifiers").contains(entry.getKey())) continue;
+            visit(entry.getValue(), modifiers, path, depth + 1);
+        }
+    }
+
+    private void components(JsonElement element, List<JsonObject> out, Set<String> active, int depth) throws IOException {
+        if (depth > 64 || element == null || element.isJsonNull()) return;
+        if (element.isJsonArray()) {
+            for (JsonElement child : element.getAsJsonArray()) components(child, out, active, depth + 1);
+        } else if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+            reference(element.getAsString(), out, active, depth);
+        } else if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            String kind = qualify(string(object, "function"));
+            if (kind == null) kind = qualify(string(object, "type"));
+            if ("minecraft:set_components".equals(kind) && object.has("components") && object.get("components").isJsonObject())
+                out.add(object.getAsJsonObject("components"));
+            if ("minecraft:reference".equals(kind)) reference(string(object, "name"), out, active, depth);
+            for (String key : List.of("functions", "modifier", "modifiers"))
+                components(object.get(key), out, active, depth + 1);
+        }
+    }
+
+    private void reference(String name, List<JsonObject> out, Set<String> active, int depth) throws IOException {
+        String id = qualify(name);
+        if (id == null || !active.add(id)) return;
+        try {
+            String[] parts = id.split(":", 2);
+            for (String folder : List.of("item_modifier", "item_modifiers")) {
+                var file = resources.find("data/" + parts[0] + "/" + folder + "/" + parts[1] + ".json");
+                if (file.isEmpty() || file.get().size() > MAX_FILE) continue;
+                try { components(JsonParser.parseString(file.get().readUtf8()), out, active, depth + 1); }
+                catch (RuntimeException invalid) { note("datapack discovery: invalid item modifier " + id); }
+                break;
+            }
+        } finally { active.remove(id); }
+    }
+
+    private void add(String base, String model, JsonObject equipment, String path) {
+        if (base == null || model == null || !base.startsWith("minecraft:") || base.equals("minecraft:air")) return;
+        String[] parts = model.split(":", 2);
+        if (resources.find("assets/" + parts[0] + "/items/" + parts[1] + ".json").isEmpty()) return;
+        Optional<CustomItemDescriptor.Equipment> worn = Optional.empty();
+        if (equipment != null) {
+            String slot = string(equipment, "slot");
+            if (slot != null && CustomItemDescriptor.Equipment.SLOTS.contains(slot))
+                worn = Optional.of(new CustomItemDescriptor.Equipment(slot,
+                        Optional.ofNullable(qualify(string(equipment, "asset_id")))));
+        }
+        String key = base + "|" + model;
+        if (!items.containsKey(key) && items.size() >= MAX_ITEMS) {
+            note("datapack discovery: item limit reached");
+            return;
+        }
+        var descriptor = new CustomItemDescriptor("datapack:" + path.split("/")[1], base, Optional.of(model),
+                OptionalInt.empty(), model, worn);
+        items.merge(key, descriptor, (a, b) -> a.equipment().isEmpty() && b.equipment().isPresent() ? b : a);
+    }
+
+    private void note(String message) { if (notices.size() < 100 && !notices.contains(message)) notices.add(message); }
+    private static JsonObject equipment(JsonObject components) {
+        JsonElement e = components.has("minecraft:equippable") ? components.get("minecraft:equippable") : components.get("equippable");
+        return e != null && e.isJsonObject() ? e.getAsJsonObject() : null;
+    }
+    private static String component(JsonObject object, String key) {
+        return string(object, object.has("minecraft:" + key) ? "minecraft:" + key : key);
+    }
+    private static String string(JsonObject object, String key) {
+        JsonElement e = object.get(key);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() ? e.getAsString() : null;
+    }
+    private static String qualify(String value) {
+        if (value == null || !ID.matcher(value).matches() || value.contains("..")) return null;
+        return value.contains(":") ? value : "minecraft:" + value;
+    }
+}

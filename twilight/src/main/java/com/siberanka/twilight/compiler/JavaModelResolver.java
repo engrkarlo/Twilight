@@ -136,7 +136,7 @@ final class JavaModelResolver {
         synchronized (repairs) { return List.copyOf(repairs.values()); }
     }
 
-    private static ResolvedJavaModel merge(List<ResolvedJavaModel> models) {
+    static ResolvedJavaModel merge(List<ResolvedJavaModel> models) {
         com.google.gson.JsonArray elements = new com.google.gson.JsonArray();
         Map<String, String> textures = new LinkedHashMap<>();
         JsonObject display = new JsonObject();

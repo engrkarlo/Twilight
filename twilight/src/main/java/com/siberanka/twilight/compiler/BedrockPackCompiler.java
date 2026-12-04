@@ -227,7 +227,7 @@ public final class BedrockPackCompiler {
             headSkins = merged;
             // Precompile skull display variants; actual transforms remain runtime-driven.
             Set<String> own = new java.util.TreeSet<>(displayedOwn);
-            for (String hash : datapack.heads().stream().sorted().limit(com.siberanka.twilight.geyser.CustomSkulls.MAX).toList())
+            for (String hash : datapack.displayHeads().stream().sorted().limit(256).toList())
                 own.add("head=" + hash);
             displayedOwn = own;
         }

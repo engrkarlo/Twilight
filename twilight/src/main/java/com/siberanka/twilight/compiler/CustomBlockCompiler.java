@@ -79,6 +79,10 @@ final class CustomBlockCompiler {
         leaves.put("persistent", BOOLEAN);
         leaves.put("waterlogged", BOOLEAN);
         blocks.put("oak_leaves", leaves);
+        blocks.put("chorus_flower", Map.of("age", range(0, 5)));
+        Map<String, List<String>> chorus = new TreeMap<>();
+        for (String face : SIX_FACES) chorus.put(face, BOOLEAN);
+        blocks.put("chorus_plant", chorus);
         BLOCKS = java.util.Collections.unmodifiableMap(blocks);
     }
 
@@ -129,6 +133,7 @@ final class CustomBlockCompiler {
         int conflicts = 0;
         for (Map.Entry<String, Map<String, List<String>>> block : BLOCKS.entrySet()) {
             Map<String, Variant> states = new LinkedHashMap<>();
+            Map<Variant, ResolvedJavaModel> multipartModels = new LinkedHashMap<>();
             String path = "assets/minecraft/blockstates/" + block.getKey() + ".json";
             // Content plugins each write their own states into the same file; Java uses the effective pack, the
             // others' states are merged in (the effective pack wins where two define the same state).
@@ -141,12 +146,29 @@ final class CustomBlockCompiler {
                     continue;
                 }
                 if (root.has("multipart") && !root.has("variants")) {
-                    notices.add(path + " from " + asset.source().provider() + " uses multipart; its custom blocks keep the vanilla look on Bedrock");
+                    List<String> expanded = expand(block.getValue(), "");
+                    if (expanded.size() > 4096 || !root.get("multipart").isJsonArray()) {
+                        notices.add(path + ": unsupported multipart domain");
+                        continue;
+                    }
+                    notices.add(path + ": multipart uses stable highest-weight alternatives; UV locking is approximate");
+                    for (String state : expanded) {
+                        if (states.containsKey(state)) continue;
+                        try {
+                            ResolvedJavaModel composite = MultipartBlockModels.resolve(root.getAsJsonArray("multipart"), state, resolver);
+                            if (composite == null) continue;
+                            Variant variant = new Variant("twilight:multipart/" + name(block.getKey(), state), 0, 0, false);
+                            multipartModels.put(variant, composite);
+                            states.put(state, variant);
+                        } catch (IOException | RuntimeException invalid) {
+                            notices.add(path + " [" + state + "]: multipart model skipped: " + invalid.getMessage());
+                        }
+                    }
                     continue;
                 }
                 if (!root.has("variants") || !root.get("variants").isJsonObject()) continue;
                 for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("variants").entrySet()) {
-                    Variant variant = variant(entry.getValue());
+                    Variant variant = variant(block.getKey().equals("chorus_flower") ? MultipartBlockModels.choose(entry.getValue()) : entry.getValue());
                     if (variant == null) continue;
                     List<String> expanded = expand(block.getValue(), entry.getKey());
                     if (expanded == null) {
@@ -164,7 +186,7 @@ final class CustomBlockCompiler {
                 Variant variant = state.getValue();
                 Look look = looks.get(variant);
                 if (look == null && !looks.containsKey(variant)) {
-                    look = look(block.getKey(), variant);
+                    look = look(block.getKey(), variant, multipartModels.get(variant));
                     looks.put(variant, look);
                 }
                 if (look == null) continue;
@@ -266,10 +288,10 @@ final class CustomBlockCompiler {
             "oak_leaves", Map.of(0, 0xFF77AB2F),
             "sugar_cane", Map.of(0, 0xFF91BD59));
 
-    private Look look(String block, Variant variant) {
+    private Look look(String block, Variant variant, ResolvedJavaModel precompiled) {
         ResolvedJavaModel model;
         try {
-            model = resolver.resolve(variant.model(), true);
+            model = precompiled == null ? resolver.resolve(variant.model(), true) : precompiled;
         } catch (IOException missing) {
             notices.add("custom block model " + variant.model() + ": " + missing.getMessage() + "; Bedrock keeps the vanilla block");
             return null;
@@ -412,6 +434,15 @@ final class CustomBlockCompiler {
         if (block.equals("tripwire")) {
             boolean attached = properties.contains("attached=true");
             selection = BedrockPackCompiler.numberArray(-8, attached ? 1 : 0, -8, 16, attached ? 1.5 : 8, 16);
+        } else if (block.equals("chorus_plant")) {
+            selection = BedrockPackCompiler.numberArray(-8, 0, -8, 16, 16, 16);
+            collision.add(BedrockPackCompiler.numberArray(-6, 2, -6, 12, 12, 12));
+            if (properties.contains("up=true")) collision.add(BedrockPackCompiler.numberArray(-6, 14, -6, 12, 2, 12));
+            if (properties.contains("down=true")) collision.add(BedrockPackCompiler.numberArray(-6, 0, -6, 12, 2, 12));
+            if (properties.contains("north=true")) collision.add(BedrockPackCompiler.numberArray(-6, 2, -8, 12, 12, 2));
+            if (properties.contains("south=true")) collision.add(BedrockPackCompiler.numberArray(-6, 2, 6, 12, 12, 2));
+            if (properties.contains("east=true")) collision.add(BedrockPackCompiler.numberArray(-8, 2, -6, 2, 12, 12));
+            if (properties.contains("west=true")) collision.add(BedrockPackCompiler.numberArray(6, 2, -6, 2, 12, 12));
         } else if (block.equals("cactus")) {
             // Java: outline 1..15 x 0..16 x 1..15, collision one pixel lower and inset like the outline.
             selection = BedrockPackCompiler.numberArray(-7, 0, -7, 14, 16, 14);

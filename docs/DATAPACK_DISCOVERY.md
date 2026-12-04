@@ -6,6 +6,8 @@ This milestone discovers literal modern item model components in loot tables, re
 
 No datapack commands are executed. The existing strict conversion and deployment policy is retained. Use twilight convert, inspect build-report.json, and restart after registration changes. Enable geyser.elytra-per-player for experimental per-wearer wings. Existing settings are not overwritten.
 
-Limitations: dynamic macros, arbitrary SNBT, component patches through storage, native Animated Java rigs, multipart/chorus block states, mob texture selection, biome ambience, and actual visual parity still require further work. Static discovery does not prove that each discovered item can be rendered. Spinning heads require runtime display translation and live verification. Existing upstream license and attribution remain unchanged.
+Limitations: dynamic macros, arbitrary SNBT, component patches through storage, native Animated Java rigs, full-fidelity multipart UV locking/weighted variations and oversized chorus flower geometry, mob texture selection, biome ambience, and actual visual parity still require further work. Static discovery does not prove that each discovered item can be rendered. Spinning heads require runtime display translation and live verification. Existing upstream license and attribution remain unchanged.
 
 Do not deploy an untested build over a working server. Run the build workflow and test with official Geyser on a staging server.
+
+Experimental multipart block compilation now expands supported carrier states, including the 64 chorus plant connection states and six chorus flower ages. Stable highest-weight choices approximate Java's random model variants; UV locking and geometry size remain Bedrock limitations. The existing vanilla-override setting is respected. Skull display precompilation is limited to 256 literal item-display profiles; other discovered skulls are registered through the existing custom-skull path.

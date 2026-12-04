@@ -19,11 +19,11 @@ public final class DatapackItemCollector {
     private static final Pattern COMPONENT_ITEM = Pattern.compile("\\b((?:minecraft:)?[a-z0-9_]+)\\[\\s*(?:minecraft:)?item_model\\s*=\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)[\"']?");
     private final ResourceIndex resources;
     private final Map<String, CustomItemDescriptor> items = new TreeMap<>();
-    private final Set<String> displayModels = new TreeSet<>(), heads = new TreeSet<>();
+    private final Set<String> displayModels = new TreeSet<>(), heads = new TreeSet<>(), displayHeads = new TreeSet<>();
     private final List<String> notices = new ArrayList<>();
 
     public record Result(List<CustomItemDescriptor> items, Set<String> displayModels,
-                         Set<String> heads, List<String> notices) {}
+                         Set<String> heads, Set<String> displayHeads, List<String> notices) {}
 
     private DatapackItemCollector(ResourceIndex resources) { this.resources = resources; }
 
@@ -49,7 +49,11 @@ public final class DatapackItemCollector {
             if (function) {
                 for (String line : source.split("\\R")) {
                     if (line.stripLeading().startsWith("#")) continue;
-                    heads.addAll(HeadSources.literalSkins(line));
+                    if (line.contains("eyJ") || line.contains("ewo") || line.contains("e3") || line.contains("textures.minecraft.net")) {
+                        Set<String> found = HeadSources.literalSkins(line);
+                        heads.addAll(found);
+                        if (line.contains("item_display")) displayHeads.addAll(found);
+                    }
                     if (!line.contains("item_model")) continue;
                     for (Pattern pattern : List.of(STACK, COMPONENT_ITEM)) {
                         var matcher = pattern.matcher(line);
@@ -70,7 +74,7 @@ public final class DatapackItemCollector {
                 }
             }
         }
-        return new Result(List.copyOf(items.values()), Set.copyOf(displayModels), Set.copyOf(heads), List.copyOf(notices));
+        return new Result(List.copyOf(items.values()), Set.copyOf(displayModels), Set.copyOf(heads), Set.copyOf(displayHeads), List.copyOf(notices));
     }
 
     private void visit(JsonElement element, List<JsonObject> inherited, String path, int depth) throws IOException {

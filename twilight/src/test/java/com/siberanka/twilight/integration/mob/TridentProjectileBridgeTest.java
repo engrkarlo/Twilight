@@ -24,6 +24,21 @@ class TridentProjectileBridgeTest {
         java.nio.file.Files.writeString(pack,"not a zip");
         assertThrows(java.io.IOException.class,()->TridentProjectileBridge.readSelectors(pack));
     }
+    @Test void authoritativeDirectionUsesMinecraftYawAndSignedElevation() {
+        var fallback=new TridentProjectileBridge.Direction(37,12);
+        for(double[] v:java.util.List.of(new double[]{0,-1,0},new double[]{0,1,0},
+                new double[]{0,0,1},new double[]{0,0,-1},new double[]{1,0,0},new double[]{-1,0,0},
+                new double[]{1,-2,3},new double[]{-3,2,-1})) {
+            var d=TridentProjectileBridge.direction(v[0],v[1],v[2],fallback);
+            double yaw=Math.toRadians(d.yaw()),pitch=Math.toRadians(d.elevation());
+            double length=Math.hypot(Math.hypot(v[0],v[2]),v[1]);
+            assertEquals(v[0]/length,-Math.sin(yaw)*Math.cos(pitch),1e-6);
+            assertEquals(v[1]/length,Math.sin(pitch),1e-6);
+            assertEquals(v[2]/length,Math.cos(yaw)*Math.cos(pitch),1e-6);
+        }
+        assertEquals(fallback,TridentProjectileBridge.direction(0,0,0,fallback));
+        assertEquals(37f,TridentProjectileBridge.direction(0,-1,0,fallback).yaw());
+    }
     @Test void selectsCarriedModelAndLeavesUnmatchedVanilla() {
         var selectors=Map.of("model=demo:sandstorm",1,"cmd=42",2);
         assertEquals(1,TridentProjectileBridge.select(selectors,"demo:sandstorm",null));

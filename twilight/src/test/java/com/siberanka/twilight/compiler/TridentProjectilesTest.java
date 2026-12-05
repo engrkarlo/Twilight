@@ -15,7 +15,7 @@ class TridentProjectilesTest {
                 "test", geometry, new byte[]{1,2});
         var files=compiler.compile();
         JsonObject catalog=JsonParser.parseString(new String(files.get(TridentProjectiles.CATALOG),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
-        assertEquals(2,catalog.get("format").getAsInt());
+        assertEquals(3,catalog.get("format").getAsInt());
         assertEquals(1,catalog.getAsJsonObject("selectors").get("model=demo:sandstorm").getAsInt());
         assertFalse(files.containsKey("entity/thrown_trident.entity.json"),"vanilla renderer must remain unchanged");
         var flight=JsonParser.parseString(new String(files.get("animations/twilight_trident_projectile.animation.json"),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
@@ -24,32 +24,17 @@ class TridentProjectilesTest {
         JsonObject result=JsonParser.parseString(new String(files.get("entity/trident_projectile_1.entity.json"),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject()
                 .getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
         assertEquals("twilight:trident_projectile_1",result.get("identifier").getAsString());
-        assertTrue(result.getAsJsonObject("scripts").toString().contains("math.atan2(t.dx, t.dz)"));
-        assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_world_yaw"));
-        assertTrue(result.getAsJsonObject("scripts").toString().contains("v.twilight_yaw = v.twilight_world_yaw - query.body_y_rotation"));
-        assertTrue(result.getAsJsonObject("scripts").toString().contains("-90.0 + math.atan2(t.dy,t.h)"));
-        assertTrue(result.getAsJsonObject("scripts").toString().contains("t.speed >= v.twilight_speed * 0.25"));
-        assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_pitch"));
+        String scripts=result.getAsJsonObject("scripts").toString();
+        assertTrue(scripts.contains("query.property('twilight:flight_yaw') - query.body_y_rotation"));
+        assertTrue(scripts.contains("-90.0 + query.property('twilight:flight_elevation')"));
+        assertFalse(scripts.contains("query.position("));
+        assertFalse(scripts.contains("query.target_y_rotation"));
+        assertTrue(scripts.contains("twilight_tip_offset"));
         assertEquals(1,result.getAsJsonObject("scripts").getAsJsonArray("pre_animation").size(), "temporary variables stay within one Molang expression");
         assertEquals("geometry.twilight.test_flight",result.getAsJsonObject("geometry").get("default").getAsString());
         assertFalse(JsonParser.parseString(new String(files.get("models/entity/geometry.test_flight.geo.json"), java.nio.charset.StandardCharsets.UTF_8))
                 .getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
                 .getAsJsonArray("bones").get(0).getAsJsonObject().has("binding"));
-    }
-    @Test void signedElevationPointsTheHeadAlongEveryFlightDirection() {
-        for(double[] vector:List.of(new double[]{0,-1,0},new double[]{0,1,0},
-                new double[]{0,0,1},new double[]{0,0,-1},new double[]{1,0,0},new double[]{-1,0,0},
-                new double[]{1,-2,3},new double[]{-3,2,-1})) {
-            double horizontal=Math.hypot(vector[0],vector[2]);
-            double length=Math.hypot(horizontal,vector[1]);
-            double pitch=-90+Math.toDegrees(Math.atan2(vector[1],horizontal));
-            double yaw=Math.atan2(vector[0],vector[2]);
-            double y=Math.cos(Math.toRadians(pitch));
-            double forward=-Math.sin(Math.toRadians(pitch));
-            assertEquals(vector[0]/length,forward*Math.sin(yaw),1e-9);
-            assertEquals(vector[1]/length,y,1e-9);
-            assertEquals(vector[2]/length,forward*Math.cos(yaw),1e-9);
-        }
     }
     @Test void modernRotationAndChargeInterpolation() {
         JsonObject rotation = JsonParser.parseString("{\"x\":-90,\"y\":45,\"z\":-90}").getAsJsonObject();

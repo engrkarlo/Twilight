@@ -32,6 +32,29 @@ public final class TridentProjectileBridge implements AutoCloseable {
     private final Plugin plugin;
     private final Map<String, Integer> selectors;
     private final boolean customActors;
+    private final boolean authoritative;
+    private static final String YAW="twilight:flight_yaw", ELEVATION="twilight:flight_elevation";
+    private record Viewer(GeyserSession session,int javaId,UUID uuid,int variant,long runtimeId) {}
+    record Direction(float yaw,float elevation) {}
+    private static final class Track {
+        Direction direction;
+        int ticks;
+        Track(Direction direction){this.direction=direction;}
+    }
+    private final Map<Viewer,Track> tracked=new java.util.concurrent.ConcurrentHashMap<>();
+    private org.bukkit.scheduler.BukkitTask orientationTask;
+    private final org.bukkit.event.Listener impactListener=new org.bukkit.event.Listener() {
+        @org.bukkit.event.EventHandler(priority=org.bukkit.event.EventPriority.MONITOR,ignoreCancelled=true)
+        public void impact(org.bukkit.event.entity.ProjectileHitEvent event) {
+            if(!(event.getEntity() instanceof Trident trident))return;
+            var velocity=trident.getVelocity();
+            for(var entry:tracked.entrySet())if(entry.getKey().uuid().equals(trident.getUniqueId())) {
+                Track track=entry.getValue();
+                Direction next=direction(velocity.getX(),velocity.getY(),velocity.getZ(),track.direction);
+                if(!next.equals(track.direction)){track.direction=next;publish(entry.getKey(),track,next);}
+            }
+        }
+    };
     private final Map<Integer,org.geysermc.geyser.entity.BedrockEntityDefinition> actors=new java.util.concurrent.ConcurrentHashMap<>();
     private final EventRegistrar registrar;
     private final Hook hook = new Hook();
@@ -43,17 +66,19 @@ public final class TridentProjectileBridge implements AutoCloseable {
         this.plugin = plugin;
         this.selectors = catalog.selectors();
         this.customActors = catalog.customActors();
+        this.authoritative = catalog.authoritative();
         this.registrar = EventRegistrar.of(plugin);
     }
 
     /** Missing pack or catalog is normal before the first conversion. */
-    public record Catalog(Map<String,Integer> selectors,boolean customActors) {
+    public record Catalog(Map<String,Integer> selectors,boolean customActors,boolean authoritative) {
+        public Catalog(Map<String,Integer> selectors,boolean customActors){this(selectors,customActors,false);}
         public Catalog { selectors=Map.copyOf(selectors); }
     }
     public static Map<String,Integer> readSelectors(Path pack) throws IOException { return readCatalog(pack).selectors(); }
     public static Catalog readCatalog(Path pack) throws IOException {
         if (java.nio.file.Files.notExists(pack)) return new Catalog(Map.of(),false);
-        boolean customActors=false;
+        boolean customActors=false,authoritative=false;
         Map<String, Integer> selectors = new HashMap<>();
         try (ZipFile zip = new ZipFile(pack.toFile())) {
             var entry = zip.getEntry(PATH);
@@ -62,8 +87,8 @@ public final class TridentProjectileBridge implements AutoCloseable {
             try (var reader = new java.io.InputStreamReader(zip.getInputStream(entry), java.nio.charset.StandardCharsets.UTF_8)) {
                 JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
                 int format=root.get("format").getAsInt();
-                if (format != 1 && format != 2) throw new IOException("Unsupported trident projectile catalog format");
-                customActors=format==2;
+                if (format < 1 || format > 3) throw new IOException("Unsupported trident projectile catalog format");
+                customActors=format>=2;authoritative=format==3;
                 for (var value : root.getAsJsonObject("selectors").entrySet()) {
                     int id = value.getValue().getAsInt();
                     if (id > 0 && id <= 256) selectors.put(value.getKey(), id);
@@ -72,11 +97,11 @@ public final class TridentProjectileBridge implements AutoCloseable {
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid trident projectile catalog", invalid);
         }
-        return new Catalog(selectors,customActors);
+        return new Catalog(selectors,customActors,authoritative);
     }
 
     public Map<String,Integer> selectors() { return selectors; }
-    public Catalog catalog() { return new Catalog(selectors,customActors); }
+    public Catalog catalog() { return new Catalog(selectors,customActors,authoritative); }
 
     public static TridentProjectileBridge start(Plugin plugin, Path pack) throws IOException {
         Catalog catalog=readCatalog(pack);
@@ -101,6 +126,17 @@ public final class TridentProjectileBridge implements AutoCloseable {
                 }
                 plugin.getLogger().info("Registered "+bridge.actors.size()+" custom trident projectile actors.");
             });
+            if(catalog.authoritative()) {
+                GeyserEvents.subscribe(bridge.registrar,GeyserDefineEntityPropertiesEvent.class,event -> {
+                    for(int id:new TreeSet<>(bridge.actors.keySet())) {
+                        Identifier actor=Identifier.of("twilight:trident_projectile_"+id);
+                        event.registerFloatProperty(actor,Identifier.of(YAW),-180f,180f,0f);
+                        event.registerFloatProperty(actor,Identifier.of(ELEVATION),-90f,90f,0f);
+                    }
+                });
+                Bukkit.getPluginManager().registerEvents(bridge.impactListener,plugin);
+                bridge.orientationTask=Bukkit.getScheduler().runTaskTimer(plugin,bridge::tickOrientation,1L,1L);
+            }
         } else GeyserEvents.subscribe(bridge.registrar, GeyserDefineEntityPropertiesEvent.class, event ->
                 bridge.property = event.registerIntegerProperty(Identifier.of("minecraft:thrown_trident"),
                         Identifier.of(PROPERTY), 0, 256, 0));
@@ -146,6 +182,12 @@ public final class TridentProjectileBridge implements AutoCloseable {
                 if (retry) Bukkit.getScheduler().runTaskLater(plugin, () -> resolve(session, javaId, uuid, false), 2L);
                 return;
             }
+            var velocity=trident.getVelocity();
+            // NMS arrow rotations are atan2(x,z) and positive-up elevation,
+            // unlike player look yaw/pitch. They are retained in the block.
+            var location=trident.getLocation();
+            Direction fallback=new Direction(wrap(-location.getYaw()),Math.max(-90f,Math.min(90f,location.getPitch())));
+            Direction initial=trident.isInBlock()?fallback:direction(velocity.getX(),velocity.getY(),velocity.getZ(),fallback);
             session.executeInEventLoop(() -> {
                 if (closed || session.isClosed()) return;
                 var current = session.getEntityCache().getEntityByJavaId(javaId);
@@ -154,6 +196,9 @@ public final class TridentProjectileBridge implements AutoCloseable {
                     if(customActors) {
                         var actor=actors.get(id);
                         if(actor==null || actor.equals(current.bedrockDefinition()))return;
+                        if(authoritative && (actor.registeredProperties().isEmpty()
+                                || actor.registeredProperties().getPropertyIndex(YAW)<0
+                                || actor.registeredProperties().getPropertyIndex(ELEVATION)<0))return;
                         var original=current.bedrockDefinition();
                         var remove=new org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket();
                         remove.setUniqueEntityId(current.geyserId());
@@ -166,6 +211,12 @@ public final class TridentProjectileBridge implements AutoCloseable {
                             current.getMetadata().put(org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes.WIDTH,current.getBoundingBoxWidth());
                             current.getMetadata().put(org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes.HEIGHT,current.getBoundingBoxHeight());
                             current.spawnEntity();
+                            if(authoritative) {
+                                Viewer viewer=new Viewer(session,javaId,uuid,id,current.geyserId());
+                                Track track=new Track(initial);
+                                sendOrientation(viewer,initial);
+                                tracked.put(viewer,track);
+                            }
                         } catch(RuntimeException | LinkageError failure) {
                             current.bedrockDefinition(original);
                             current.spawnEntity();
@@ -178,6 +229,53 @@ public final class TridentProjectileBridge implements AutoCloseable {
                 } catch (RuntimeException | LinkageError failure) { warn(failure); }
             });
         } catch (RuntimeException | LinkageError failure) { warn(failure); }
+    }
+
+    static float wrap(double angle) {
+        return (float)(((angle+180)%360+360)%360-180);
+    }
+    static Direction direction(double x,double y,double z,Direction previous) {
+        double horizontal=Math.hypot(x,z),length=Math.hypot(horizontal,y);
+        if(!Double.isFinite(length)||length<1e-5)return previous;
+        float yaw=horizontal<1e-5?previous.yaw():wrap(-Math.toDegrees(Math.atan2(x,z)));
+        return new Direction(yaw,(float)Math.toDegrees(Math.atan2(y,horizontal)));
+    }
+    private void tickOrientation() {
+        if(closed)return;
+        // Only track actual custom projectiles visible to Bedrock viewers.
+        // World access stays on the Paper thread; Geyser packets on its loop.
+        for(var entry:tracked.entrySet()) {
+            Viewer viewer=entry.getKey();Track track=entry.getValue();
+            if(viewer.session().isClosed() || !(Bukkit.getEntity(viewer.uuid()) instanceof Trident trident)
+                    || !trident.isValid()) {tracked.remove(viewer,track);continue;}
+            Direction next=track.direction;
+            if(!trident.isInBlock()) {
+                var velocity=trident.getVelocity();
+                next=direction(velocity.getX(),velocity.getY(),velocity.getZ(),next);
+            }
+            if(!next.equals(track.direction) || ++track.ticks>=20) {
+                track.direction=next;track.ticks=0;publish(viewer,track,next);
+            }
+        }
+    }
+    private void publish(Viewer viewer,Track track,Direction next) {
+        viewer.session().executeInEventLoop(() -> {
+            if(closed||viewer.session().isClosed()||tracked.get(viewer)!=track)return;
+            var entity=viewer.session().getEntityCache().getEntityByJavaId(viewer.javaId());
+            if(entity==null||!entity.isValid()||!viewer.uuid().equals(entity.uuid())||entity.geyserId()!=viewer.runtimeId()
+                    ||!Objects.equals(actors.get(viewer.variant()),entity.bedrockDefinition())) {
+                tracked.remove(viewer,track);return;
+            }
+            try {sendOrientation(viewer,next);} catch(RuntimeException | LinkageError failure){tracked.remove(viewer,track);warn(failure);}
+        });
+    }
+    private void sendOrientation(Viewer viewer,Direction direction) {
+        var props=actors.get(viewer.variant()).registeredProperties();
+        var packet=new org.cloudburstmc.protocol.bedrock.packet.SetEntityDataPacket();
+        packet.setRuntimeEntityId(viewer.runtimeId());
+        packet.getProperties().getFloatProperties().add(new org.cloudburstmc.protocol.bedrock.data.entity.FloatEntityProperty(props.getPropertyIndex(YAW),direction.yaw()));
+        packet.getProperties().getFloatProperties().add(new org.cloudburstmc.protocol.bedrock.data.entity.FloatEntityProperty(props.getPropertyIndex(ELEVATION),direction.elevation()));
+        viewer.session().sendUpstreamPacket(packet);
     }
 
     private void warn(Throwable failure) {
@@ -196,6 +294,9 @@ public final class TridentProjectileBridge implements AutoCloseable {
 
     @Override public synchronized void close() {
         closed = true;
+        if(orientationTask!=null)orientationTask.cancel();
+        org.bukkit.event.HandlerList.unregisterAll(impactListener);
+        tracked.clear();
         GeyserEvents.unregisterAll(registrar);
         if (hook.original != null) Registries.JAVA_PACKET_TRANSLATORS.get()
                 .replace(ClientboundAddEntityPacket.class, hook, hook.original);

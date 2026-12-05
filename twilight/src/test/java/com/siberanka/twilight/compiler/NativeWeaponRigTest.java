@@ -41,10 +41,27 @@ class NativeWeaponRigTest {
         assertTrue(attach.toString().contains("third_person_right"));
         assertFalse(attach.toString().contains("controller.animation.spear.held"));
         assertTrue(attach.toString().contains("held_third_person"));
-        assertTrue(poses.toString().contains("tp_melee_spear_attack_attachable_position_z"));
+        assertTrue(poses.toString().contains("spear_hit_sound"));
         assertFalse(poses.toString().contains("-27.0"));
-        assertTrue(poses.toString().contains("c.owning_entity->v.item_use_normalized"));
-        assertTrue(poses.toString().contains("c.owning_entity->v.attack_time"));
+        assertTrue(attach.toString().contains("c.owning_entity->q.item_in_use_duration"));
+        assertTrue(attach.toString().contains("c.owning_entity->v.attack_time"));
+        assertTrue(attach.toString().contains("v.twilight_spear_aim <= 0.0001"));
+    }
+    @Test void authoredActionUsesSeparateGripAndThrustPoses() {
+        JsonObject display=JsonParser.parseString("""
+            {"firstperson_righthand":{"rotation":[20,30,40],"translation":[2,3,4],"scale":[1,1,1]},
+             "thirdperson_righthand":{"rotation":[0,0,30]}}
+            """).getAsJsonObject();
+        var model=new ResolvedJavaModel("demo:spear",new JsonArray(),java.util.Map.of(),display,true,false);
+        var normal=BedrockPackCompiler.animations("test",model,false,null).getAsJsonObject("animations");
+        var posed=BedrockPackCompiler.authoredSpearPoses("test",model).getAsJsonObject("animations");
+        assertEquals(normal.get("animation.twilight.test.first_person_right"),posed.get("animation.twilight.test.first_person_right"));
+        assertEquals(normal.get("animation.twilight.test.first_person_left"),posed.get("animation.twilight.test.first_person_left"));
+        for(String view:java.util.List.of("first","third")) {
+            var motion=posed.getAsJsonObject("animation.twilight.test.spear_"+view+"_delta").getAsJsonObject("bones").getAsJsonObject("bone");
+            assertTrue(motion.get("position").toString().contains("v.twilight_spear_jab"));
+            assertTrue(motion.get("rotation").toString().contains("v.twilight_spear_aim"));
+        }
     }
     @Test void spearUsesNativeHeldAndHitControllers() {
         assertTrue(NativeWeaponRig.spear("minecraft:netherite_spear"));

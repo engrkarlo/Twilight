@@ -14,6 +14,7 @@ final class PlayerWeaponAnimations {
     static final String FIRST_PERSON="animations/player_firstperson.animation.json";
     static final String THIRD_PERSON="animations/player.animation.json";
     static final String RENDER="render_controllers/player.render_controllers.json";
+    static final String HUMANOID="animations/humanoid.animation.json";
     private static final String OFFHAND_VISIBLE="query.equipped_item_any_tag('slot.weapon.offhand', 'twilight:visible_offhand')";
     private static String shieldTag(String slot) {
         return "query.equipped_item_any_tag('slot.weapon."+slot+"', 'twilight:shield')";
@@ -104,6 +105,8 @@ final class PlayerWeaponAnimations {
             }
             if(!weapons.getOrDefault("shield",Set.of()).isEmpty())
                 patchAsset(reference,files,notices,THIRD_PERSON,PlayerWeaponAnimations::patchThirdPersonShields);
+            if(!authoredSpears.isEmpty())
+                patchAsset(reference,files,notices,HUMANOID,asset -> patchAuthoredSpearArm(asset,any("mainhand",authoredSpears)));
         } catch(IOException | RuntimeException failure) {
             notices.add("Custom weapon player animation patch unavailable: "+failure.getMessage());
         }
@@ -171,6 +174,21 @@ final class PlayerWeaponAnimations {
         }
     }
 
+    static void patchAuthoredSpearArm(JsonObject root,String custom) {
+        JsonObject bones=root.getAsJsonObject("animations").getAsJsonObject("animation.humanoid.melee_spear_use")
+                .getAsJsonObject("bones");
+        JsonArray arm=bones.getAsJsonObject("rightarm").getAsJsonArray("rotation");
+        arm.set(0,new JsonPrimitive(custom+" ? (-85.0 + q.target_x_rotation - q.is_sneaking * 27.0 - this) : ("+arm.get(0).getAsString()+")"));
+        arm.set(1,new JsonPrimitive(custom+" ? (math.clamp(q.target_y_rotation,-60.0,45.0) - this) : ("+arm.get(1).getAsString()+")"));
+        arm.set(2,new JsonPrimitive(custom+" ? 0.0 : ("+arm.get(2).getAsString()+")"));
+        JsonObject item=bones.getAsJsonObject("rightitem");
+        for(String channel:List.of("position","rotation")) {
+            JsonArray vector=item.getAsJsonArray(channel);
+            if(vector!=null)for(int i=0;i<vector.size();i++)
+                vector.set(i,new JsonPrimitive(custom+" ? 0.0 : ("+vector.get(i).getAsString()+")"));
+        }
+    }
+
     static void patchThirdPersonShields(JsonObject root) {
         JsonObject definitions=root.getAsJsonObject("animations");
         for(String slot:List.of("main","off")) {
@@ -196,11 +214,20 @@ final class PlayerWeaponAnimations {
         walk(root,weapons);
         // Avoid the unrelated trident brandish pose on authored melee spears.
         String authored=any("mainhand",weapons.getOrDefault("authored_spear",Set.of()));
-        if(!authored.equals("0.0"))
-            for(JsonElement e:third)if(e.isJsonObject()&&e.getAsJsonObject().has("brandish_spear")) {
+        if(!authored.equals("0.0")) {
+            for(JsonElement e:first)if(e.isJsonObject()&&e.getAsJsonObject().has("first_person_attack_controller")) {
                 JsonObject entry=e.getAsJsonObject();
-                entry.addProperty("brandish_spear","("+entry.get("brandish_spear").getAsString()+") && !("+authored+")");
+                entry.addProperty("first_person_attack_controller","("+entry.get("first_person_attack_controller").getAsString()+") && !("+authored+")");
             }
+            for(JsonElement e:third)if(e.isJsonObject()) {
+                JsonObject entry=e.getAsJsonObject();
+                for(String key:List.of("brandish_spear","use_item_progress","attack.positions","attack.rotations"))
+                    if(entry.has(key))entry.addProperty(key,"("+entry.get(key).getAsString()+") && !("+authored+")");
+            }
+            // Same native arm-raise alias, only while an authored spear is
+            // charging/jabbing. Its rightitem offsets are neutralized above.
+            append(third,"third_person_melee_spear_use",authored+" ? (query.is_using_item ? math.clamp((query.item_in_use_duration + 0.05)/0.3,0.0,1.0) : math.clamp(math.sin(math.clamp(variable.attack_time*1.5,0.0,1.0)*180.0)*3.0,0.0,1.0)) : 0.0");
+        }
         String trident=any("mainhand",weapons.getOrDefault("trident",Set.of()));
         String customTrident="(query.is_using_item && "+trident+")";
         String customBow="(query.is_using_item && "+any("mainhand",weapons.getOrDefault("bow",Set.of()))+")";

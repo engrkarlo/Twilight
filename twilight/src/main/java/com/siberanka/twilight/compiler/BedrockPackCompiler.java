@@ -568,8 +568,9 @@ public final class BedrockPackCompiler {
                         ResolvedJavaModel flight = dynamicWeapon != null ? dynamicWeapon.states().getFirst() : model;
                         if (flight.isThreeDimensional()) {
                             TextureSet flightAtlas = TextureSet.atlas(resources, List.copyOf(usedTextures(flight)), vanillaAssets);
-                            projectiles.add(candidate, safe, geometry(safe + "_flight", flight, flightAtlas, geometryBounds(flight)),
-                                    flightAtlas.png());
+                            GeometryBounds flightBounds=geometryBounds(flight);
+                            projectiles.add(candidate, safe, geometry(safe + "_flight", flight, flightAtlas, flightBounds),
+                                    flightAtlas.png(),flightBounds.maxY());
                         }
                     } catch (IOException | RuntimeException unavailable) {
                         notices.add("trident projectile " + candidate.mappingModel() + ": " + unavailable.getMessage());
@@ -1859,7 +1860,60 @@ public final class BedrockPackCompiler {
                         .getAsJsonObject("bones").add(bone,mapped);
             }
         }
+        // Separate complete action pose for each view. The idle pose above is
+        // unchanged; its source grip remains the anchor of the charge/jab.
+        for(String view:List.of("first","third")) {
+            boolean first=view.equals("first");
+            JsonObject action=new JsonObject(), bones=new JsonObject();
+            action.addProperty("loop",true);action.add("bones",bones);
+            for(int i=0;i<parts.size();i++) {
+                var display=parts.get(i).display();
+                String name=model.parts().isEmpty()?"bone":"bone_"+i;
+                JsonObject grip=transform(display,view+"person_lefthand",transform(display,view+"person_righthand",null));
+                double[] s=vector(grip.getAsJsonArray("scale"),1,1,1);
+                if(s[0]==0 || s[1]==0 || s[2]==0)
+                    grip=transform(display,view+"person_righthand",null);
+                MappedTransform idle=first?mapFirst(grip):mapThird(grip);
+                JsonObject aim=spearAim(grip);
+                MappedTransform ready=first?mapFirst(aim):mapThird(aim);
+                double[] forward;
+                if(first) {
+                    double[] local=FIRST_PERSON_VIEW.inverse().rotate(new double[]{0,0,-1});
+                    forward=new double[]{local[0],local[1],-local[2]};
+                } else {
+                    // Third person uses the raised right-arm frame. In that
+                    // frame the ready shaft points along positive local Y.
+                    forward=new double[]{0,1,0};
+                }
+                JsonObject animated=new JsonObject();
+                JsonArray pos=new JsonArray(),rot=new JsonArray();
+                for(int k=0;k<3;k++) {
+                    pos.add(idle.position()[k]+" + ("+(ready.position()[k]-idle.position()[k])+") * v.twilight_spear_aim + ("+forward[k]+") * (5.0 * v.twilight_spear_jab - 2.5 * v.twilight_spear_charge)");
+                    double delta=((ready.rotation()[k]-idle.rotation()[k]+180)%360+360)%360-180;
+                    rot.add(idle.rotation()[k]+" + ("+delta+") * v.twilight_spear_aim");
+                }
+                animated.add("position",pos);animated.add("rotation",rot);animated.add("scale",numberArray(idle.scale()));
+                bones.add(name,animated);
+            }
+            definitions.add("animation.twilight."+safe+".spear_"+view+"_delta",action);
+        }
         return poses;
+    }
+
+    /** Minimal rotation from the authored longitudinal +Y shaft toward the
+     * Java display's forward axis (-Z); retain the grip translation/scale. */
+    static JsonObject spearAim(JsonObject grip) {
+        double[] r=vector(grip.getAsJsonArray("rotation"),0,0,0);
+        Quaternion idle=Quaternion.axis(r[0],1,0,0).mul(Quaternion.axis(r[1],0,1,0)).mul(Quaternion.axis(r[2],0,0,1));
+        double[] v=idle.rotate(new double[]{0,1,0});
+        double dot=Math.max(-1,Math.min(1,-v[2]));
+        double ax=-v[1],ay=v[0],az=0;
+        double length=Math.hypot(ax,ay);
+        Quaternion turn=length<1e-8 ? Quaternion.axis(dot<0?180:0,1,0,0)
+                : Quaternion.axis(Math.toDegrees(Math.acos(dot)),ax/length,ay/length,az);
+        JsonObject aimed=grip.deepCopy();
+        aimed.add("rotation",numberArray(turn.mul(idle).eulerJava()));
+        return aimed;
     }
 
     private static JsonObject animations(String safe, JsonObject display) {

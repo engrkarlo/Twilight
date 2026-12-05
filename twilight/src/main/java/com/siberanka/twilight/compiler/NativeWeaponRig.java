@@ -76,27 +76,35 @@ final class NativeWeaponRig {
         geometry.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().add("bones", ordered);
     }
 
-    /** Retain authored grip animations, applying only the native charge/jab delta to their wrapper. */
+    /** Idle/offhand use the already calibrated grip. During use or jab select
+     * a complete view-specific pose, never add an unrelated texture-mesh roll. */
     static void authoredSpear(JsonObject attachable,JsonObject poses,String safe) {
         JsonObject d=desc(attachable);
         JsonObject aliases=d.getAsJsonObject("animations");
-        JsonArray active=d.getAsJsonObject("scripts").getAsJsonArray("animate");
-        // The owning player publishes item use and attack time even without
-        // the native texture-mesh controller. Idle must be a neutral delta.
+        JsonObject scripts=d.getAsJsonObject("scripts");
+        JsonArray active=scripts.getAsJsonArray("animate");
+        JsonArray pre=scripts.has("pre_animation")?scripts.getAsJsonArray("pre_animation"):new JsonArray();
+        pre.add("v.twilight_spear_charge = c.owning_entity->q.is_using_item ? math.clamp((c.owning_entity->q.item_in_use_duration + 0.05) / 0.3, 0.0, 1.0) : 0.0;");
+        pre.add("v.twilight_spear_jab = c.owning_entity->q.is_using_item ? 0.0 : math.sin(math.clamp(c.owning_entity->v.attack_time * 1.5,0.0,1.0)*180.0);");
+        pre.add("v.twilight_spear_aim = math.max(v.twilight_spear_charge, math.clamp(v.twilight_spear_jab * 3.0,0.0,1.0));");
+        scripts.add("pre_animation",pre);
+        for(JsonElement e:active)if(e.isJsonObject()) {
+            JsonObject condition=e.getAsJsonObject();
+            for(String idle:List.of("first_person_right","third_person_right"))
+                if(condition.has(idle))condition.addProperty(idle,"("+condition.get(idle).getAsString()+") && v.twilight_spear_aim <= 0.0001");
+        }
         aliases.addProperty("held_first_person","animation.twilight."+safe+".spear_first_delta");
         aliases.addProperty("held_third_person","animation.twilight."+safe+".spear_third_delta");
         aliases.addProperty("hit_controller","controller.animation.spear.hit");
-        aliases.addProperty("hit","animation.spear.hit");
-        JsonObject first=new JsonObject();first.addProperty("held_first_person","c.item_slot == 'main_hand' && c.is_first_person");active.add(first);
-        JsonObject third=new JsonObject();third.addProperty("held_third_person","c.item_slot == 'main_hand' && !c.is_first_person");active.add(third);
+        aliases.addProperty("hit","animation.twilight."+safe+".spear_hit_sound");
+        JsonObject first=new JsonObject();first.addProperty("held_first_person","c.item_slot == 'main_hand' && c.is_first_person && v.twilight_spear_aim > 0.0001");active.add(first);
+        JsonObject third=new JsonObject();third.addProperty("held_third_person","c.item_slot == 'main_hand' && !c.is_first_person && v.twilight_spear_aim > 0.0001");active.add(third);
         JsonObject hit=new JsonObject();hit.addProperty("hit_controller","c.item_slot == 'main_hand'");active.add(hit);
         JsonObject sounds=new JsonObject();sounds.addProperty("hit","item.spear.hit");d.add("sound_effects",sounds);
-        JsonObject definitions=poses.getAsJsonObject("animations");
-        definitions.add("animation.twilight."+safe+".spear_first_delta",JsonParser.parseString("""
-            {"loop":true,"bones":{"spear":{"position":[0,0,"c.owning_entity->q.is_using_item ? -2.0 * math.clamp(c.owning_entity->v.item_use_normalized,0.0,1.0) : 3.0 * math.sin(math.clamp(c.owning_entity->v.attack_time,0.0,1.0)*180.0)"],"rotation":[0,0,"c.owning_entity->q.is_using_item ? c.owning_entity->v.fp_melee_spear_use_attachable_rotation_z : 0.0"]}}}
-            """));
-        definitions.add("animation.twilight."+safe+".spear_third_delta",JsonParser.parseString("""
-            {"loop":true,"bones":{"spear":{"position":[0,0,"c.owning_entity->q.is_using_item ? -2.0 * math.clamp(c.owning_entity->v.item_use_normalized,0.0,1.0) : c.owning_entity->v.tp_melee_spear_attack_attachable_position_z + 3.0 * math.sin(math.clamp(c.owning_entity->v.attack_time,0.0,1.0)*180.0)"],"rotation":[0,0,"c.owning_entity->q.is_using_item ? -c.owning_entity->v.tp_melee_spear_use_attachable_rotation_z : 0.0"]}}}
+        // The native hit controller is useful for sound, but its extra
+        // texture-mesh Z translation would fight the authored thrust.
+        poses.getAsJsonObject("animations").add("animation.twilight."+safe+".spear_hit_sound",JsonParser.parseString("""
+            {"loop":false,"animation_length":0.5,"sound_effects":{"0.0":{"effect":"hit"}}}
             """));
     }
     static JsonObject spear(String identifier, String geometry, String texture) {

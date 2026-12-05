@@ -77,7 +77,7 @@ class PlayerWeaponAnimationsTest {
         var states=root.getAsJsonObject("animation_controllers").getAsJsonObject("controller.animation.player.root").getAsJsonObject("states");
         var first=states.getAsJsonObject("first_person").getAsJsonArray("animations");
         assertEquals(predicate,first.get(0).getAsJsonObject().get("first_person_melee_spear_controller").getAsString());
-        assertEquals("!"+predicate,first.get(1).getAsJsonObject().get("first_person_attack_controller").getAsString());
+        assertTrue(first.get(1).getAsJsonObject().get("first_person_attack_controller").getAsString().contains("&& !("));
         var third=states.getAsJsonObject("third_person").getAsJsonArray("animations");
         assertEquals(predicate,third.get(0).getAsJsonObject().get("third_person_melee_spear_controller").getAsString());
         assertTrue(third.get(1).getAsJsonObject().get("brandish_spear").getAsString().contains("&& !("));

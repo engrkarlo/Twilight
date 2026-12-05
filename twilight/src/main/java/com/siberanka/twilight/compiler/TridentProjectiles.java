@@ -12,10 +12,13 @@ final class TridentProjectiles {
     static final String CATALOG = "twilight/trident-projectiles.json";
     private static final String ENTITY = "entity/thrown_trident.entity.json";
     private static final String CONTROLLER = "controller.render.twilight.trident_projectile";
-    private record Variant(String selector, String safe, JsonObject geometry, byte[] texture) {}
+    private record Variant(String selector, String safe, JsonObject geometry, byte[] texture, double tipY) {}
     private final Map<String, Variant> variants = new TreeMap<>();
 
     void add(ItemCandidate candidate, String safe, JsonObject geometry, byte[] texture) {
+        add(candidate,safe,geometry,texture,8.0);
+    }
+    void add(ItemCandidate candidate, String safe, JsonObject geometry, byte[] texture,double tipY) {
         String selector = candidate.customModelData().isPresent() ? "cmd=" + candidate.customModelData().getAsInt()
                 : "model=" + candidate.mappingModel();
         if (variants.size() >= 256) return;
@@ -27,7 +30,7 @@ final class TridentProjectiles {
                 bone.getAsJsonObject().remove("binding");
             }
         }
-        variants.putIfAbsent(selector, new Variant(selector, safe, copy, texture));
+        variants.putIfAbsent(selector, new Variant(selector, safe, copy, texture,Double.isFinite(tipY)?tipY:8.0));
     }
 
     void write(BedrockReference reference, Map<String, byte[]> files, List<String> notices) {
@@ -54,12 +57,14 @@ final class TridentProjectiles {
             JsonObject mesh=v.geometry().deepCopy();
             JsonArray bones=mesh.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
             JsonObject flight=new JsonObject();flight.addProperty("name","twilight_flight");
-            flight.add("pivot",BedrockPackCompiler.numberArray(0,8,0));
-            for(JsonElement e:bones)if(!e.getAsJsonObject().has("parent"))e.getAsJsonObject().addProperty("parent","twilight_flight");
+            flight.add("pivot",BedrockPackCompiler.numberArray(0,0,0));
+            JsonObject tip=new JsonObject();tip.addProperty("name","twilight_tip");
+            tip.addProperty("parent","twilight_flight");tip.add("pivot",BedrockPackCompiler.numberArray(0,0,0));
+            for(JsonElement e:bones)if(!e.getAsJsonObject().has("parent"))e.getAsJsonObject().addProperty("parent","twilight_tip");
             flight.addProperty("parent","twilight_yaw");
             JsonObject yaw=new JsonObject();yaw.addProperty("name","twilight_yaw");
-            yaw.add("pivot",BedrockPackCompiler.numberArray(0,8,0));
-            JsonArray ordered=new JsonArray();ordered.add(yaw);ordered.add(flight);
+            yaw.add("pivot",BedrockPackCompiler.numberArray(0,0,0));
+            JsonArray ordered=new JsonArray();ordered.add(yaw);ordered.add(flight);ordered.add(tip);
             for(JsonElement bone:bones)ordered.add(bone);
             mesh.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().add("bones",ordered);
             result.put("models/entity/geometry."+v.safe()+"_flight.geo.json",BedrockPackCompiler.jsonBytes(mesh));
@@ -71,31 +76,15 @@ final class TridentProjectiles {
             JsonObject aliases=new JsonObject();aliases.addProperty("flight","animation.twilight.trident_projectile.flight");d.add("animations",aliases);
             JsonObject scripts=new JsonObject();
             JsonArray initialize=new JsonArray();
-            initialize.add("v.twilight_ready = 0.0;");
-            initialize.add("v.twilight_world_yaw = query.body_y_rotation - query.target_y_rotation;");
-            initialize.add("v.twilight_pitch = -90.0 - query.target_x_rotation;");
-            initialize.add("v.twilight_speed = 0.0;");
+            // Vanilla trident's pole pivot is near the head. Anchor the
+            // custom head three model pixels ahead of the projectile origin.
+            initialize.add("v.twilight_tip_offset = "+(3.0-v.tipY())+";");
             scripts.add("initialize",initialize);
             JsonArray pre=new JsonArray();
-            // Temporary Molang variables are scoped to one expression. Keep
-            // position sampling, angle calculations and state writes together.
-            // Cache WORLD yaw, not the actor-relative yaw. The custom actor
-            // can change body rotation when the Java trident sticks to a wall.
-            // Recompute the local compensation on every frame, including rest.
-            // Reject tiny and sharply decelerating impact samples; the next
-            // meaningful flight (e.g. Loyalty return) can establish a new angle.
-            // For a +Y shaft: -90 degrees is horizontal, -180 down, 0 up.
-            // Keep the signed elevation instead of reversing its vertical component.
-            pre.add("t.x = query.position(0); t.y = query.position(1); t.z = query.position(2); "
-                    + "t.dx = v.twilight_ready ? t.x - v.twilight_x : 0.0; t.dy = v.twilight_ready ? t.y - v.twilight_y : 0.0; t.dz = v.twilight_ready ? t.z - v.twilight_z : 0.0; "
-                    + "t.h = math.sqrt(t.dx*t.dx + t.dz*t.dz); t.distance = t.h*t.h + t.dy*t.dy; "
-                    + "t.speed = math.sqrt(t.distance) / math.max(query.delta_time, 0.001); "
-                    + "t.valid = t.distance > 0.000001 && t.distance < 64.0 && t.speed > 0.5 && t.speed >= v.twilight_speed * 0.25; "
-                    + "v.twilight_world_yaw = t.valid && t.h > 0.001 ? math.atan2(t.dx, t.dz) : v.twilight_world_yaw; "
-                    + "v.twilight_pitch = t.valid ? -90.0 + math.atan2(t.dy,t.h) : v.twilight_pitch; "
-                    + "v.twilight_speed = t.valid ? t.speed : 0.0; "
-                    + "v.twilight_yaw = v.twilight_world_yaw - query.body_y_rotation; "
-                    + "v.twilight_x = t.x; v.twilight_y = t.y; v.twilight_z = t.z; v.twilight_ready = 1.0;");
+            // Authoritative Java velocity (Minecraft yaw = -atan2(x,z)).
+            // Generic client actors apply body yaw automatically. Convert to
+            // that local frame, not to the viewer's target/head rotation.
+            pre.add("v.twilight_yaw = query.property('twilight:flight_yaw') - query.body_y_rotation; v.twilight_pitch = -90.0 + query.property('twilight:flight_elevation');");
             scripts.add("pre_animation",pre);
             JsonArray active=new JsonArray();active.add("flight");scripts.add("animate",active);d.add("scripts",scripts);
             JsonArray controllers=new JsonArray();controllers.add("controller.render.default");d.add("render_controllers",controllers);
@@ -104,15 +93,14 @@ final class TridentProjectiles {
             result.put("entity/"+safe+".entity.json",BedrockPackCompiler.jsonBytes(root));
             selectors.addProperty(v.selector(),index);
         }
-        // The custom client actor tracks its own motion and retains the
-        // last nonzero flight angle at impact. Separate bones keep yaw
-        // world-aligned while pitch tilts the mesh.
+        // Separate yaw/pitch bones consume the server's direction, including
+        // stationary embedded projectiles and projectiles seen after impact.
         JsonObject animation=JsonParser.parseString("""
             {"format_version":"1.8.0","animations":{"animation.twilight.trident_projectile.flight":{
-            "loop":true,"bones":{"twilight_yaw":{"rotation":[0,"v.twilight_yaw",0]},"twilight_flight":{"rotation":["v.twilight_pitch",0,0]}}}}}
+            "loop":true,"bones":{"twilight_yaw":{"rotation":[0,"v.twilight_yaw",0]},"twilight_flight":{"rotation":["v.twilight_pitch",0,0]},"twilight_tip":{"position":[0,"v.twilight_tip_offset",0]}}}}}
             """).getAsJsonObject();
         result.put("animations/twilight_trident_projectile.animation.json",BedrockPackCompiler.jsonBytes(animation));
-        JsonObject catalog=new JsonObject();catalog.addProperty("format",2);catalog.add("selectors",selectors);
+        JsonObject catalog=new JsonObject();catalog.addProperty("format",3);catalog.add("selectors",selectors);
         result.put(CATALOG,BedrockPackCompiler.jsonBytes(catalog));
         // Ordinary tridents use the client's untouched vanilla entity definition.
         return result;

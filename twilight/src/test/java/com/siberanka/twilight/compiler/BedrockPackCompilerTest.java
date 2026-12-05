@@ -101,8 +101,26 @@ class BedrockPackCompilerTest {
             var shield=mappings.getAsJsonArray("minecraft:shield").get(0).getAsJsonObject();
             String shieldSafe=shield.get("bedrock_identifier").getAsString().substring("twilight:".length());
             var attach=read(zip,"attachables/"+shieldSafe+".json");
-            assertTrue(attach.toString().contains("q.is_blocking"));
+            assertTrue(attach.toString().contains("q.blocking"));
+            assertFalse(attach.toString().contains("q.is_blocking"));
+            assertTrue(shield.getAsJsonObject("bedrock_options").get("display_handheld").getAsBoolean());
             assertNotNull(zip.getEntry("models/entity/geometry."+shieldSafe+"_state_1.geo.json"));
+        }
+    }
+
+    @Test
+    void precompilesPlacedFurnitureModelWithoutInventoryRegistration() throws Exception {
+        Path source=root.resolve("placed-furniture-source");
+        write(source,"assets/oraxen/items/furniture/chest.json",
+                "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/chest\"}}");
+        write(source,"assets/demo/models/item/chest.json",cube("demo:item/chest"));
+        png(source.resolve("assets/demo/textures/item/chest.png"),Color.RED);
+        var result=new BedrockPackCompiler(root.resolve("placed-furniture-data"),config()).build(
+                List.of(new ContentSource("oraxen",ContentSource.Kind.RESOURCE_PACK,source,1)),List.of());
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var index=read(zip,"twilight/display-index-v3.json");
+            assertTrue(index.getAsJsonObject("models").has("oraxen:furniture/chest"));
         }
     }
 

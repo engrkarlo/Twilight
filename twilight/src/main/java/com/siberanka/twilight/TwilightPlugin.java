@@ -1515,8 +1515,10 @@ public final class TwilightPlugin extends JavaPlugin {
     private boolean pendingNativeCatalogs() {
         if (!localGeyser() || com.siberanka.twilight.integration.model.EntityModelRuntime.isFolia()) return false;
         try {
-            var nextTridents = com.siberanka.twilight.integration.mob.TridentProjectileBridge.readSelectors(servedPack());
-            var activeTridents = tridentProjectiles == null ? java.util.Map.<String,Integer>of() : tridentProjectiles.selectors();
+            var nextTridents = com.siberanka.twilight.integration.mob.TridentProjectileBridge.readCatalog(servedPack());
+            var activeTridents = tridentProjectiles == null
+                    ? new com.siberanka.twilight.integration.mob.TridentProjectileBridge.Catalog(java.util.Map.of(),false)
+                    : tridentProjectiles.catalog();
             if (!nextTridents.equals(activeTridents)) return true;
             if (getConfig().getBoolean("geyser.entity-textures", true) && getConfig().getBoolean("geyser.entity-texture-variants", true)) {
                 var next = com.siberanka.twilight.integration.mob.MobSkinCatalog.read(servedPack()).mobs();

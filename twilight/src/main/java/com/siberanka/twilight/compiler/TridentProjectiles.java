@@ -33,67 +33,54 @@ final class TridentProjectiles {
     void write(BedrockReference reference, Map<String, byte[]> files, List<String> notices) {
         if (variants.isEmpty()) return;
         try {
-            byte[] source = reference.read(ENTITY).orElse(null);
-            if (source == null) {
-                notices.add("custom trident projectiles: native client reference unavailable; vanilla projectile retained");
-                return;
-            }
-            JsonObject entity = JsonParser.parseString(new String(source, StandardCharsets.UTF_8)).getAsJsonObject();
-            Map<String, byte[]> output = compile(entity);
-            files.putAll(output);
-            notices.add("custom trident projectile variants: " + variants.size());
-        } catch (IOException | RuntimeException failure) {
+            files.putAll(compile());
+            notices.add("custom trident projectile actors: " + variants.size());
+        } catch (RuntimeException failure) {
             notices.add("custom trident projectiles unavailable: " + failure.getMessage());
         }
     }
 
-    Map<String, byte[]> compile(JsonObject entity) throws IOException {
-        JsonObject description = entity.getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
-        if (!"minecraft:thrown_trident".equals(description.get("identifier").getAsString()))
-            throw new IOException("Unexpected native trident identifier");
-        JsonObject geometries = description.getAsJsonObject("geometry");
-        JsonObject textures = description.getAsJsonObject("textures");
-        if (!geometries.has("default") || !textures.has("default")) throw new IOException("Native trident default missing");
-        // The native sample has no explicit render controller. Do not silently
-        // replace an unfamiliar future multi-controller implementation.
-        if (description.has("render_controllers") && !description.getAsJsonArray("render_controllers").isEmpty())
-            throw new IOException("Native trident has an unfamiliar render controller");
-        JsonObject materials = description.has("materials") ? description.getAsJsonObject("materials") : new JsonObject();
-        if (!materials.has("default")) materials.addProperty("default", "entity_alphatest");
-        description.add("materials", materials);
-        Map<String, byte[]> result = new LinkedHashMap<>();
-        JsonArray geometryArray = new JsonArray(), textureArray = new JsonArray();
-        geometryArray.add("Geometry.default"); textureArray.add("Texture.default");
-        JsonObject selectors = new JsonObject();
-        int index = 0;
-        for (Variant v : variants.values()) {
-            String key = "twilight_" + (++index);
-            String geometryId = v.geometry().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
+    /** Use an ordinary custom client entity, not the hardcoded native thrown-trident renderer. */
+    Map<String,byte[]> compile() {
+        Map<String,byte[]> result=new LinkedHashMap<>();
+        JsonObject selectors=new JsonObject();
+        int index=0;
+        for(Variant v:variants.values()) {
+            String actor="twilight:trident_projectile_"+(++index);
+            String safe="trident_projectile_"+index;
+            String geometryId=v.geometry().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
                     .getAsJsonObject("description").get("identifier").getAsString();
-            String texturePath = "textures/twilight/" + v.safe() + "_flight";
-            geometries.addProperty(key, geometryId);
-            textures.addProperty(key, texturePath);
-            geometryArray.add("Geometry." + key); textureArray.add("Texture." + key);
-            result.put("models/entity/geometry." + v.safe() + "_flight.geo.json", BedrockPackCompiler.jsonBytes(v.geometry()));
-            result.put(texturePath + ".png", v.texture());
-            selectors.addProperty(v.selector(), index);
+            String texturePath="textures/twilight/"+v.safe()+"_flight";
+            JsonObject mesh=v.geometry().deepCopy();
+            JsonArray bones=mesh.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+            JsonObject flight=new JsonObject();flight.addProperty("name","twilight_flight");
+            flight.add("pivot",BedrockPackCompiler.numberArray(0,8,0));
+            for(JsonElement e:bones)if(!e.getAsJsonObject().has("parent"))e.getAsJsonObject().addProperty("parent","twilight_flight");
+            bones.add(flight);
+            result.put("models/entity/geometry."+v.safe()+"_flight.geo.json",BedrockPackCompiler.jsonBytes(mesh));
+            result.put(texturePath+".png",v.texture());
+            JsonObject d=new JsonObject();d.addProperty("identifier",actor);
+            JsonObject materials=new JsonObject();materials.addProperty("default","entity_alphatest");d.add("materials",materials);
+            JsonObject textures=new JsonObject();textures.addProperty("default",texturePath);d.add("textures",textures);
+            JsonObject geometry=new JsonObject();geometry.addProperty("default",geometryId);d.add("geometry",geometry);
+            JsonObject aliases=new JsonObject();aliases.addProperty("flight","animation.twilight.trident_projectile.flight");d.add("animations",aliases);
+            JsonObject scripts=new JsonObject();JsonArray active=new JsonArray();active.add("flight");scripts.add("animate",active);d.add("scripts",scripts);
+            JsonArray controllers=new JsonArray();controllers.add("controller.render.default");d.add("render_controllers",controllers);
+            JsonObject client=new JsonObject();client.add("description",d);
+            JsonObject root=new JsonObject();root.addProperty("format_version","1.10.0");root.add("minecraft:client_entity",client);
+            result.put("entity/"+safe+".entity.json",BedrockPackCompiler.jsonBytes(root));
+            selectors.addProperty(v.selector(),index);
         }
-        JsonObject arrays = new JsonObject(), geo = new JsonObject(), tex = new JsonObject();
-        geo.add("Array.trident_geometry", geometryArray); tex.add("Array.trident_texture", textureArray);
-        arrays.add("geometries", geo); arrays.add("textures", tex);
-        String selected = "math.clamp(q.property('" + PROPERTY + "'), 0, " + index + ")";
-        JsonObject controller = new JsonObject(); controller.add("arrays", arrays);
-        controller.addProperty("geometry", "Array.trident_geometry[" + selected + "]");
-        JsonArray mats = new JsonArray(); JsonObject mat = new JsonObject();
-        mat.addProperty("*", "Material.default"); mats.add(mat); controller.add("materials", mats);
-        JsonArray texRef = new JsonArray(); texRef.add("Array.trident_texture[" + selected + "]"); controller.add("textures", texRef);
-        JsonObject controllers = new JsonObject(); controllers.add(CONTROLLER, controller);
-        JsonObject root = new JsonObject(); root.addProperty("format_version", "1.8.0"); root.add("render_controllers", controllers);
-        JsonArray refs = new JsonArray(); refs.add(CONTROLLER); description.add("render_controllers", refs);
-        JsonObject catalog = new JsonObject(); catalog.addProperty("format", 1); catalog.add("selectors", selectors);
-        result.put(ENTITY, BedrockPackCompiler.jsonBytes(entity));
-        result.put("render_controllers/twilight_trident_projectile.json", BedrockPackCompiler.jsonBytes(root));
-        result.put(CATALOG, BedrockPackCompiler.jsonBytes(catalog));
+        // The source resting model points up. Rotate it along the projectile pitch;
+        // the actor's native body yaw supplies the horizontal direction.
+        JsonObject animation=JsonParser.parseString("""
+            {"format_version":"1.8.0","animations":{"animation.twilight.trident_projectile.flight":{
+            "loop":true,"bones":{"twilight_flight":{"rotation":["90.0 - query.target_x_rotation",0,0]}}}}}
+            """).getAsJsonObject();
+        result.put("animations/twilight_trident_projectile.animation.json",BedrockPackCompiler.jsonBytes(animation));
+        JsonObject catalog=new JsonObject();catalog.addProperty("format",2);catalog.add("selectors",selectors);
+        result.put(CATALOG,BedrockPackCompiler.jsonBytes(catalog));
+        // Ordinary tridents use the client's untouched vanilla entity definition.
         return result;
     }
 }

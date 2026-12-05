@@ -2,16 +2,12 @@
 package com.siberanka.twilight.compiler;
 
 import com.google.gson.*;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** A native trident entity keeps its physics and selects geometry from its carried item. */
+/** Custom projectile visuals follow the real Java trident's direction and carried item. */
 final class TridentProjectiles {
     static final String PROPERTY = "twilight:trident_variant";
     static final String CATALOG = "twilight/trident-projectiles.json";
-    private static final String ENTITY = "entity/thrown_trident.entity.json";
-    private static final String CONTROLLER = "controller.render.twilight.trident_projectile";
     private record Variant(String selector, String safe, JsonObject geometry, byte[] texture, double tipY) {}
     private final Map<String, Variant> variants = new TreeMap<>();
 
@@ -85,8 +81,7 @@ final class TridentProjectiles {
             // Generic actors face model -Z at world yaw zero. Bedrock bone
             // X/Y animation rotations have inverted mathematical signs.
             // +90 pitch maps a +Y shaft into model -Z (world forward);
-            // 0 points up and 180 points down. The previous -90 mapped the
-            // horizontal component backward while leaving vertical correct.
+            // 0 points up and 180 points down.
             pre.add("v.twilight_yaw = query.property('twilight:flight_yaw') - query.body_y_rotation; v.twilight_pitch = 90.0 - query.property('twilight:flight_elevation');");
             scripts.add("pre_animation",pre);
             JsonArray active=new JsonArray();active.add("flight");scripts.add("animate",active);d.add("scripts",scripts);

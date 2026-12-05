@@ -17,11 +17,9 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTyp
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.logging.Logger;
-import java.util.zip.ZipFile;
 
 /**
  * Isolated adapter for the pinned Geyser 2.11.3 item-display metadata schema.

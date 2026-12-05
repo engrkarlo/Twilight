@@ -1,55 +1,58 @@
-# Datapack discovery milestone (experimental)
+# Datapack and custom content support
 
-This fork targets official Geyser. The upstream custom biome API PR 6829 is not merged; the existing 25 appearance slots remain unchanged.
+Twilight can discover supported custom content from world datapacks and Java resource packs before it appears in-game. This branch also improves weapons, mobs, blocks, furniture and equipment. It builds on Twilight 1.0.2 and uses official Geyser.
 
-This milestone discovers literal modern item model components in loot tables, recipes, item modifiers referenced by loot modifiers, and a bounded subset of literal command item stacks. It discovers texture profiles in datapack text and precompiles skull display variants when player heads are enabled. Existing runtime discovery remains in place. Reports expose datapack_items, datapack_display_models and datapack_heads.
+For a breakdown of the changes, see the [implementation guide](TECHNICAL_IMPLEMENTATION_HISTORY.md). For the full development history, see the [changelog](../CHANGELOG.md).
 
-No datapack commands are executed. The existing strict conversion and deployment policy is retained. Use twilight convert, inspect build-report.json, and restart after registration changes. Enable geyser.elytra-per-player for experimental per-wearer wings. Existing settings are not overwritten.
+## Getting started
 
-Limitations: dynamic macros, arbitrary SNBT, component patches through storage, native Animated Java rigs, full-fidelity multipart UV locking/weighted variations and oversized chorus flower geometry, mob texture selection, biome ambience, and actual visual parity still require further work. Static discovery does not prove that each discovered item can be rendered. Spinning heads require runtime display translation and live verification. Existing upstream license and attribution remain unchanged.
+1. Back up your current Twilight JAR, configuration and generated pack.
+2. Install the new Twilight JAR. Keep Geyser's custom content enabled.
+3. Let Oraxen, ItemsAdder or your other provider finish generating its Java pack. Make sure any separate resource packs are included in Twilight's sources.
+4. Run `/twilight scan` and `/twilight convert` as needed. Inspect the build report and console for errors or missing content.
+5. Restart the server running Geyser after new or changed item, block, skull or entity registrations. If a pack was built after Geyser started, restart again before testing it on Bedrock.
 
-Do not deploy an untested build over a working server. Run the build workflow and test with official Geyser on a staging server.
+Twilight does not execute datapack commands. It reads supported JSON, literal commands and model references, then builds the Bedrock resources and Geyser mappings. Existing runtime discovery still handles items that appear later. A failed strict build keeps the last known-good pack.
 
-Experimental multipart block compilation now expands supported carrier states, including the 64 chorus plant connection states and six chorus flower ages. Stable highest-weight choices approximate Java's random model variants; UV locking and geometry size remain Bedrock limitations. The existing vanilla-override setting is respected. Skull display precompilation is limited to 256 literal item-display profiles; other discovered skulls are registered through the existing custom-skull path.
+## Settings
 
-## Block polish milestone
+These are the branch's additions and changed defaults. Existing configuration values are kept; there is no need to delete your config.
 
-The collector binds literal display carriers to structured block-model data for matching namespace-local `$(model)` summon macros. For example, a datapack can use an inventory glow item frame but render a stone item display after placement. The actual backing block is not globally replaced. Explicit chorus states can use modified vanilla texture files without enabling unrelated vanilla overrides. Oversized chorus flowers are uniformly scaled to preserve petals within Bedrock's hard geometry bounds; exact size and per-position random model variants remain approximate. Texture lookup retries original sprites and generated palettes before treating atlas aliases as missing. Identical sound definition layers are skipped and AppleDouble metadata is ignored.
+```yaml
+generation:
+  max-animated-texture-frame: 0
 
-Skull discovery still scans all sources, but the default registers at most 64 additional static loot skulls beyond existing active/configured and literal summoned entity heads. `geyser.datapack-head-limit: 0` disables extra loot registration; 4096 restores eager registration within Geyser's limit. Existing configurations receive the default without a reset. The new report lists unmatched custom item definitions (some may be unused or only visual assets), macro block mappings and entity head counts. These are not a visual parity guarantee.
+geyser:
+  datapack-head-limit: 64
+  entity-textures: true
+  entity-texture-variants: true
+  elytra-per-player: true
+```
 
-## Native entity texture conversion
+| Setting | What it does |
+| --- | --- |
+| `generation.max-animated-texture-frame` | Optional size cap for animated model atlas frames. Use 0 for original size or 64–2048 to reduce large frames. Static sprite icons and glyphs are not resized by this option. |
+| `geyser.datapack-head-limit` | Extra static loot skulls to register at startup, after active/configured heads and literal entity heads. 0 disables extra loot registration; 4096 is eager registration and can slow Geyser startup. |
+| `geyser.entity-textures` | Convert supported direct mob and projectile texture replacements. |
+| `geyser.entity-texture-variants` | Enable supported conditional native mob skins. Requires local Paper and official Geyser; restart after catalog changes. |
+| `geyser.elytra-per-player` | Show custom wings per wearer. This is now true for new configs; an existing false is preserved. |
 
-Direct vanilla replacements now convert native Bedrock dragon and dragon fireball, Enderman/phantom eye masks and undyed shulker textures without changing the server's entities. Native alpha channels are preserved using a bounded TGA codec. Bedrock reference files are fetched on demand from a pinned revision of Mojang's official bedrock-samples repository (subject to Minecraft's EULA), cached under cache/bedrock-reference, and never bundled in this source repository. Existing Java vanilla asset download settings govern reference downloads; a Java body fallback is reported when used. Unverified entity UV layouts remain reported, not silently replaced. geyser.entity-textures defaults to true and can be disabled independently. Native variants are a separate feature.
+Keep `vanilla-override: false` unless you intentionally want to replace vanilla presentation. The existing `bedrock-network.enabled` setting controls the network layer used for the horse armor and fishing button workarounds. The existing vanilla asset download setting also governs downloading pinned Bedrock reference files into `cache/bedrock-reference`.
 
-### Conditional mob skin support (experimental, local Paper + official Geyser)
+## Checking the result
 
-The compiler discovers actual registry variant assets from data namespaces for cat, chicken, cow, pig, frog and wolf (baby/tame/angry layers where defined). It also supports a subset of OptiFine random-entity properties for skeleton, zombie, zombified piglin, slime and silverfish: ordered biome predicates, tag predicates and deterministic weighted choices. Unknown conditions and unsupported layered villager rules are reported rather than applied globally. The pack includes modified native Bedrock client render definitions derived from the cached official reference revision, and twilight/mob_skins.json. The runtime registers twilight:mob_skin using Geyser's public entity-property API and updates only tracked relevant entities after the original translator, using their Paper variant key and biome. Zero retains native rendering. Requires a full restart after building, local Paper (not Folia or remote Geyser proxy), and Bedrock reference downloads or a populated cache. Native baby geometry, UV differences, skin precedence, and actual Bedrock rendering require live validation. No Geyser fork is required. No modified vanilla reference JSON is committed to this repo.
+The build report lists discovered datapack items, display models and heads, unmatched definitions and references, conversion notices, mob variants and texture optimization statistics. A discovered item or a successful conversion is not proof that its appearance matches Java in-game.
 
-### Additional visual coverage
+- Missing item: check its actual base material, model selector and the provider's regenerated pack.
+- Slow startup: check the extra skull registration count. Lower the head limit if necessary.
+- Missing furniture or mobs: check the report, the active pack and whether Geyser was restarted after new registrations.
+- Custom weapons: compare vanilla and custom variants in first person and third person. Use the real base material for the intended gameplay (a sword configured as a sword will not act like a spear).
+- Pack conflicts: another Bedrock pack or extension may replace player animations, entity definitions or equipment packets. Isolate overlapping packs during testing.
 
-Literal model arguments forwarded through datapack function macros are traced to item-display carriers across namespaces (including particle libraries such as Kohara); unresolved dynamic values remain diagnostics. The report distinguishes unmapped resource definitions from literal datapack references. Villager plains-type and diamond-level random-entity rules use independent native properties, keeping ordinary profession layers and vanilla fallback. Java dragon-breath sprites are assembled into a private strip and applied to native fire/trail/lingering effects, keeping their motion rather than overwriting the global particle atlas. The full Bedrock client still needs to validate these appearances, including villager UVs, animated villager skins, and particles. Palette lookup tries remaining matching atlas definitions when one is incomplete.
+## Limits
 
-### Live-test follow-up
+Static discovery cannot resolve every dynamic macro, storage value or arbitrary command. Multipart UV locking and random model selection are approximate. There are still unsupported entity UV layouts, arbitrary Animated Java rigs, Java shaders and complex wearable formats. Official Geyser retains its 25 reusable custom biome appearance slots. Mob variant selection and custom thrown-trident lookup are local Paper features; Folia and remote proxy-only lookup are not implemented for those bridges.
 
-The held-sprite extrusion path handles checked I/O errors and covers custom handheld tools and fishing rods as well as weapons. Native weapon state geometry remains preferred when the source matches it. Existing inventory art is retained. Per-wearer elytra is now the default for new configurations; an explicit existing false is preserved, so enable it and rebuild/restart to test. Mob skins periodically refresh a bounded slice of tracked entities and flush property metadata; this is experimental. Biome colors accept both namespaced and shorthand modern attributes, including override arguments, and explicitly supplied vanilla biome overrides can receive a slot. Horse armor custom items are non-stackable; Geyser issue #6535 still affects the accepted-items list of the horse GUI. Live testing is needed; these changes do not claim to fix that upstream GUI restriction, unsupported item-frame registry adapters, or full ambient sound parity.
+Native fishing line rendering and the custom bow touch crosshair remain limitations. Exact glint, Loyalty rope, unusual models and resource-pack combinations need individual testing. The branch does not claim 100% Java-to-Bedrock conversion.
 
-### Geyser 2.12.1 build 1318
-
-The live server jar (dad26db) removed `VanillaEntityType.Builder.build(boolean)`. Replacement translators now use a detached constructor on this API generation, retaining the legacy overload on older Geyser builds. The registering `build()` overload is never called for replacement translators. The existing ownership-checked registry swap remains responsible for installation. Startup logs identify each successful adapter. Live item-frame rendering, dropped items, and point-cloud behavior still require testing.
-
-### Held-context rendering
-
-Root display-context selects now resolve the first-person hand model independently of the inventory and fixed display model. This preserves authored volumetric weapons such as the Fluffy Hammer instead of extruding their inventory icons. Dynamic bow/crossbow states now include their first-person draw pose; tridents retain the authored use-state transform and GUI artwork. The thrown projectile entity, different geometry for individual hand/view contexts, and Bedrock HUD aiming behavior still require separate validation or implementation.
-
-### Trident pipeline
-
-Tridents preserve GUI/fixed art, authored held/throwing models, modern XYZ element rotation, and a two-state client attachable with use-progress pose blending for identical meshes. The optional projectile catalog is generated from the actual trident selectors and resting geometry, uses the pinned native thrown-trident client definition, and selects per projectile from its real Paper item stack (not the shooter's currently held item). No server combat, Loyalty, pickup, Riptide or datapack behavior is replaced. The native thrown-trident special renderer, rope/glint, perspective alignment and touch HUD must still be validated in a live Bedrock client; Folia and proxy-only projectile selection are not implemented.
-
-### Native weapon rig and Phantom Item Frame follow-up
-
-The December 5 live archive contained 0.01-unit planes for every Prismatic Punch charge selector because animated textures bypassed extrusion. Weapon extrusion now takes the union of referenced frame alpha masks, and dynamic bow/crossbow controllers independently select geometry and texture time states. Static charged mappings keep their animation controller. Native tridents with one shared authored mesh use the Bedrock pole rig and the native wield controller (instead of interpolated generic item poses); distinct meshes retain the previous conversion. Sprite spears use the native texture-mesh grip and held/hit controllers, and verified vanilla category tags are copied for relevant custom weapons/tools. The local Geyser b1318 JAR already generates distinct bow/crossbow shooter behavior; a crosshair is a client HUD feature, not a geometry property. No crossbow charging behavior is forced on bows, and the crosshair remains unverified/unresolved. Frame rendering uses a tiny ordinary bounding box plus independent Hitboxes NBT metadata to reduce the shadow without removing the interaction target. These are live-test candidates, not proof of visual parity. See [technical implementation history](TECHNICAL_IMPLEMENTATION_HISTORY.md).
-
-### Offhand cosmetics
-
-Native custom-item offhand registration and authored perspective-dependent rendering now support ordinary Oraxen-style wings, capes and backpacks without extra entities. See [technical implementation history](TECHNICAL_IMPLEMENTATION_HISTORY.md#19-native-offhand-cosmetics). Live client validation is still required.
+See the [upstream wiki](../WIKI.md) for the original commands, installation and configuration reference. Twilight's original license and attribution remain unchanged.

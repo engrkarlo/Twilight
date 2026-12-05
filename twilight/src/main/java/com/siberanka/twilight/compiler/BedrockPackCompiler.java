@@ -16,7 +16,6 @@ import com.siberanka.twilight.source.CustomItemDescriptor;
 import com.siberanka.twilight.source.ResourceIndex;
 import com.siberanka.twilight.text.TextLayoutTable;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -471,8 +470,8 @@ public final class BedrockPackCompiler {
                             if(plan!=null) animateAttachable(itemAttachable,safe,EquipmentAnimation.write(plan,packFiles).paths(),plan,packFiles);
                         }
                     } else if (NativeWeaponRig.spear(candidate.baseItem()) && model.isThreeDimensional()) {
-                        // The authored grip is already mapped. Only apply native
-                        // charge/jab deltas, not the texture-mesh's idle offset.
+                        // Keep the authored grip and use native spear state animations.
+                        // The texture-mesh idle offsets do not apply to these cubes.
                         NativeWeaponRig.spearGeometry(itemGeometry);
                         packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
                         JsonObject poses=authoredSpearPoses(safe,model);

@@ -263,6 +263,10 @@ public final class BedrockPackCompiler {
         List<String> notices = new ArrayList<>(datapack.notices());
         DisplayEntityResources displays = new DisplayEntityResources();
         DisplayModels displayModels = new DisplayModels(resources, vanillaAssets, resolver);
+        // Precompile actual placed furniture model IDs before ordinary item
+        // displays consume the bounded animation budget.
+        int furnitureModels = itemDisplays ? displayModels.addFurniture(displays, notices) : 0;
+        Set<String> visibleOffhand = new java.util.TreeSet<>();
         int converted = 0, threeDimensional = 0, displayOnly = 0, offhandCosmetics = 0;
         // Java item model -> Bedrock item: an item drawn with a custom block's model places that block.
         Map<String, String> itemModels = new LinkedHashMap<>();
@@ -543,6 +547,10 @@ public final class BedrockPackCompiler {
                 ProviderWearables.Match providerLook = providerWearables.match(candidate, authoredIcon, equipment);
                 if (providerLook != null) equipment = providerLook.equipment();
                 addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment);
+                if (packFiles.containsKey("attachables/" + safe + ".json")
+                        && !firstOffhand.hidden() && !hiddenOffhand(
+                            firstOffhand.model() == null ? model : firstOffhand.model(), "firstperson_lefthand"))
+                    visibleOffhand.add(identifier);
                 if (providerLook != null && providerLook.sprite() != null) {
                     wearProvider(resources, vanillaAssets, safe, identifier, equipment, providerLook.sprite(), packFiles, notices);
                 } else if (equipment != null && equipment.assetId().isPresent()) {
@@ -638,6 +646,7 @@ public final class BedrockPackCompiler {
         }
         var bedrockReference = new BedrockReference(dataDirectory.resolve("cache/bedrock-reference"), config.downloadVanillaAssets());
         projectiles.write(bedrockReference, packFiles, notices);
+        PlayerWeaponAnimations.write(bedrockReference, mappedItems, visibleOffhand, packFiles, notices);
         var mobTextures = entityTextures ? new MobTextureCompiler(resources,bedrockReference,vanillaAssets,packFiles,notices).compile()
                 : new MobTextureCompiler.Result(0,List.of(),List.of());
         var mobVariants = entityTextures && entityTextureVariants
@@ -797,6 +806,7 @@ public final class BedrockPackCompiler {
         report.addProperty("candidates", candidates.size());
         report.addProperty("converted", converted);
         report.addProperty("offhand_cosmetic_models", offhandCosmetics);
+        report.addProperty("placed_furniture_models", furnitureModels);
         report.addProperty("provider_worn_armour_textures", packFiles.keySet().stream().filter(p -> p.startsWith("textures/twilight/equipment/provider_")).count());
         report.addProperty("three_dimensional", threeDimensional);
         report.addProperty("custom_blocks", blocks.blocks());
@@ -1733,7 +1743,7 @@ public final class BedrockPackCompiler {
     }
 
     private static String dynamicStateExpression(String type) {
-        if (type.equals("shield")) return "(q.is_blocking || (" + USING + ")) ? 1 : 0";
+        if (type.equals("shield")) return "q.blocking ? 1 : 0";
         if (type.equals("trident")) return "(q.can_damage_nearby_mobs || (" + USING
                 + ") || (c.item_slot == 'main_hand' && q.main_hand_item_use_duration > 0.0)) ? 1 : 0";
         String progress = type.equals("crossbow")
@@ -2106,7 +2116,7 @@ public final class BedrockPackCompiler {
         // Java permits arbitrary items in the offhand. Geyser v2 translates this to allow_off_hand.
         options.addProperty("allow_offhand", true);
         List<String> nativeTags = NativeWeaponRig.nativeTags(candidate.baseItem());
-        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()))
+        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()) || candidate.baseItem().equals("minecraft:shield"))
             options.addProperty("display_handheld", true);
         if (!nativeTags.isEmpty()) {
             JsonArray tags = new JsonArray(); nativeTags.forEach(tags::add); options.add("tags", tags);

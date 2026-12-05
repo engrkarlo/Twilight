@@ -44,8 +44,30 @@ final class DisplayModels {
 
     // ---------------------------------------------------------------- items with their own model
 
+    /** Oraxen's placed furniture stacks use an item_model distinct from the inventory item. */
+    int addFurniture(DisplayEntityResources displays, List<String> notices) {
+        int count=0;
+        for(String path:new java.util.TreeSet<>(resources.paths())) {
+            if(!path.matches("assets/(oraxen|nexo)/items/furniture/[a-z0-9_./-]+\\.json"))continue;
+            if(count>=512){notices.add("Placed furniture precompile limit reached (512)");break;}
+            String[] parts=path.split("/",4);
+            String id=parts[1]+":"+parts[3].substring(0,parts[3].length()-5);
+            try {
+                if(addItem(id,displays,notices,DisplayEntityResources.Section.MODEL))count++;
+            } catch(IOException | RuntimeException failure) {
+                notices.add("placed furniture "+id+": "+failure.getMessage());
+            }
+        }
+        return count;
+    }
+
     /** A display variant for {@code item=<id>}; false (with a notice) when Java draws it with a special renderer. */
     boolean addItem(String id, DisplayEntityResources displays, List<String> notices) throws IOException {
+        return addItem(id,displays,notices,DisplayEntityResources.Section.VANILLA);
+    }
+
+    private boolean addItem(String id, DisplayEntityResources displays, List<String> notices,
+                            DisplayEntityResources.Section section) throws IOException {
         Optional<JsonObject> definition = definition("items", id);
         ResolvedJavaModel model;
         Map<Integer, Integer> tints = new LinkedHashMap<>();
@@ -70,7 +92,7 @@ final class DisplayModels {
         } else {
             model = tinted(model, tints);
         }
-        add(displays, "vanilla_" + safe(id), model, flat, DisplayEntityResources.Section.VANILLA, id);
+        add(displays, "vanilla_" + safe(id), model, flat, section, id);
         return true;
     }
 

@@ -1115,12 +1115,14 @@ public final class BedrockPackCompiler {
                 String axis = rotation.has("axis") ? rotation.get("axis").getAsString() : "y";
                 cube.add("pivot", numberArray(pivot[0] - 8, pivot[1], 8 - pivot[2]));
                 if (modernElementRotation(rotation)) {
-                    // Java rotationXYZ, conjugated by the Z reflection of the cube coordinates.
-                    // Bedrock cube Euler order applies X, then Y, then Z.
+                    // Same reflected model frame and Bedrock angle signs as
+                    // the tested legacy axis-angle path. Java applies Z,Y,X;
+                    // decompose the conjugated turn for Bedrock's X,Y,Z order.
                     double[] r = modernAngles(rotation);
                     Quaternion converted = Quaternion.axis(-r[0], 1, 0, 0)
-                            .mul(Quaternion.axis(-r[1], 0, 1, 0)).mul(Quaternion.axis(r[2], 0, 0, 1));
-                    cube.add("rotation", numberArray(converted.eulerXYZ()));
+                            .mul(Quaternion.axis(r[1], 0, 1, 0)).mul(Quaternion.axis(-r[2], 0, 0, 1));
+                    double[] angles = converted.eulerXYZ();
+                    cube.add("rotation", numberArray(-angles[0], -angles[1], angles[2]));
                 } else cube.add("rotation", switch (axis) {
                     case "x" -> numberArray(angle, 0, 0);
                     case "z" -> numberArray(0, 0, -angle);

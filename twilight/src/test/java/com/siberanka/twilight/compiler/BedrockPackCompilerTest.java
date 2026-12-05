@@ -2230,6 +2230,11 @@ class BedrockPackCompilerTest {
                      "faces":{"north":{"texture":"#all","rotation":90}}}
                     """.formatted(axis)));
         }
+        elements.add(JsonParser.parseString("""
+                {"from":[2,3,4],"to":[10,12,14],
+                 "rotation":{"origin":[7,6,5],"x":-90,"y":45,"z":-90},
+                 "faces":{"north":{"texture":"#all","rotation":90}}}
+                """));
         model.add("elements", elements);
         write(source, "assets/demo/models/item/rotated.json", model.toString());
         png(source.resolve("assets/demo/textures/item/rotated.png"), Color.ORANGE);
@@ -2261,6 +2266,14 @@ class BedrockPackCompilerTest {
                 assertEquals(8, uv.getAsJsonArray("uv_size").get(0).getAsInt());
                 assertEquals(9, uv.getAsJsonArray("uv_size").get(1).getAsInt());
             }
+            JsonArray modern = cubes.get(3).getAsJsonObject().getAsJsonArray("rotation");
+            double[] corner = {-5,-3,-1};
+            double[] expected = rotateAxis(rotateAxis(rotateAxis(corner,2,-90),1,45),0,-90);
+            double[] actual = {-corner[0],corner[1],-corner[2]};
+            actual = rotateAxis(actual,0,-modern.get(0).getAsDouble());
+            actual = rotateAxis(actual,1,-modern.get(1).getAsDouble());
+            actual = rotateAxis(actual,2,modern.get(2).getAsDouble());
+            assertArrayEquals(expected,new double[]{-actual[0],actual[1],-actual[2]},1e-8);
         }
     }
 

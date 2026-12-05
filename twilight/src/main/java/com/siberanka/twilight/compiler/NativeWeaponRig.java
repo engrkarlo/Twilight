@@ -79,19 +79,61 @@ final class NativeWeaponRig {
     /** Idle/offhand use the already calibrated grip. During use or jab select
      * a complete view-specific pose, never add an unrelated texture-mesh roll. */
     static void authoredSpear(JsonObject attachable,JsonObject poses,String safe) {
+        authoredSpear(attachable,poses,safe,"minecraft:diamond_spear");
+    }
+    // Same material fallback timings used by SpearComponentsBridge. The
+    // attachable stays at its proven format version; the kinetic queries
+    // require 1.21.130 and are not safe in older-format MoLang programs.
+    record SpearTiming(int delay,int dismount,int knockback,int damage) {
+        double start(){return Math.max(.2,delay/20.0);}
+        double roll(){return start()+dismount/20.0;}
+        double lower(){return Math.max(roll()+.3,start()+knockback/20.0);}
+        double recover(){return Math.max(lower()+.3,start()+damage/20.0);}
+    }
+    static SpearTiming spearTiming(String base) {
+        return switch(base) {
+            case "minecraft:wooden_spear" -> new SpearTiming(15,100,200,300);
+            case "minecraft:stone_spear" -> new SpearTiming(14,90,180,275);
+            case "minecraft:copper_spear" -> new SpearTiming(13,80,165,250);
+            case "minecraft:iron_spear" -> new SpearTiming(12,50,135,225);
+            case "minecraft:golden_spear" -> new SpearTiming(14,70,170,275);
+            case "minecraft:netherite_spear" -> new SpearTiming(8,50,110,175);
+            default -> new SpearTiming(10,60,130,200);
+        };
+    }
+    // Use the same public variable and remaining-use counter as the native
+    // player's melee spear FSM; the generic is_using_item flag can lag.
+    static final String PLAYER_SPEAR_USE="(variable.item_use_normalized > 0.0 || query.main_hand_item_use_duration > 0.0 || query.is_using_item)";
+    static final String PLAYER_SPEAR_ELAPSED="math.max(query.item_in_use_duration, (query.main_hand_item_use_duration > 0.0 && query.main_hand_item_max_duration >= query.main_hand_item_use_duration ? (query.main_hand_item_max_duration - query.main_hand_item_use_duration)/20.0 : 0.0))";
+    static String spearArmWeight(SpearTiming timing) {
+        String elapsed=PLAYER_SPEAR_ELAPSED;
+        return "("+PLAYER_SPEAR_USE+" ? (("+elapsed+" > 0.0 ? math.clamp("+elapsed+"/"+timing.start()+",0.0,1.0) : 1.0)"
+                +" * (1.0 - 0.55 * math.clamp(("+elapsed+" - "+timing.lower()+")/0.4,0.0,1.0))"
+                +" * (1.0 - math.clamp(("+elapsed+" - "+timing.recover()+")/0.4,0.0,1.0)))"
+                +" : math.clamp(math.sin(math.clamp(variable.attack_time*1.5,0.0,1.0)*180.0)*3.0,0.0,1.0))";
+    }
+    static void authoredSpear(JsonObject attachable,JsonObject poses,String safe,String base) {
         JsonObject d=desc(attachable);
         JsonObject aliases=d.getAsJsonObject("animations");
         JsonObject scripts=d.getAsJsonObject("scripts");
         JsonArray active=scripts.getAsJsonArray("animate");
         JsonArray pre=scripts.has("pre_animation")?scripts.getAsJsonArray("pre_animation"):new JsonArray();
-        // The active-hand kinetic component exposes the native stage durations
-        // in ticks. Item use is elapsed seconds, not the short attack swing.
-        pre.add("v.twilight_spear_using = c.owning_entity->q.is_using_item || c.owning_entity->q.item_in_use_duration > 0.0;");
-        pre.add("v.twilight_spear_time = v.twilight_spear_using ? c.owning_entity->q.item_in_use_duration : 0.0;");
-        pre.add("v.twilight_spear_delay = math.max(0.2,(c.owning_entity->q.kinetic_weapon_delay > 0 ? c.owning_entity->q.kinetic_weapon_delay : 10.0)/20.0);");
-        pre.add("v.twilight_spear_dismount = (c.owning_entity->q.kinetic_weapon_dismount_duration > 0 ? c.owning_entity->q.kinetic_weapon_dismount_duration : 60.0)/20.0 + v.twilight_spear_delay;");
-        pre.add("v.twilight_spear_knockback = math.max(v.twilight_spear_dismount + 0.3,(c.owning_entity->q.kinetic_weapon_knockback_duration > 0 ? c.owning_entity->q.kinetic_weapon_knockback_duration : 130.0)/20.0 + v.twilight_spear_delay);");
-        pre.add("v.twilight_spear_damage = math.max(v.twilight_spear_knockback + 0.3,(c.owning_entity->q.kinetic_weapon_damage_duration > 0 ? c.owning_entity->q.kinetic_weapon_damage_duration : 200.0)/20.0 + v.twilight_spear_delay);");
+        SpearTiming timing=spearTiming(base);
+        // Read the native hand queries in attachable context (as vanilla
+        // bow/trident attachables do), plus the owner's PUBLIC use variable.
+        // Do not call new kinetic queries from a 1.21.0 attachable.
+        JsonArray init=scripts.has("initialize")?scripts.getAsJsonArray("initialize"):new JsonArray();
+        init.add("v.twilight_spear_time = 0.0;");
+        scripts.add("initialize",init);
+        pre.add("v.twilight_spear_using = c.item_slot == 'main_hand' && (q.is_using_item || q.main_hand_item_use_duration > 0.0 || c.owning_entity->v.item_use_normalized > 0.0);");
+        pre.add("v.twilight_spear_delay = "+timing.start()+";");
+        pre.add("v.twilight_spear_dismount = "+timing.roll()+";");
+        pre.add("v.twilight_spear_knockback = "+timing.lower()+";");
+        pre.add("v.twilight_spear_damage = "+timing.recover()+";");
+        pre.add("v.twilight_spear_elapsed = math.max(q.item_in_use_duration, (q.main_hand_item_use_duration > 0.0 && q.main_hand_item_max_duration >= q.main_hand_item_use_duration ? (q.main_hand_item_max_duration - q.main_hand_item_use_duration)/20.0 : 0.0));");
+        // Advance even when the client reports the use flag before the timer.
+        // Reset on release so a later use cannot inherit a recovered pose.
+        pre.add("v.twilight_spear_time = v.twilight_spear_using ? math.min(v.twilight_spear_damage + 0.4, math.max(v.twilight_spear_elapsed, v.twilight_spear_time + math.clamp(q.delta_time,0.0,0.1))) : 0.0;");
         pre.add("v.twilight_spear_recover = math.clamp((v.twilight_spear_time - v.twilight_spear_damage)/0.4,0.0,1.0);");
         pre.add("v.twilight_spear_charge = v.twilight_spear_using ? math.clamp(v.twilight_spear_time/v.twilight_spear_delay,0.0,1.0)*(1.0-v.twilight_spear_recover) : 0.0;");
         pre.add("v.twilight_spear_roll = v.twilight_spear_using ? math.clamp((v.twilight_spear_time-v.twilight_spear_dismount)/0.35,0.0,1.0)*(1.0-v.twilight_spear_recover) : 0.0;");

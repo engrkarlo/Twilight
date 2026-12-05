@@ -87,6 +87,13 @@ final class PlayerWeaponAnimations {
                 authoredSpears.add(id);
         }
         weapons.put("authored_spear",authoredSpears);
+        // Keep material phases aligned with the generated attachable, without
+        // introducing new-version queries into the vanilla 1.10 controller.
+        for(String base:mappings.keySet())if(NativeWeaponRig.spear(base)) {
+            Set<String> group=ids(mappings,base.substring("minecraft:".length()));
+            group.retainAll(authoredSpears);
+            if(!group.isEmpty())weapons.put("authored_spear:"+base,group);
+        }
         if(weapons.values().stream().allMatch(Set::isEmpty)&&visibleOffhand.isEmpty())return;
         // Do not overwrite a player controller supplied by another compiler stage.
         if(files.containsKey(CONTROLLER)){notices.add("Custom weapon player animation patch skipped: controller already supplied");return;}
@@ -226,11 +233,12 @@ final class PlayerWeaponAnimations {
             }
             // Same native arm-raise alias, only while an authored spear is
             // charging/jabbing. Its rightitem offsets are neutralized above.
-            append(third,"third_person_melee_spear_use",authored+" ? ((query.is_using_item || query.item_in_use_duration > 0.0) ? "
-                    +"math.clamp(query.item_in_use_duration / math.max(0.2,(query.kinetic_weapon_delay > 0 ? query.kinetic_weapon_delay : 10.0)/20.0),0.0,1.0) "
-                    +"* (1.0 - 0.55 * math.clamp((query.item_in_use_duration - ((query.kinetic_weapon_knockback_duration > 0 ? query.kinetic_weapon_knockback_duration : 130.0)/20.0 + math.max(0.2,(query.kinetic_weapon_delay > 0 ? query.kinetic_weapon_delay : 10.0)/20.0)))/0.4,0.0,1.0)) "
-                    +"* (1.0 - math.clamp((query.item_in_use_duration - ((query.kinetic_weapon_damage_duration > 0 ? query.kinetic_weapon_damage_duration : 200.0)/20.0 + math.max(0.2,(query.kinetic_weapon_delay > 0 ? query.kinetic_weapon_delay : 10.0)/20.0)))/0.4,0.0,1.0)) "
-                    +": math.clamp(math.sin(math.clamp(variable.attack_time*1.5,0.0,1.0)*180.0)*3.0,0.0,1.0)) : 0.0");
+            String weight=NativeWeaponRig.spearArmWeight(NativeWeaponRig.spearTiming("minecraft:diamond_spear"));
+            for(var group:new TreeMap<>(weapons).entrySet())if(group.getKey().startsWith("authored_spear:")) {
+                String base=group.getKey().substring("authored_spear:".length());
+                weight=any("mainhand",group.getValue())+" ? "+NativeWeaponRig.spearArmWeight(NativeWeaponRig.spearTiming(base))+" : ("+weight+")";
+            }
+            append(third,"third_person_melee_spear_use",authored+" ? ("+weight+") : 0.0");
         }
         String trident=any("mainhand",weapons.getOrDefault("trident",Set.of()));
         String customTrident="(query.is_using_item && "+trident+")";

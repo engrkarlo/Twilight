@@ -43,13 +43,38 @@ class NativeWeaponRigTest {
         assertTrue(attach.toString().contains("held_third_person"));
         assertTrue(poses.toString().contains("spear_hit_sound"));
         assertFalse(poses.toString().contains("-27.0"));
-        assertTrue(attach.toString().contains("c.owning_entity->q.item_in_use_duration"));
+        assertTrue(attach.toString().contains("q.item_in_use_duration"));
+        assertTrue(attach.toString().contains("c.owning_entity->v.item_use_normalized"));
+        assertTrue(attach.toString().contains("q.main_hand_item_use_duration"));
+        assertTrue(attach.toString().contains("q.delta_time"));
         assertTrue(attach.toString().contains("c.owning_entity->v.attack_time"));
         assertTrue(attach.toString().contains("v.twilight_spear_aim <= 0.0001"));
-        for(String phase:java.util.List.of("delay","dismount_duration","knockback_duration","damage_duration"))
-            assertTrue(attach.toString().contains("q.kinetic_weapon_"+phase));
+        assertFalse(attach.toString().contains("q.kinetic_weapon_"),"1.21.130 queries cannot be used in a 1.21.0 attachable");
+        assertEquals("1.21.0",attach.get("format_version").getAsString());
+        assertTrue(attach.toString().contains("v.twilight_spear_time = 0.0;"));
+        assertTrue(attach.toString().contains("v.twilight_spear_damage + 0.4"));
         assertTrue(attach.toString().contains("v.twilight_spear_recover"));
         assertTrue(attach.toString().contains("v.twilight_spear_using ? 0.0"));
+    }
+    @Test void materialStagesRemainOrderedAndUseNativeSignals() {
+        for(String material:java.util.List.of("wooden","stone","copper","iron","golden","diamond","netherite")) {
+            var timing=NativeWeaponRig.spearTiming("minecraft:"+material+"_spear");
+            assertTrue(timing.start()>0);
+            assertTrue(timing.roll()>timing.start());
+            assertTrue(timing.lower()>timing.roll());
+            assertTrue(timing.recover()>timing.lower());
+            var attach=BedrockPackCompiler.attachable("twilight:test","test","textures/test",false,null);
+            var poses=JsonParser.parseString("{\"animations\":{}}").getAsJsonObject();
+            NativeWeaponRig.authoredSpear(attach,poses,"test","minecraft:"+material+"_spear");
+            String scripts=attach.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").getAsJsonObject("scripts").toString();
+            assertTrue(scripts.contains("v.twilight_spear_delay = "+timing.start()+";"));
+            assertTrue(scripts.contains("v.twilight_spear_damage = "+timing.recover()+";"));
+            assertTrue(scripts.contains("v.twilight_spear_using ? math.min("));
+            assertFalse(NativeWeaponRig.spearArmWeight(timing).contains("kinetic_weapon"));
+            assertTrue(NativeWeaponRig.spearArmWeight(timing).contains("variable.item_use_normalized"));
+        }
+        assertEquals(.4,NativeWeaponRig.spearTiming("minecraft:netherite_spear").start(),1e-9);
+        assertEquals(10.5,NativeWeaponRig.spearTiming("minecraft:diamond_spear").recover(),1e-9);
     }
     @Test void authoredActionUsesSeparateGripAndThrustPoses() {
         JsonObject display=JsonParser.parseString("""

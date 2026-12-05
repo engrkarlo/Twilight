@@ -476,7 +476,7 @@ public final class BedrockPackCompiler {
                         NativeWeaponRig.spearGeometry(itemGeometry);
                         packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
                         JsonObject poses=authoredSpearPoses(safe,model);
-                        NativeWeaponRig.authoredSpear(itemAttachable,poses,safe);
+                        NativeWeaponRig.authoredSpear(itemAttachable,poses,safe,candidate.baseItem());
                         packFiles.put("animations/" + safe + ".animation.json",jsonBytes(poses));
                     } else if (candidate.baseItem().equals("minecraft:trident") && model.isThreeDimensional() && model.parts().isEmpty()) {
                         // A former sword model now configured as a trident may have no throwing override.

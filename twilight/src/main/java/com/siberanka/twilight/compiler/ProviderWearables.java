@@ -11,6 +11,8 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 final class ProviderWearables {
     private final ResourceIndex resources;
     private final Map<String,Set<String>> hats=new HashMap<>();
+    private final Map<String,List<Configured>> configured=new HashMap<>();
+    private record Configured(Set<String> models, Set<String> icons, Integer cmd, String slot) {}
     record Match(CustomItemDescriptor.Equipment equipment,String sprite) {}
     ProviderWearables(ResourceIndex resources) {
         this.resources=resources;
@@ -25,13 +27,30 @@ final class ProviderWearables {
                     if(!(new Yaml(new SafeConstructor(opts)).load(yaml) instanceof Map<?,?> items))continue;
                     for(var entry:items.entrySet()) {
                         if(!(entry.getValue() instanceof Map<?,?> item))continue;
-                        if(!(item.get("Mechanics") instanceof Map<?,?> mechanics) || !(mechanics.get("hat") instanceof Map<?,?> hat)
-                                || !Boolean.TRUE.equals(hat.get("enabled")))continue;
-                        if(!(item.get("Pack") instanceof Map<?,?> pack) || !(pack.get("model") instanceof String model))continue;
-                        String base=String.valueOf(item.get("material")).toLowerCase(Locale.ROOT);
-                        if(!base.contains(":"))base="minecraft:"+base;
-                        hats.computeIfAbsent(base,k->new HashSet<>()).add(JavaModelResolver.qualified(model,"minecraft"));
-                        if(pack.get("custom_model_data") instanceof Number cmd)hats.get(base).add("cmd="+cmd.intValue());
+                        if(!(item.get("Pack") instanceof Map<?,?> pack))continue;
+                        if(!(item.get("material") instanceof String material))continue;
+                        String base=JavaModelResolver.qualified(material.toLowerCase(Locale.ROOT),"minecraft");
+                        boolean hat=item.get("Mechanics") instanceof Map<?,?> mechanics
+                                && mechanics.get("hat") instanceof Map<?,?> mechanic && Boolean.TRUE.equals(mechanic.get("enabled"));
+                        String slot=slot(base);
+                        if(item.get("Components") instanceof Map<?,?> components
+                                && components.get("equippable") instanceof Map<?,?> equip
+                                && equip.get("slot") instanceof String declared) {
+                            String normalized=declared.toLowerCase(Locale.ROOT);
+                            if(Set.of("head","chest","legs","feet").contains(normalized))slot=normalized;
+                        }
+                        Set<String> models=new HashSet<>(),icons=new HashSet<>();
+                        if(pack.get("model") instanceof String model)models.add(JavaModelResolver.qualified(model,"minecraft"));
+                        if(pack.get("textures") instanceof List<?> textures)for(Object value:textures)
+                            if(value instanceof String texture)icons.add(normalizeSprite(texture));
+                        Integer cmd=pack.get("custom_model_data") instanceof Number n?n.intValue():null;
+                        if(hat)slot="head";
+                        if(slot!=null && (!models.isEmpty()||!icons.isEmpty()||cmd!=null))
+                            configured.computeIfAbsent(base,k->new ArrayList<>()).add(new Configured(models,icons,cmd,slot));
+                        if(hat || "head".equals(slot) && !models.isEmpty() && icons.isEmpty()) {
+                            hats.computeIfAbsent(base,k->new HashSet<>()).addAll(models);
+                            if(cmd!=null)hats.get(base).add("cmd="+cmd);
+                        }
                     }
                 }catch(Exception ignored){/* malformed metadata must not affect ordinary items */}
             }
@@ -40,7 +59,18 @@ final class ProviderWearables {
     Match match(ItemCandidate candidate, ResolvedJavaModel icon, CustomItemDescriptor.Equipment equipment) {
         if(equipment!=null && equipment.assetId().filter(id->!id.startsWith("minecraft:")).isPresent())return null;
         String slot=equipment==null?slot(candidate.baseItem()):equipment.slot();
-        if(slot==null && icon.isThreeDimensional()) {
+        Set<String> actualIcons=new HashSet<>();
+        for(String sprite:BedrockPackCompiler.flatLayers(icon)) actualIcons.add(normalizeSprite(sprite));
+        Set<String> actualModels=new HashSet<>();
+        for(String model:candidate.visualModels())actualModels.add(JavaModelResolver.qualified(model,"minecraft"));
+        List<Configured> matching=configured.getOrDefault(candidate.baseItem(),List.of()).stream()
+                .filter(c->!Collections.disjoint(c.models(),actualModels)||!Collections.disjoint(c.icons(),actualIcons)
+                        || c.cmd()!=null && candidate.customModelData().isPresent() && c.cmd()==candidate.customModelData().getAsInt())
+                .toList();
+        Set<String> declaredSlots=new HashSet<>();
+        matching.forEach(c->declaredSlots.add(c.slot()));
+        if(slot==null && declaredSlots.size()==1)slot=declaredSlots.iterator().next();
+        if((slot==null || "head".equals(slot)) && icon.isThreeDimensional()) {
             Set<String> keys=hats.getOrDefault(candidate.baseItem(),Set.of());
             boolean hat=candidate.visualModels().stream().map(id->JavaModelResolver.qualified(id,"minecraft")).anyMatch(keys::contains)
                     || candidate.customModelData().isPresent()&&keys.contains("cmd="+candidate.customModelData().getAsInt());
@@ -49,8 +79,12 @@ final class ProviderWearables {
         if(slot==null || !Set.of("head","chest","legs","feet").contains(slot))return null;
         String part=switch(slot){case "head"->"helmet";case "chest"->"chestplate";case "legs"->"leggings";default->"boots";};
         Set<String> matches=new TreeSet<>();
-        for(String texture:BedrockPackCompiler.flatLayers(icon)) {
-            String id=JavaModelResolver.qualified(texture,"minecraft");
+        Set<String> sprites=new TreeSet<>(actualIcons);
+        // A provider's explicit icon path remains useful if a generated item
+        // model refers to an atlas alias instead of the original texture.
+        if(matching.size()==1)sprites.addAll(matching.getFirst().icons());
+        for(String texture:sprites) {
+            String id=TextureSet.spriteTexture(resources,texture);
             int colon=id.indexOf(':');
             if(colon<0 || id.contains(".."))continue;
             String tail=id.substring(colon+1);
@@ -67,6 +101,11 @@ final class ProviderWearables {
         }
         if(matches.size()!=1)return null;
         return new Match(new CustomItemDescriptor.Equipment(slot,Optional.empty()),matches.iterator().next());
+    }
+    private static String normalizeSprite(String value) {
+        if(value.startsWith("tint#") && value.indexOf('#',5)>=0)value=value.substring(value.indexOf('#',5)+1);
+        if(value.endsWith(".png"))value=value.substring(0,value.length()-4);
+        return JavaModelResolver.qualified(value,"minecraft");
     }
     static String slot(String base) {
         if(base.endsWith("_helmet"))return "head";

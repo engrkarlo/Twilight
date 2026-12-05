@@ -15,6 +15,11 @@ final class EmissiveLayers {
     private EmissiveLayers(){}
     static void apply(ResourceIndex resources, VanillaAssetCache vanilla,String safe,TextureSet atlas,
                       Set<String> sprites,JsonObject attachable,Map<String,byte[]> files,List<String> notices) throws IOException {
+        apply(resources,vanilla,safe,atlas,sprites,attachable,files,notices,"Geometry.default",null);
+    }
+    static void apply(ResourceIndex resources, VanillaAssetCache vanilla,String safe,TextureSet atlas,
+                      Set<String> sprites,JsonObject attachable,Map<String,byte[]> files,List<String> notices,
+                      String geometry,JsonObject geometryArrays) throws IOException {
         // Build only if a real companion is present. Do not assume that every
         // animated texture or every bright-colored pixel is emissive.
         Map<String,String> companions=new LinkedHashMap<>();
@@ -65,7 +70,10 @@ final class EmissiveLayers {
         }
         if(baseCondition==null)return;
         JsonObject controller=new JsonObject();
-        controller.addProperty("geometry","Geometry.default");
+        controller.addProperty("geometry",geometry);
+        if(geometryArrays!=null) {
+            JsonObject arrays=new JsonObject();arrays.add("geometries",geometryArrays.deepCopy());controller.add("arrays",arrays);
+        }
         JsonArray materials=new JsonArray();JsonObject mat=new JsonObject();
         mat.addProperty("*","Material.twilight_emissive");materials.add(mat);controller.add("materials",materials);
         d.getAsJsonObject("materials").addProperty("twilight_emissive","entity_emissive_alpha");
@@ -77,7 +85,7 @@ final class EmissiveLayers {
             JsonArray sequence=new JsonArray();
             for(int i=0;i<plan.states().size();i++)textures.addProperty("em"+i,store(plan.states().get(i),files));
             for(int n:plan.schedule())sequence.add("Texture.em"+n);
-            JsonObject textureArrays=new JsonObject(),arrays=new JsonObject();
+            JsonObject textureArrays=new JsonObject(),arrays=controller.has("arrays")?controller.getAsJsonObject("arrays"):new JsonObject();
             textureArrays.add("Array.emissive_frames",sequence);arrays.add("textures",textureArrays);controller.add("arrays",arrays);
             active.add(BedrockPackCompiler.frameExpression("Array.emissive_frames",plan));
             notices.addAll(plan.notes());

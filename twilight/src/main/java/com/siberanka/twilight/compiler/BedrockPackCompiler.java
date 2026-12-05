@@ -386,13 +386,25 @@ public final class BedrockPackCompiler {
                             ? NativeWeaponRig.trident(identifier, "geometry.twilight." + safe + "_state_0", texturePath)
                             : dynamicWeaponAttachable(identifier, safe, texturePath, dynamicWeapon.type(), dynamicWeapon.states().size());
                     JsonObject weaponController = dynamicRenderController(safe, dynamicWeapon.states().size());
-                    if (!nativeTrident) {
+                    if (nativeTrident) {
+                        TextureAnimation.Plan motion = entityPlan(atlas, candidate.mappingModel(), notices);
+                        if (motion != null) animateAttachable(weaponAttachable,safe,
+                                writeFrames(packFiles,texturePath,atlas,motion),motion,packFiles);
+                    } else {
                         TextureAnimation.Plan motion = entityPlan(atlas, candidate.mappingModel(), notices);
                         if (motion != null) {
                             List<String> framePaths = writeFrames(packFiles, texturePath, atlas, motion);
                             animateDynamicWeapon(weaponAttachable, weaponController, safe, framePaths, motion);
                         }
                         packFiles.put("render_controllers/" + safe + ".render_controllers.json", jsonBytes(weaponController));
+                    }
+                    try {
+                        EmissiveLayers.apply(resources,vanillaAssets,safe,atlas,stateTextures,weaponAttachable,packFiles,notices,
+                                nativeTrident ? "Geometry.default" : "Array.twilight_geometries[v.twilight_model_index]",
+                                nativeTrident ? null : weaponController.getAsJsonObject("render_controllers")
+                                        .getAsJsonObject("controller.render.twilight."+safe+"_runtime").getAsJsonObject("arrays").getAsJsonObject("geometries"));
+                    } catch(IOException | RuntimeException unsupported) {
+                        notices.add(candidate.mappingModel()+": dynamic emissive mask unavailable: "+unsupported.getMessage());
                     }
                     packFiles.put("attachables/" + safe + ".json", jsonBytes(weaponAttachable));
                     // Runtime weapon states are for hands. Frames, dropped items and
@@ -434,7 +446,7 @@ public final class BedrockPackCompiler {
                     // Bows and crossbows (pull and charge states) keep their measured mapping.
                     boolean tall = !candidate.baseItem().equals("minecraft:bow") && !candidate.baseItem().equals("minecraft:crossbow")
                             && candidate.nativeStateModels().isEmpty() && !NativeWeaponRig.spear(candidate.baseItem())
-                            && tallCorrection(model) != null;
+                            && !candidate.baseItem().equals("minecraft:trident") && tallCorrection(model) != null;
                     if (tall) addViewBone(itemGeometry);
                     packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
                     packFiles.put("animations/" + safe + ".animation.json",
@@ -449,12 +461,23 @@ public final class BedrockPackCompiler {
                         packFiles.put(spearTexture + ".png", TextureSet.png(TextureSet.frame(resources,
                                 flatLayers(inventoryModel).getFirst(), vanillaAssets)));
                         itemAttachable = NativeWeaponRig.spear(identifier, spearTexture);
+                        var spriteMotion=TextureSet.animatedSprite(resources,flatLayers(inventoryModel).getFirst(),vanillaAssets);
+                        if(spriteMotion!=null) {
+                            var plan=TextureAnimation.plan(spriteMotion,false,TextureAnimation.MAX_ENTITY_STATES);
+                            if(plan!=null) animateAttachable(itemAttachable,safe,EquipmentAnimation.write(plan,packFiles).paths(),plan,packFiles);
+                        }
                     } else if (NativeWeaponRig.spear(candidate.baseItem()) && model.isThreeDimensional() && model.parts().isEmpty()) {
                         // Native spear controller moves the rig parent; retain the original cubes and UVs.
                         NativeWeaponRig.spearGeometry(itemGeometry);
                         packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
                         itemAttachable = NativeWeaponRig.spear(identifier, "geometry.twilight." + safe, texturePath);
                         if (motion != null) animateAttachable(itemAttachable, safe, statePaths, motion, packFiles);
+                    } else if (candidate.baseItem().equals("minecraft:trident") && model.isThreeDimensional() && model.parts().isEmpty()) {
+                        // A former sword model now configured as a trident may have no throwing override.
+                        NativeWeaponRig.tridentGeometry(itemGeometry);
+                        packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
+                        itemAttachable=NativeWeaponRig.trident(identifier,"geometry.twilight."+safe,texturePath);
+                        if(motion!=null)animateAttachable(itemAttachable,safe,statePaths,motion,packFiles);
                     } else {
                         // Java offhand cosmetics remain actual held items, not extra entities or elytras.
                         applyOffhandContexts(resources, vanillaAssets, safe, model, firstOffhand, thirdOffhand,
@@ -2184,6 +2207,13 @@ public final class BedrockPackCompiler {
             var attachable=EquipmentModels.attachable(identifier,equipment,look,path);
             var plan=EquipmentAnimation.single(resources,vanilla,sprite,-1);
             if(plan!=null) EquipmentAnimation.attach(attachable,safe+"_worn",EquipmentAnimation.write(plan,files),files);
+            try {
+                TextureSet atlas=TextureSet.atlas(resources,List.of(sprite),vanilla);
+                if(atlas.width()==texture.getWidth()&&atlas.height()==texture.getHeight())
+                    EmissiveLayers.apply(resources,vanilla,safe+"_worn",atlas,Set.of(sprite),attachable,files,notices);
+            } catch(IOException | RuntimeException unsupported) {
+                notices.add(identifier+": worn emissive mask unavailable: "+unsupported.getMessage());
+            }
             files.put("attachables/"+safe+".worn.json",jsonBytes(attachable));
         } catch(IOException | RuntimeException failure) {
             notices.add(identifier+": provider armour layer could not be converted: "+failure.getMessage());

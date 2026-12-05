@@ -108,7 +108,15 @@ public final class SpearComponentsBridge implements AutoCloseable {
             // Registries are finalized before GeyserPostInitializeEvent.
             // A reload creates new definitions; drop references to old ones.
             Set<SimpleItemDefinition> live=Collections.newSetFromMap(new IdentityHashMap<>());
-            for(var mappings:Registries.ITEMS.get().values())for(String material:PROFILES.keySet()) {
+            // Geyser shades fastutil in its distributed jar. Calling values()
+            // through the compile-time Int2ObjectMap would link to the
+            // unshaded class. Cross the boundary as a standard Java Map.
+            Object registry = Registries.ITEMS.getClass().getMethod("get").invoke(Registries.ITEMS);
+            if (!(registry instanceof Map<?,?> versions))
+                throw new IllegalStateException("Unexpected Geyser item registry type");
+            for (Object version : versions.values()) {
+                if (!(version instanceof org.geysermc.geyser.registry.type.ItemMappings mappings)) continue;
+                for(String material:PROFILES.keySet()) {
                 var mapping=mappings.getMapping("minecraft:"+material+"_spear");
                 if(mapping==null || mapping.getCustomItemDefinitions()==null)continue;
                 NbtMap nativeNbt=mapping.getBedrockDefinition() instanceof SimpleItemDefinition nativeDef?nativeDef.getComponentData():null;
@@ -125,6 +133,7 @@ public final class SpearComponentsBridge implements AutoCloseable {
                         count++;
                     }
                 }
+            }
             }
             previous.keySet().retainAll(live);
             if(count>0)plugin.getLogger().info("Completed native use components for "+count+" Twilight spear definitions (all supported Bedrock protocols).");

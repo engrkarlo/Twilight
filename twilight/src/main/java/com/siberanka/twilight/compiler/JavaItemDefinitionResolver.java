@@ -45,6 +45,62 @@ final class JavaItemDefinitionResolver {
         return List.copyOf(variants);
     }
 
+    /**
+     * Keep client-side use states out of Geyser's mapping predicates. For straightforward
+     * weapon definitions, sample the authored range at the same stages as the attachable.
+     * Complex/conditional variants retain the existing static mapping instead of guessing.
+     */
+    List<String> weaponStates(String identifier, String baseItem, Variant idle) throws IOException {
+        if (!Set.of("minecraft:bow", "minecraft:crossbow", "minecraft:trident").contains(baseItem)
+                || !idle.predicates().isEmpty() || idle.visualModels().size() != 1) return List.of();
+        String qualified = JavaModelResolver.qualified(identifier, "minecraft");
+        ResourceIndex.Asset asset = resources.find(itemPath(qualified)).orElse(null);
+        if (asset == null) return List.of();
+        JsonObject node = requiredObject(JsonParser.parseString(asset.readUtf8()).getAsJsonObject(), "model");
+        for (int i = 0; i < 16 && namespaced(node, "type", "").equals("minecraft:select")
+                && property(node).equals("display_context"); i++) {
+            if (!node.has("fallback")) return List.of();
+            node = requiredObject(node, "fallback");
+        }
+        if (!namespaced(node, "type", "").equals("minecraft:condition") || !property(node).equals("using_item"))
+            return List.of();
+        JsonObject active = requiredObject(node, "on_true");
+        String namespace = JavaModelResolver.namespace(qualified);
+        List<String> states = new ArrayList<>();
+        states.add(idle.visualModel());
+        double[] samples = baseItem.equals("minecraft:crossbow") ? new double[]{0, .58, 1}
+                : new double[]{0, .65, .9};
+        for (double sample : samples) {
+            JsonObject chosen = active;
+            if (namespaced(active, "type", "").equals("minecraft:range_dispatch")) {
+                String prop = property(active);
+                if (!Set.of("use_duration", "crossbow/pull", "use_cycle").contains(prop)) return List.of();
+                // use_duration is ticks; the standard bow definition scales by 0.05.
+                double input = prop.equals("use_duration") ? sample * 20 : sample;
+                if (active.has("scale")) input *= active.get("scale").getAsDouble();
+                chosen = active.has("fallback") ? requiredObject(active, "fallback") : null;
+                double best = -Double.MAX_VALUE, lowest = Double.MAX_VALUE;
+                JsonObject first = null;
+                for (JsonElement value : active.getAsJsonArray("entries")) {
+                    JsonObject entry = value.getAsJsonObject();
+                    double threshold = entry.get("threshold").getAsDouble();
+                    if (threshold < lowest) { lowest = threshold; first = requiredObject(entry, "model"); }
+                    if (threshold <= input + 1e-8 && threshold >= best) {
+                        best = threshold; chosen = requiredObject(entry, "model");
+                    }
+                }
+                if (chosen == null) chosen = first;
+            }
+            if (chosen == null) return List.of();
+            List<Variant> variants = new ArrayList<>();
+            visit(chosen, namespace, new JsonArray(), 0, variants, 0);
+            if (variants.size() != 1 || !variants.getFirst().predicates().isEmpty()
+                    || variants.getFirst().visualModels().size() != 1) return List.of();
+            states.add(variants.getFirst().visualModel());
+        }
+        return List.copyOf(states);
+    }
+
     private void visit(JsonObject node, String namespace, JsonArray predicates, int priority,
                        List<Variant> output, int depth) throws IOException {
         if (depth > 64) throw new IOException("Item definition nesting exceeds 64 levels");

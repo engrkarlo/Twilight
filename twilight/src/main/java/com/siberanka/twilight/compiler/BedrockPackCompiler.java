@@ -307,11 +307,16 @@ public final class BedrockPackCompiler {
                 String iconKey = "twilight." + safe;
                 List<String> layers = flatLayers(model);
                 NativeWeapon nativeWeapon = nativeWeapon(candidate, model, resolver, resources, vanillaItems, vanillaAssets);
-                DynamicWeapon dynamicWeapon = nativeWeapon == null ? dynamicWeapon(candidate, resolver) : null;
+                DynamicWeapon dynamicWeapon = nativeWeapon == null ? dynamicWeapon(candidate, resolver, displayModels, resources, vanillaAssets) : null;
                 // Bedrock draws a plain flat item from its icon, which cannot animate: an animated one is drawn by
                 // an attachable, whose texture can (its icon keeps the first frame).
                 boolean animatedFlat = !model.isThreeDimensional() && nativeWeapon == null && dynamicWeapon == null
                         && TextureSet.anyAnimated(resources, layers, vanillaAssets);
+                ResolvedJavaModel inventoryModel = model;
+                if (nativeWeapon == null && dynamicWeapon == null && weaponType(candidate.baseItem()) != null
+                        && !model.isThreeDimensional() && !animatedFlat) {
+                    model = weaponGeometry(model, displayModels, resources, vanillaAssets);
+                }
                 boolean customFlat = !model.isThreeDimensional() && nativeWeapon == null &&
                         (animatedFlat || requiresCustomFlat(candidate, model, vanillaItems));
                 byte[] icon;
@@ -320,7 +325,9 @@ public final class BedrockPackCompiler {
                     for (ResolvedJavaModel state : dynamicWeapon.states()) stateTextures.addAll(usedTextures(state));
                     TextureSet atlas = TextureSet.atlas(resources, List.copyOf(stateTextures), vanillaAssets);
                     packFiles.put(texturePath + ".png", atlas.png());
-                    icon = TextureSet.png(GuiIconRenderer.render(model, atlas, geometryElements(model)));
+                    icon = !model.isThreeDimensional()
+                            ? TextureSet.png(TextureSet.layeredIcon(resources, layers, vanillaAssets))
+                            : TextureSet.png(GuiIconRenderer.render(model, atlas, geometryElements(model)));
                     packFiles.put("textures/twilight/" + safe + "_icon.png", icon);
                     for (int state = 0; state < dynamicWeapon.states().size(); state++) {
                         String stateSafe = safe + "_state_" + state;
@@ -346,7 +353,7 @@ public final class BedrockPackCompiler {
                     TextureSet atlas = TextureSet.atlas(resources, List.copyOf(usedTextures), vanillaAssets);
                     GeometryBounds bounds = geometryBounds(model);
                     packFiles.put(texturePath + ".png", atlas.png());
-                    icon = animatedFlat && !requiresCustomFlat(candidate, model, vanillaItems)
+                    icon = (model != inventoryModel || animatedFlat && !requiresCustomFlat(candidate, model, vanillaItems))
                             ? TextureSet.png(TextureSet.layeredIcon(resources, layers, vanillaAssets))
                             : TextureSet.png(GuiIconRenderer.render(model, atlas, geometryElements(model)));
                     packFiles.put("textures/twilight/" + safe + "_icon.png", icon);
@@ -398,7 +405,7 @@ public final class BedrockPackCompiler {
                 if (equipment != null && equipment.assetId().isPresent()) {
                     wear(resources, vanillaAssets, candidate, identifier, safe, equipment, packFiles, notices, gliderWings);
                 }
-                if (model.isThreeDimensional() && candidate.visualModels().size() == 1) {
+                if (inventoryModel.isThreeDimensional() && candidate.visualModels().size() == 1) {
                     itemModels.putIfAbsent(JavaModelResolver.qualified(candidate.visualModels().getFirst(), "minecraft"), identifier);
                     // Providers often give the item another model file than the block, with the same shape and art.
                     itemModels.putIfAbsent(CustomBlockCompiler.signature(resources, model), identifier);
@@ -837,16 +844,47 @@ public final class BedrockPackCompiler {
         return false;
     }
 
-    private static DynamicWeapon dynamicWeapon(ItemCandidate candidate, JavaModelResolver resolver) throws IOException {
-        if (!(candidate.baseItem().equals("minecraft:bow") || candidate.baseItem().equals("minecraft:crossbow")) ||
-                candidate.nativeStateModels().size() < 4) return null;
-        List<ResolvedJavaModel> states = new ArrayList<>(4);
-        for (String stateModel : candidate.nativeStateModels().subList(0, 4)) {
-            ResolvedJavaModel state = resolver.resolve(stateModel);
-            if (!state.isThreeDimensional() && flatLayers(state).isEmpty()) return null;
-            states.add(state);
+    private static String weaponType(String baseItem) {
+        return switch (baseItem) {
+            case "minecraft:bow" -> "bow";
+            case "minecraft:crossbow" -> "crossbow";
+            case "minecraft:trident" -> "trident";
+            default -> null;
+        };
+    }
+
+    private static ResolvedJavaModel weaponGeometry(ResolvedJavaModel model, DisplayModels displays,
+                                                    ResourceIndex resources, VanillaAssetCache vanilla) {
+        if (model.isThreeDimensional() || flatLayers(model).isEmpty()
+                || TextureSet.anyAnimated(resources, flatLayers(model), vanilla)) return model;
+        try {
+            return displays.extruded(model, Map.of());
+        } catch (IOException | RuntimeException unsupported) {
+            // The original alpha-tested sheet remains a safe fallback for very complex sprites.
+            return model;
         }
-        String type = candidate.baseItem().equals("minecraft:bow") ? "bow" : "crossbow";
+    }
+
+    private static DynamicWeapon dynamicWeapon(ItemCandidate candidate, JavaModelResolver resolver,
+                                               DisplayModels displays, ResourceIndex resources,
+                                               VanillaAssetCache vanilla) throws IOException {
+        String type = weaponType(candidate.baseItem());
+        if (type == null || candidate.nativeStateModels().size() < 2) return null;
+        List<ResolvedJavaModel> states = new ArrayList<>(4);
+        for (String stateModel : candidate.nativeStateModels().stream().limit(4).toList()) {
+            ResolvedJavaModel state;
+            try { state = resolver.resolve(stateModel); }
+            catch (JavaModelResolver.MissingModelException missing) {
+                if (states.isEmpty()) return null;
+                state = states.getLast();
+            }
+            if (!state.isThreeDimensional() && flatLayers(state).isEmpty()) {
+                if (states.isEmpty()) return null;
+                state = states.getLast();
+            }
+            states.add(weaponGeometry(state, displays, resources, vanilla));
+        }
+        while (states.size() < 4) states.add(states.getLast());
         return new DynamicWeapon(type, List.copyOf(states));
     }
 
@@ -1364,6 +1402,7 @@ public final class BedrockPackCompiler {
     }
 
     private static String dynamicStateExpression(String type) {
+        if (type.equals("trident")) return "(" + USING + ") ? 1 : 0";
         String progress = type.equals("crossbow")
                 ? "math.clamp(1.0 - q.item_remaining_use_duration(c.item_slot, 1.0), 0.0, 1.0)"
                 : "math.clamp(q.item_in_use_duration, 0.0, 1.0)";

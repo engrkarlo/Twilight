@@ -94,13 +94,29 @@ class BedrockPackCompilerTest {
             String spearSafe=spear.get("bedrock_identifier").getAsString().substring("twilight:".length());
             var spearAttach = read(zip,"attachables/"+spearSafe+".json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
             var spearAliases = spearAttach.getAsJsonObject("animations");
-            assertFalse(spearAliases.has("held"), "authored spear must not use the native texture-mesh held controller");
+            assertEquals("controller.animation.spear.held", spearAliases.get("held").getAsString(),
+                    "authored spears share native state progression but retain custom grip animations");
             assertEquals("animation.twilight."+spearSafe+".spear_first_delta", spearAliases.get("held_first_person").getAsString());
             assertEquals("animation.twilight."+spearSafe+".spear_third_delta", spearAliases.get("held_third_person").getAsString());
             var spearActive = spearAttach.getAsJsonObject("scripts").getAsJsonArray("animate");
-            assertTrue(spearActive.toString().contains("c.item_slot == 'main_hand' && c.is_first_person"));
-            assertTrue(spearActive.toString().contains("c.item_slot == 'main_hand' && !c.is_first_person"));
-            assertTrue(read(zip,"models/entity/geometry."+spearSafe+".geo.json").toString().contains("\"name\":\"spear\""));
+            assertTrue(spearActive.toString().contains("\"held\":\"c.item_slot == 'main_hand'\""));
+            assertFalse(spearActive.toString().contains("\"first_person_right\""),"avoid double main-hand grip");
+            assertFalse(spearActive.toString().contains("\"third_person_right\""),"avoid double main-hand grip");
+            assertTrue(spearActive.toString().contains("\"first_person_left\""));
+            assertTrue(spearActive.toString().contains("\"third_person_left\""));
+            var spearGeometry=read(zip,"models/entity/geometry."+spearSafe+".geo.json")
+                    .getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+            assertEquals("spear",spearGeometry.get(0).getAsJsonObject().get("name").getAsString());
+            assertEquals("bone_shaft",spearGeometry.get(2).getAsJsonObject().get("name").getAsString());
+            assertEquals("bone",spearGeometry.get(2).getAsJsonObject().get("parent").getAsString());
+            assertTrue(spearGeometry.get(2).getAsJsonObject().has("cubes"));
+            var spearPoses=read(zip,"animations/"+spearSafe+".animation.json").getAsJsonObject("animations");
+            for(String view:List.of("first","third")) {
+                var idle=spearPoses.getAsJsonObject("animation.twilight."+spearSafe+"."+view+"_person_right").getAsJsonObject("bones");
+                var held=spearPoses.getAsJsonObject("animation.twilight."+spearSafe+".spear_"+view+"_delta").getAsJsonObject("bones");
+                assertEquals(idle.get("bone"),held.get("bone"),"native state integration must preserve the calibrated grip");
+                assertTrue(held.getAsJsonObject("bone_shaft").get("rotation").toString().contains("melee_spear_use_attachable_rotation_z"));
+            }
             var trident=mappings.getAsJsonArray("minecraft:trident").get(0).getAsJsonObject();
             String tridentSafe=trident.get("bedrock_identifier").getAsString().substring("twilight:".length());
             assertTrue(read(zip,"attachables/"+tridentSafe+".json").toString().contains("controller.animation.trident.wield"));

@@ -57,32 +57,30 @@ class PlayerWeaponAnimationsTest {
         assertTrue(root.getAsJsonObject("render_controllers").getAsJsonObject("controller.render.player.third_person")
                 .getAsJsonArray("part_visibility").get(0).getAsJsonObject().get("leftArm").getAsBoolean());
     }
-    @Test void authoredSpearsRemoveStaticMainGripButKeepNativeMotion() {
-        JsonObject root=new JsonObject(), definitions=new JsonObject();root.add("animations",definitions);
-        for(String phase:List.of("hold","use","attack")) {
-            definitions.add("animation.player.first_person.melee_spear_"+phase,JsonParser.parseString("""
-                {"bones":{"rightitem":{"position":["-1.5 + v.motion",2,3.5],"rotation":[45,"55 + v.turn",-12.5]},"leftitem":{"position":[1,2,3]}}}
-                """));
-            definitions.add("animation.humanoid.melee_spear_"+phase,JsonParser.parseString("""
-                {"bones":{"rightitem":{"position":[0,-1.5,-1.5],"rotation":["v.jab",0,0]},"rightarm":{"rotation":[1,2,3]}}}
-                """));
-        }
-        definitions.add("animation.player.melee_spear_attack",definitions.get("animation.humanoid.melee_spear_attack").deepCopy());
-        String custom=PlayerWeaponAnimations.any("mainhand",Set.of("twilight:spear_x"));
-        PlayerWeaponAnimations.patchFirstPersonSpears(root,custom);
-        PlayerWeaponAnimations.patchThirdPersonSpears(root,custom);
-        PlayerWeaponAnimations.patchThirdPersonSpearAttack(root,custom);
-        var first=definitions.getAsJsonObject("animation.player.first_person.melee_spear_use").getAsJsonObject("bones");
-        assertTrue(first.getAsJsonObject("rightitem").toString().contains("v.motion"));
-        assertTrue(first.getAsJsonObject("rightitem").toString().contains("v.turn"));
-        assertTrue(first.getAsJsonObject("rightitem").toString().contains("twilight:spear_x"));
-        assertEquals(1,first.getAsJsonObject("leftitem").getAsJsonArray("position").get(0).getAsInt());
-        for(String name:List.of("animation.humanoid.melee_spear_hold","animation.humanoid.melee_spear_use","animation.player.melee_spear_attack")) {
-            var bones=definitions.getAsJsonObject(name).getAsJsonObject("bones");
-            assertTrue(bones.getAsJsonObject("rightitem").get("position").toString().contains("twilight:spear_x"));
-            assertEquals("v.jab",bones.getAsJsonObject("rightitem").getAsJsonArray("rotation").get(0).getAsString());
-            assertEquals(1,bones.getAsJsonObject("rightarm").getAsJsonArray("rotation").get(0).getAsInt());
-        }
+    @Test void authoredSpearsUseOrdinaryHandFrameWithoutChangingNativeSpears() {
+        String nativePredicate="variable.melee_spear_equipped";
+        assertEquals(nativePredicate,PlayerWeaponAnimations.rewrite(nativePredicate,Map.of()));
+        var types=Map.of("spear",Set.of("twilight:cube_spear","twilight:sprite_spear"),
+                "authored_spear",Set.of("twilight:cube_spear"));
+        String predicate=PlayerWeaponAnimations.rewrite(nativePredicate,types);
+        assertTrue(predicate.contains("variable.melee_spear_equipped ||"));
+        assertTrue(predicate.contains("twilight:sprite_spear"));
+        assertTrue(predicate.contains("&& !("));
+        assertTrue(predicate.substring(predicate.indexOf("&& !(")).contains("twilight:cube_spear"));
+        assertFalse(predicate.substring(predicate.indexOf("&& !(")).contains("twilight:sprite_spear"));
+        JsonObject root=JsonParser.parseString("""
+            {"animation_controllers":{"controller.animation.player.root":{"states":{
+              "first_person":{"animations":[{"first_person_melee_spear_controller":"variable.melee_spear_equipped"},{"first_person_attack_controller":"!variable.melee_spear_equipped"}]},
+              "third_person":{"animations":[{"third_person_melee_spear_controller":"variable.melee_spear_equipped"},{"brandish_spear":"variable.is_brandishing_spear"}]}}}}}
+            """).getAsJsonObject();
+        PlayerWeaponAnimations.patch(root,types,Set.of());
+        var states=root.getAsJsonObject("animation_controllers").getAsJsonObject("controller.animation.player.root").getAsJsonObject("states");
+        var first=states.getAsJsonObject("first_person").getAsJsonArray("animations");
+        assertEquals(predicate,first.get(0).getAsJsonObject().get("first_person_melee_spear_controller").getAsString());
+        assertEquals("!"+predicate,first.get(1).getAsJsonObject().get("first_person_attack_controller").getAsString());
+        var third=states.getAsJsonObject("third_person").getAsJsonArray("animations");
+        assertEquals(predicate,third.get(0).getAsJsonObject().get("third_person_melee_spear_controller").getAsString());
+        assertTrue(third.get(1).getAsJsonObject().get("brandish_spear").getAsString().contains("&& !("));
     }
     @Test void customShieldSuppressesOnlyNativeItemOffsets() {
         JsonObject root=JsonParser.parseString("""

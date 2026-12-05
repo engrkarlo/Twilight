@@ -475,7 +475,7 @@ public final class BedrockPackCompiler {
                         // charge/jab deltas, not the texture-mesh's idle offset.
                         NativeWeaponRig.spearGeometry(itemGeometry);
                         packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
-                        JsonObject poses=animations(safe,model,false);
+                        JsonObject poses=authoredSpearPoses(safe,model);
                         NativeWeaponRig.authoredSpear(itemAttachable,poses,safe);
                         packFiles.put("animations/" + safe + ".animation.json",jsonBytes(poses));
                     } else if (candidate.baseItem().equals("minecraft:trident") && model.isThreeDimensional() && model.parts().isEmpty()) {
@@ -1838,6 +1838,28 @@ public final class BedrockPackCompiler {
             if (result == null) result = part;
         }
         return result;
+    }
+
+    /** Re-map the working offhand source grip into the ordinary right-hand
+     * frame. Leave offhand/head poses untouched and respect hidden grips. */
+    static JsonObject authoredSpearPoses(String safe, ResolvedJavaModel model) {
+        JsonObject poses=animations(safe,model,false);
+        JsonObject definitions=poses.getAsJsonObject("animations");
+        List<ResolvedJavaModel> parts=model.parts().isEmpty()?List.of(model):model.parts();
+        for(int i=0;i<parts.size();i++) {
+            JsonObject display=parts.get(i).display();
+            String bone=model.parts().isEmpty()?"bone":"bone_"+i;
+            for(String view:List.of("first","third")) {
+                JsonObject grip=transform(display,view+"person_lefthand",transform(display,view+"person_righthand",null));
+                double[] scale=vector(grip.getAsJsonArray("scale"),1,1,1);
+                if(scale[0]==0 || scale[1]==0 || scale[2]==0)continue;
+                JsonObject mapped=animation(view.equals("first")?mapFirst(grip):mapThird(grip))
+                        .getAsJsonObject("bones").getAsJsonObject("bone");
+                definitions.getAsJsonObject("animation.twilight."+safe+"."+view+"_person_right")
+                        .getAsJsonObject("bones").add(bone,mapped);
+            }
+        }
+        return poses;
     }
 
     private static JsonObject animations(String safe, JsonObject display) {

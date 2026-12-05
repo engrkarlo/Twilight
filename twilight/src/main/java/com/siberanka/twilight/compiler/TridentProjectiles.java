@@ -84,14 +84,15 @@ final class TridentProjectiles {
             // Recompute the local compensation on every frame, including rest.
             // Reject tiny and sharply decelerating impact samples; the next
             // meaningful flight (e.g. Loyalty return) can establish a new angle.
-            // Reverse the old tail-first longitudinal orientation.
+            // For a +Y shaft: -90 degrees is horizontal, -180 down, 0 up.
+            // Keep the signed elevation instead of reversing its vertical component.
             pre.add("t.x = query.position(0); t.y = query.position(1); t.z = query.position(2); "
                     + "t.dx = v.twilight_ready ? t.x - v.twilight_x : 0.0; t.dy = v.twilight_ready ? t.y - v.twilight_y : 0.0; t.dz = v.twilight_ready ? t.z - v.twilight_z : 0.0; "
                     + "t.h = math.sqrt(t.dx*t.dx + t.dz*t.dz); t.distance = t.h*t.h + t.dy*t.dy; "
                     + "t.speed = math.sqrt(t.distance) / math.max(query.delta_time, 0.001); "
                     + "t.valid = t.distance > 0.000001 && t.distance < 64.0 && t.speed > 0.5 && t.speed >= v.twilight_speed * 0.25; "
                     + "v.twilight_world_yaw = t.valid && t.h > 0.001 ? math.atan2(t.dx, t.dz) : v.twilight_world_yaw; "
-                    + "v.twilight_pitch = t.valid ? -90.0 - math.atan2(t.dy,t.h) : v.twilight_pitch; "
+                    + "v.twilight_pitch = t.valid ? -90.0 + math.atan2(t.dy,t.h) : v.twilight_pitch; "
                     + "v.twilight_speed = t.valid ? t.speed : 0.0; "
                     + "v.twilight_yaw = v.twilight_world_yaw - query.body_y_rotation; "
                     + "v.twilight_x = t.x; v.twilight_y = t.y; v.twilight_z = t.z; v.twilight_ready = 1.0;");

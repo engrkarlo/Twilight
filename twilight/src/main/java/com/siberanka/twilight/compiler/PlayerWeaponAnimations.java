@@ -14,7 +14,6 @@ final class PlayerWeaponAnimations {
     static final String FIRST_PERSON="animations/player_firstperson.animation.json";
     static final String THIRD_PERSON="animations/player.animation.json";
     static final String RENDER="render_controllers/player.render_controllers.json";
-    static final String HUMANOID="animations/humanoid.animation.json";
     private static final String OFFHAND_VISIBLE="query.equipped_item_any_tag('slot.weapon.offhand', 'twilight:visible_offhand')";
     private static String shieldTag(String slot) {
         return "query.equipped_item_any_tag('slot.weapon."+slot+"', 'twilight:shield')";
@@ -62,10 +61,12 @@ final class PlayerWeaponAnimations {
                 "query.is_item_name_any('slot.weapon.mainhand', 'minecraft:bow')",
                 "(query.is_item_name_any('slot.weapon.mainhand', 'minecraft:bow') || "+bow+")"));
         String spear=any("mainhand",weapons.getOrDefault("spear",Set.of()));
-        // Preserve native spear detection and extend only the equipped-item
-        // predicate. All vanilla swimming/attack exclusions follow it.
-        if(!spear.equals("0.0"))return output.toString().replace("variable.melee_spear_equipped",
-                "(variable.melee_spear_equipped || "+spear+")");
+        String authored=any("mainhand",weapons.getOrDefault("authored_spear",Set.of()));
+        // Native spear player poses assume a texture mesh. Authored cubes use
+        // the ordinary hand frame, even when identified by minecraft:is_spear.
+        if(!spear.equals("0.0") || !authored.equals("0.0"))
+            return output.toString().replace("variable.melee_spear_equipped",
+                "((variable.melee_spear_equipped || "+spear+") && !("+authored+"))");
         return output.toString();
     }
     static void write(BedrockReference reference,JsonObject mappings,Set<String> visibleOffhand,
@@ -84,7 +85,7 @@ final class PlayerWeaponAnimations {
             if(attachable!=null && new String(attachable,StandardCharsets.UTF_8).contains(".spear_first_delta"))
                 authoredSpears.add(id);
         }
-        String authoredSpear=any("mainhand",authoredSpears);
+        weapons.put("authored_spear",authoredSpears);
         if(weapons.values().stream().allMatch(Set::isEmpty)&&visibleOffhand.isEmpty())return;
         // Do not overwrite a player controller supplied by another compiler stage.
         if(files.containsKey(CONTROLLER)){notices.add("Custom weapon player animation patch skipped: controller already supplied");return;}
@@ -97,20 +98,12 @@ final class PlayerWeaponAnimations {
             // Patch the actual native hand animations rather than simulating
             // a map. Each optional asset fails independently and vanilla is
             // retained when another compiler stage owns the path.
-            if(!visibleOffhand.isEmpty() || !authoredSpears.isEmpty())
-                patchAsset(reference,files,notices,FIRST_PERSON,asset -> {
-                    if(!visibleOffhand.isEmpty()) patchFirstPerson(asset);
-                    if(!authoredSpears.isEmpty()) patchFirstPersonSpears(asset,authoredSpear);
-                });
-            if(!visibleOffhand.isEmpty())
+            if(!visibleOffhand.isEmpty()) {
+                patchAsset(reference,files,notices,FIRST_PERSON,PlayerWeaponAnimations::patchFirstPerson);
                 patchAsset(reference,files,notices,RENDER,PlayerWeaponAnimations::patchRender);
-            if(!weapons.getOrDefault("shield",Set.of()).isEmpty() || !authoredSpears.isEmpty())
-                patchAsset(reference,files,notices,THIRD_PERSON,asset -> {
-                    if(!weapons.getOrDefault("shield",Set.of()).isEmpty()) patchThirdPersonShields(asset);
-                    if(!authoredSpears.isEmpty()) patchThirdPersonSpearAttack(asset,authoredSpear);
-                });
-            if(!authoredSpears.isEmpty())
-                patchAsset(reference,files,notices,HUMANOID,asset -> patchThirdPersonSpears(asset,authoredSpear));
+            }
+            if(!weapons.getOrDefault("shield",Set.of()).isEmpty())
+                patchAsset(reference,files,notices,THIRD_PERSON,PlayerWeaponAnimations::patchThirdPersonShields);
         } catch(IOException | RuntimeException failure) {
             notices.add("Custom weapon player animation patch unavailable: "+failure.getMessage());
         }
@@ -178,39 +171,6 @@ final class PlayerWeaponAnimations {
         }
     }
 
-    // Keep the authored item on its existing hand frame. Vanilla's rightitem
-    // idle pose is calibrated for geometry.spear, not converted Java cubes.
-    // Remove only that static contribution, leaving every native use/attack
-    // delta and the player's arm animations intact.
-    private static void subtractGrip(JsonObject bone,String channel,double[] idle,String custom) {
-        JsonArray original=bone.getAsJsonArray(channel);
-        if(original==null)return;
-        for(int i=0;i<idle.length;i++)if(idle[i]!=0.0)
-            original.set(i,new JsonPrimitive("("+original.get(i).getAsString()+") - (("+custom+") ? "+idle[i]+" : 0.0)"));
-    }
-    static void patchFirstPersonSpears(JsonObject root,String custom) {
-        JsonObject definitions=root.getAsJsonObject("animations");
-        for(String phase:List.of("hold","use","attack")) {
-            JsonObject bone=definitions.getAsJsonObject("animation.player.first_person.melee_spear_"+phase)
-                    .getAsJsonObject("bones").getAsJsonObject("rightitem");
-            subtractGrip(bone,"position",new double[]{-1.5,2.0,3.5},custom);
-            subtractGrip(bone,"rotation",new double[]{45.0,55.0,-12.5},custom);
-        }
-    }
-    static void patchThirdPersonSpears(JsonObject root,String custom) {
-        JsonObject definitions=root.getAsJsonObject("animations");
-        for(String phase:List.of("hold","use")) {
-            JsonObject bone=definitions.getAsJsonObject("animation.humanoid.melee_spear_"+phase)
-                    .getAsJsonObject("bones").getAsJsonObject("rightitem");
-            subtractGrip(bone,"position",new double[]{0.0,-1.5,-1.5},custom);
-        }
-    }
-    static void patchThirdPersonSpearAttack(JsonObject root,String custom) {
-        JsonObject bone=root.getAsJsonObject("animations").getAsJsonObject("animation.player.melee_spear_attack")
-                .getAsJsonObject("bones").getAsJsonObject("rightitem");
-        subtractGrip(bone,"position",new double[]{0.0,-1.5,-1.5},custom);
-    }
-
     static void patchThirdPersonShields(JsonObject root) {
         JsonObject definitions=root.getAsJsonObject("animations");
         for(String slot:List.of("main","off")) {
@@ -234,6 +194,13 @@ final class PlayerWeaponAnimations {
         JsonArray third=states.getAsJsonObject("third_person").getAsJsonArray("animations");
         JsonArray first=states.getAsJsonObject("first_person").getAsJsonArray("animations");
         walk(root,weapons);
+        // Avoid the unrelated trident brandish pose on authored melee spears.
+        String authored=any("mainhand",weapons.getOrDefault("authored_spear",Set.of()));
+        if(!authored.equals("0.0"))
+            for(JsonElement e:third)if(e.isJsonObject()&&e.getAsJsonObject().has("brandish_spear")) {
+                JsonObject entry=e.getAsJsonObject();
+                entry.addProperty("brandish_spear","("+entry.get("brandish_spear").getAsString()+") && !("+authored+")");
+            }
         String trident=any("mainhand",weapons.getOrDefault("trident",Set.of()));
         String customTrident="(query.is_using_item && "+trident+")";
         String customBow="(query.is_using_item && "+any("mainhand",weapons.getOrDefault("bow",Set.of()))+")";

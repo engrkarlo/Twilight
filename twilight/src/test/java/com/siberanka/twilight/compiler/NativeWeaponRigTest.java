@@ -43,6 +43,8 @@ class NativeWeaponRigTest {
         assertTrue(attach.toString().contains("held_third_person"));
         assertTrue(poses.toString().contains("tp_melee_spear_attack_attachable_position_z"));
         assertFalse(poses.toString().contains("-27.0"));
+        assertTrue(poses.toString().contains("c.owning_entity->v.item_use_normalized"));
+        assertTrue(poses.toString().contains("c.owning_entity->v.attack_time"));
     }
     @Test void spearUsesNativeHeldAndHitControllers() {
         assertTrue(NativeWeaponRig.spear("minecraft:netherite_spear"));

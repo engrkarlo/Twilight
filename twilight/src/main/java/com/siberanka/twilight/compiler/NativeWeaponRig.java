@@ -81,8 +81,8 @@ final class NativeWeaponRig {
         JsonObject d=desc(attachable);
         JsonObject aliases=d.getAsJsonObject("animations");
         JsonArray active=d.getAsJsonObject("scripts").getAsJsonArray("animate");
-        // Use direct view-specific deltas; the native controller can keep an
-        // outdated view state when the player switches cameras or slots.
+        // The owning player publishes item use and attack time even without
+        // the native texture-mesh controller. Idle must be a neutral delta.
         aliases.addProperty("held_first_person","animation.twilight."+safe+".spear_first_delta");
         aliases.addProperty("held_third_person","animation.twilight."+safe+".spear_third_delta");
         aliases.addProperty("hit_controller","controller.animation.spear.hit");
@@ -93,10 +93,10 @@ final class NativeWeaponRig {
         JsonObject sounds=new JsonObject();sounds.addProperty("hit","item.spear.hit");d.add("sound_effects",sounds);
         JsonObject definitions=poses.getAsJsonObject("animations");
         definitions.add("animation.twilight."+safe+".spear_first_delta",JsonParser.parseString("""
-            {"loop":true,"bones":{"spear":{"rotation":[0,0,"c.owning_entity->v.fp_melee_spear_use_attachable_rotation_z + c.owning_entity->v.fp_melee_spear_attack_attachable_rotation_z"]}}}
+            {"loop":true,"bones":{"spear":{"position":[0,0,"c.owning_entity->q.is_using_item ? -2.0 * math.clamp(c.owning_entity->v.item_use_normalized,0.0,1.0) : 3.0 * math.sin(math.clamp(c.owning_entity->v.attack_time,0.0,1.0)*180.0)"],"rotation":[0,0,"c.owning_entity->q.is_using_item ? c.owning_entity->v.fp_melee_spear_use_attachable_rotation_z : 0.0"]}}}
             """));
         definitions.add("animation.twilight."+safe+".spear_third_delta",JsonParser.parseString("""
-            {"loop":true,"bones":{"spear":{"position":[0,0,"c.owning_entity->v.tp_melee_spear_attack_attachable_position_z"],"rotation":[0,0,"-c.owning_entity->v.tp_melee_spear_use_attachable_rotation_z"]}}}
+            {"loop":true,"bones":{"spear":{"position":[0,0,"c.owning_entity->q.is_using_item ? -2.0 * math.clamp(c.owning_entity->v.item_use_normalized,0.0,1.0) : c.owning_entity->v.tp_melee_spear_attack_attachable_position_z + 3.0 * math.sin(math.clamp(c.owning_entity->v.attack_time,0.0,1.0)*180.0)"],"rotation":[0,0,"c.owning_entity->q.is_using_item ? -c.owning_entity->v.tp_melee_spear_use_attachable_rotation_z : 0.0"]}}}
             """));
     }
     static JsonObject spear(String identifier, String geometry, String texture) {

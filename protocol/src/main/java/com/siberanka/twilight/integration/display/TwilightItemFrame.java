@@ -56,11 +56,14 @@ final class TwilightItemFrame extends ItemFrameEntity {
     @Override public void setItemInFrame(EntityMetadata<ItemStack, ?> metadata) {
         super.setItemInFrame(metadata);
         stack = metadata.getValue();
+        // Geyser may send the frame block again while updating its contained item.
+        if (invisible) frameRemoved = false;
     }
 
     @Override public void setItemRotation(IntEntityMetadata metadata) {
         super.setItemRotation(metadata);
         turns = Math.floorMod(metadata.getPrimitiveValue(), 8);
+        if (invisible) frameRemoved = false;
     }
 
     @Override protected void setInvisible(boolean value) {

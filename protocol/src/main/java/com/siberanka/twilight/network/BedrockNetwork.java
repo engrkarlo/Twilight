@@ -56,6 +56,9 @@ public final class BedrockNetwork implements AutoCloseable {
     private final AtomicLong warnedAt = new AtomicLong();
     private final AtomicInteger warnings = new AtomicInteger();
     private volatile boolean closed;
+    private volatile Set<String> horseArmor = Set.of();
+
+    public void horseArmor(Set<String> identifiers) { horseArmor = Set.copyOf(identifiers); }
 
     private record Attached(SessionNetwork handler, Channel channel, BatchCompression compression, int baseLevel) {}
 
@@ -154,6 +157,8 @@ public final class BedrockNetwork implements AutoCloseable {
             @Override public NetworkSettings settings() {
                 return settings.get();
             }
+
+            @Override public Set<String> horseArmor() { return horseArmor; }
 
             @Override public int ping() {
                 try {

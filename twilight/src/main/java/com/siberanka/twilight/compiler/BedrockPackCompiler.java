@@ -522,6 +522,7 @@ public final class BedrockPackCompiler {
                             CustomBiomes.read(resources, serverBiomes, matcher), matcher.vanilla().values(), currentBiomes);
                     // Written even without slots: a Geyser on a proxy applies biome matching only to packs that carry it.
                     packFiles.putAll(slots.packFiles());
+                    BiomeAmbience.compile(CustomBiomes.definitions(resources, serverBiomes), slots, packFiles, notices);
                 }
             } catch (IOException | RuntimeException failure) {
                 notices.add("vanilla biome appearances are unavailable; custom biomes keep Geyser's fallback: "

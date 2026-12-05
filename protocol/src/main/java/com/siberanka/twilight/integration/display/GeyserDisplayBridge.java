@@ -221,9 +221,9 @@ public final class GeyserDisplayBridge implements AutoCloseable {
                 logger.warning("Block displays keep another translator: something else already owns block_display.");
             }
             List<String> degraded = new ArrayList<>();
-            guarded(degraded, "point-cloud adaptation", () -> registerCloudAnchors(logger));
-            guarded(degraded, "3D dropped items", () -> registerDroppedItems(logger, (BedrockEntityDefinition) custom));
-            guarded(degraded, "furniture item frames", () -> registerItemFrames(logger, (BedrockEntityDefinition) custom));
+            guarded(logger, degraded, "point-cloud adaptation", () -> registerCloudAnchors(logger));
+            guarded(logger, degraded, "3D dropped items", () -> registerDroppedItems(logger, (BedrockEntityDefinition) custom));
+            guarded(logger, degraded, "furniture item frames", () -> registerItemFrames(logger, (BedrockEntityDefinition) custom));
             if (!degraded.isEmpty()) {
                 logger.warning("Geyser's entity registry (" + entities.describe() + ") could not be changed for: "
                         + String.join(", ", degraded) + "; these stay Geyser's own translators.");
@@ -390,11 +390,12 @@ public final class GeyserDisplayBridge implements AutoCloseable {
     }
 
     /** Runs one registry-changing feature; a failure leaves that feature to Geyser and is reported once with the others. */
-    private static void guarded(List<String> degraded, String feature, Runnable action) {
+    private static void guarded(Logger logger, List<String> degraded, String feature, Runnable action) {
         try {
             action.run();
         } catch (RuntimeException | LinkageError failure) {
             degraded.add(feature);
+            logger.log(java.util.logging.Level.WARNING, "Display compatibility failure: " + feature, failure);
         }
     }
 

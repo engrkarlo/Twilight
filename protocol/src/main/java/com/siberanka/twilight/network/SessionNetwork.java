@@ -71,6 +71,8 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     public interface Host {
         NetworkSettings settings();
 
+        default java.util.Set<String> horseArmor() { return java.util.Set.of(); }
+
         /** Round trip in milliseconds. */
         int ping();
 
@@ -177,6 +179,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         if (!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() != null) {
             boolean hold;
             try {
+                HorseArmorSlots.patch(wrapper.getPacket(), host.horseArmor());
                 hold = outbound(ctx, wrapper);
             } catch (Throwable failure) {
                 fail(ctx, failure);

@@ -144,7 +144,9 @@ public final class GeyserWornElytra implements AutoCloseable {
 
     /** Whether Geyser's glider rule applies to the stack: a glider that is worn in the chest slot. */
     private static boolean glider(GeyserItemStack stack) {
-        if (stack.isEmpty() || stack.getComponent(DataComponentTypes.GLIDER) == null) return false;
+        if (stack.isEmpty()) return false;
+        if (stack.is(org.geysermc.geyser.item.Items.ELYTRA)) return true;
+        if (stack.getComponent(DataComponentTypes.GLIDER) == null) return false;
         Equippable equippable = stack.getComponent(DataComponentTypes.EQUIPPABLE);
         return equippable != null && equippable.slot() == EquipmentSlot.CHESTPLATE;
     }

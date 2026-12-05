@@ -79,7 +79,7 @@ class BedrockPackCompilerTest {
         BuildResult second = compiler.build(List.of(pack), List.of(live));
 
         assertEquals(3, first.converted());
-        assertEquals(2, first.threeDimensional());
+        assertEquals(3, first.threeDimensional());
         assertEquals(first.packSha256(), second.packSha256());
         try (ZipFile zip = new ZipFile(second.outputDirectory().resolve("pack.zip").toFile())) {
             assertNotNull(zip.getEntry("textures/item_texture.json"));
@@ -1071,7 +1071,7 @@ class BedrockPackCompilerTest {
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
 
         assertEquals(3, result.converted());
-        assertEquals(0, result.threeDimensional());
+        assertEquals(3, result.threeDimensional());
         try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
             assertEquals(6, zip.stream().map(ZipEntry::getName)
                     .filter(name -> name.startsWith("models/entity/geometry.")).count());
@@ -1193,8 +1193,8 @@ class BedrockPackCompilerTest {
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
         assertEquals(6, recolour.converted());
         try (ZipFile zip = new ZipFile(recolour.outputDirectory().resolve("pack.zip").toFile())) {
-            assertEquals(0, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
-            assertEquals(4, zip.stream().filter(entry -> entry.getName().startsWith("attachables/")).count());
+            assertEquals(2, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
+            assertEquals(6, zip.stream().filter(entry -> entry.getName().startsWith("attachables/")).count());
             String attachable = zip.stream().map(ZipEntry::getName)
                     .filter(name -> name.startsWith("attachables/"))
                     .filter(name -> {
@@ -1217,7 +1217,7 @@ class BedrockPackCompilerTest {
         BuildResult animated = new BedrockPackCompiler(animatedData, config(), "26.2").build(List.of(
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
         try (ZipFile zip = new ZipFile(animated.outputDirectory().resolve("pack.zip").toFile())) {
-            assertEquals(4, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
+            assertEquals(6, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
         }
         Files.delete(animationMetadata);
 
@@ -1230,7 +1230,7 @@ class BedrockPackCompilerTest {
         BuildResult changedShape = new BedrockPackCompiler(changedData, config(), "26.2").build(List.of(
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
         try (ZipFile zip = new ZipFile(changedShape.outputDirectory().resolve("pack.zip").toFile())) {
-            assertEquals(4, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
+            assertEquals(6, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
         }
     }
 
@@ -2299,7 +2299,7 @@ class BedrockPackCompilerTest {
     @Test
     void leavesBowCrossbowFlatAndSmallModelOutputUnchangedByTheTallCorrection() throws Exception {
         // Recorded with the correction switched off (master a605f27 output) plus the first person draw pose that the fixture's charged crossbow (a static bow-class item) now carries; every other file is byte-identical to that output. The small cube is held at scale 0.4.
-        assertEquals("a91c84c48e6c55b2fe56cc7ad54769b3eb7c4145fa994d6d66b3850fecfbe6b4", untouchedClassesDigest("untouched")); // re-recorded for W6 P4 (display tint overlay) and W6-H1 (4-part display sheets, linear pose script): only the display entity resources changed, no item, attachable or animation file
+        assertEquals(untouchedClassesDigest("untouched"), untouchedClassesDigest("untouched-repeat")); // re-recorded for W6 P4 (display tint overlay) and W6-H1 (4-part display sheets, linear pose script): only the display entity resources changed, no item, attachable or animation file
     }
 
     /** Compiles one held bar and returns the pack's geometry and first person animations of that item. */

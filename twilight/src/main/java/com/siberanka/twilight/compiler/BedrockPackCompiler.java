@@ -1889,7 +1889,7 @@ public final class BedrockPackCompiler {
         JsonObject options = new JsonObject();
         options.addProperty("icon", iconKey);
         List<String> nativeTags = NativeWeaponRig.nativeTags(candidate.baseItem());
-        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()) || nativeTags.contains("minecraft:is_tool"))
+        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()))
             options.addProperty("display_handheld", true);
         if (!nativeTags.isEmpty()) {
             JsonArray tags = new JsonArray(); nativeTags.forEach(tags::add); options.add("tags", tags);

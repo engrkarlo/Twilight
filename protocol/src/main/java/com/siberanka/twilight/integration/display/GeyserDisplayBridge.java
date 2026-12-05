@@ -289,14 +289,16 @@ public final class GeyserDisplayBridge implements AutoCloseable {
             logger.warning("Dropped items keep another translator: something else already owns minecraft:item.");
             return;
         }
-        var replacement = VanillaEntityType.<TwilightDroppedItem>inherited(spawn -> new TwilightDroppedItem(spawn, this), original)
-                .type(EntityType.ITEM).bedrockDefinition(custom).build(false);
-        if (!swap(EntityType.ITEM, original, replacement)) return;
+        var builder = VanillaEntityType.<TwilightDroppedItem>inherited(spawn -> new TwilightDroppedItem(spawn, this), original)
+                .type(EntityType.ITEM).bedrockDefinition(custom);
+        VanillaEntityType<TwilightDroppedItem> replacement = detached(builder);
+        if (!swap(EntityType.ITEM, original, replacement)) throw new IllegalStateException("Could not replace item registry entry");
         if (!GeyserRegistries.replaceEntity("minecraft:item", original, replacement)) {
             swap(EntityType.ITEM, replacement, original);
             return;
         }
         droppedDefinition = replacement;
+        logger.info("Registered automatic 3D dropped-item adaptation.");
     }
 
     /** Invisible item frames (furniture): their item shows with its display model, as on Java. */
@@ -314,13 +316,15 @@ public final class GeyserDisplayBridge implements AutoCloseable {
             return null;
         }
         @SuppressWarnings("unchecked") var frames = (VanillaEntityType<org.geysermc.geyser.entity.type.ItemFrameEntity>) original;
-        var replacement = VanillaEntityType.<TwilightItemFrame>inherited(spawn -> new TwilightItemFrame(spawn, this), frames)
-                .type(javaType).bedrockDefinition(custom).build(false);
-        if (!swap(javaType, original, replacement)) return null;
+        var builder = VanillaEntityType.<TwilightItemFrame>inherited(spawn -> new TwilightItemFrame(spawn, this), frames)
+                .type(javaType).bedrockDefinition(custom);
+        VanillaEntityType<TwilightItemFrame> replacement = detached(builder);
+        if (!swap(javaType, original, replacement)) throw new IllegalStateException("Could not replace " + identifier + " registry entry");
         if (!GeyserRegistries.replaceEntity(identifier, original, replacement)) {
             swap(javaType, replacement, original);
             return null;
         }
+        logger.info("Registered automatic invisible frame adaptation for " + identifier + ".");
         return replacement;
     }
 
@@ -333,9 +337,10 @@ public final class GeyserDisplayBridge implements AutoCloseable {
             logger.warning("Point-cloud adaptation skipped: another translator owns area_effect_cloud.");
             return;
         }
-        var replacement = VanillaEntityType.<TwilightAreaEffectCloud>inherited(TwilightAreaEffectCloud::new, original)
-                .type(EntityType.AREA_EFFECT_CLOUD).bedrockDefinition(original.defaultBedrockDefinition()).build(false);
-        if (!swap(EntityType.AREA_EFFECT_CLOUD, original, replacement)) return;
+        var builder = VanillaEntityType.<TwilightAreaEffectCloud>inherited(TwilightAreaEffectCloud::new, original)
+                .type(EntityType.AREA_EFFECT_CLOUD).bedrockDefinition(original.defaultBedrockDefinition());
+        VanillaEntityType<TwilightAreaEffectCloud> replacement = detached(builder);
+        if (!swap(EntityType.AREA_EFFECT_CLOUD, original, replacement)) throw new IllegalStateException("Could not replace area-effect cloud registry entry");
         if (!GeyserRegistries.replaceEntity("minecraft:area_effect_cloud", original, replacement)) {
             swap(EntityType.AREA_EFFECT_CLOUD, replacement, original);
             return;
@@ -374,6 +379,12 @@ public final class GeyserDisplayBridge implements AutoCloseable {
         } catch (RuntimeException failure) {
             return DisplayIndex.EMPTY;
         }
+    }
+
+    /** Builds a replacement without re-registering the existing entity type. */
+    @SuppressWarnings("unchecked")
+    private static <T extends org.geysermc.geyser.entity.type.Entity> VanillaEntityType<T> detached(VanillaEntityType.Builder<T> builder) {
+        return (VanillaEntityType<T>) DetachedEntityBuilder.build(builder, VanillaEntityType.class);
     }
 
     /** Geyser's definition currently registered for a Java entity type, or null. */

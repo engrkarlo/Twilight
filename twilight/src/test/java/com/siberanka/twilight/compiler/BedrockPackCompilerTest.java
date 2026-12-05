@@ -1911,7 +1911,7 @@ class BedrockPackCompilerTest {
             var path=zip.stream().map(ZipEntry::getName).filter(n->n.endsWith(".worn.json")).findFirst().orElseThrow();
             var desc=read(zip,path).getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
             assertTrue(desc.getAsJsonArray("render_controllers").toString().contains("_equipment"));
-            Set<Integer> colors=new HashSet<>();
+            java.util.Set<Integer> colors=new java.util.HashSet<>();
             for(var entry:desc.getAsJsonObject("textures").entrySet()) if(entry.getKey().startsWith("tw_")) {
                 var texture=zip.getEntry(entry.getValue().getAsString()+".png");
                 assertNotNull(texture);
@@ -1921,7 +1921,7 @@ class BedrockPackCompilerTest {
                     colors.add(image.getRGB(1,1));
                 }
             }
-            assertEquals(Set.of(Color.RED.getRGB(),Color.BLUE.getRGB()),colors);
+            assertEquals(java.util.Set.of(Color.RED.getRGB(),Color.BLUE.getRGB()),colors);
         }
     }
 

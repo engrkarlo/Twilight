@@ -148,6 +148,11 @@ public final class BedrockPackCompiler {
     }
     private SkinCache skins;
     private boolean discoverDatapackHeads;
+    private boolean entityTextures = true;
+    private boolean entityTextureVariants = true;
+    public BedrockPackCompiler withEntityTextures(boolean enabled, boolean variants) {
+        entityTextures = enabled; entityTextureVariants = variants; return this;
+    }
     private int datapackHeadLimit = 64;
 
     /** Additional static loot skulls, beyond active/configured and literal entity skulls. */
@@ -469,6 +474,9 @@ public final class BedrockPackCompiler {
                 problems.add("custom blocks: " + failure.getMessage());
             }
         }
+        var bedrockReference = new BedrockReference(dataDirectory.resolve("cache/bedrock-reference"), config.downloadVanillaAssets());
+        var mobTextures = entityTextures ? new MobTextureCompiler(resources,bedrockReference,vanillaAssets,packFiles,notices).compile()
+                : new MobTextureCompiler.Result(0,List.of(),List.of());
         BitmapFontCompiler.Result fonts;
         // Text layout metrics serve every text surface; only chest titles also need the container layout.
         boolean textLayout = config.javaTextLayout();
@@ -582,6 +590,9 @@ public final class BedrockPackCompiler {
         writeZip(pack, packFiles);
         Files.write(staging.resolve("custom_mappings/geyser_item_mappings.json"), jsonBytes(mappings));
         JsonObject report = new JsonObject();
+        report.addProperty("entity_texture_overrides", mobTextures.overrides());
+        report.add("entity_texture_files", GSON.toJsonTree(mobTextures.written()));
+        report.add("unsupported_entity_textures", GSON.toJsonTree(mobTextures.unsupported()));
         report.addProperty("datapack_items", datapack.items().size());
         report.addProperty("datapack_display_models", datapack.displayModels().size());
         report.addProperty("datapack_heads", datapack.heads().size());

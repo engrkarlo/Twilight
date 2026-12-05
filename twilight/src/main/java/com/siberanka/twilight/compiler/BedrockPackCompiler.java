@@ -199,6 +199,12 @@ public final class BedrockPackCompiler {
         return this;
     }
     private int maxGlyphCell = 512;
+    private int maxAnimatedFrame = 0;
+    /** 0 preserves source resolution. The optional limit applies only to animated model atlases. */
+    public BedrockPackCompiler withMaxAnimatedFrame(int pixels) {
+        maxAnimatedFrame = pixels == 0 ? 0 : Math.clamp(pixels, 64, 2048);
+        return this;
+    }
 
     /** {@code ui.max-glyph-cell}: the largest glyph cell (512, 256, 128 or 64 pixels). */
     public BedrockPackCompiler withMaxGlyphCell(int size) {
@@ -224,6 +230,7 @@ public final class BedrockPackCompiler {
     private BuildResult build(ResourceIndex resources, List<CustomItemDescriptor> liveItems,
                               VanillaAssetCache vanillaAssets) throws IOException {
         TextureAnimation.MODE.set(TextureAnimation.Mode.of(config.animatedTextures()));
+        TextureSet.MAX_ANIMATED_FRAME.set(maxAnimatedFrame);
         var datapack = com.siberanka.twilight.source.DatapackItemCollector.collect(resources);
         List<CustomItemDescriptor> combined = new ArrayList<>(liveItems);
         combined.addAll(datapack.items());
@@ -786,6 +793,7 @@ public final class BedrockPackCompiler {
         report.addProperty("language_strings", languages.strings());
         report.addProperty("vanilla_override", config.vanillaOverride());
         report.addProperty("animated_textures", config.animatedTextures());
+        report.addProperty("max_animated_texture_frame", maxAnimatedFrame);
         report.addProperty("models_render", config.modelsRender());
         if (entityModels != null) {
             JsonObject models = new JsonObject();

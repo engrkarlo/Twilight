@@ -22,6 +22,9 @@ generation:
   #   off:    animated textures show their first frame (the pack is as without animation support).
   # Changing it needs a rebuild.
   animated-textures: full
+  # Optional mobile cap for animated model atlas frames (0 = original, 64..2048).
+  # Inventory sprite icons and glyphs are not resized. Rebuild after changing.
+  max-animated-texture-frame: 0
 
 models:
   # How ModelEngine and BetterModel models reach Bedrock players.

@@ -54,6 +54,18 @@ final class TextureSet {
     }
 
     private record Loaded(BufferedImage first, TextureAnimation.Track track) {}
+    static final ThreadLocal<Integer> MAX_ANIMATED_FRAME = ThreadLocal.withInitial(() -> 0);
+    static BufferedImage limitFrame(BufferedImage image, int limit) {
+        int max=Math.max(image.getWidth(),image.getHeight());
+        if(limit<=0 || max<=limit) return image;
+        int w=Math.max(1,(int)Math.round(image.getWidth()*(double)limit/max));
+        int h=Math.max(1,(int)Math.round(image.getHeight()*(double)limit/max));
+        BufferedImage out=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=out.createGraphics();
+        try {g.setComposite(AlphaComposite.Src);g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);g.drawImage(image,0,0,w,h,null);}
+        finally {g.dispose();}
+        return out;
+    }
 
     static TextureSet atlas(ResourceIndex resources, List<String> identifiers) throws IOException {
         return atlas(resources, identifiers, null);
@@ -67,6 +79,14 @@ final class TextureSet {
             Loaded loaded = load(resources, identifier, vanillaAssets);
             images.put(identifier, loaded.first());
             if (loaded.track() != null) tracks.put(identifier, loaded.track());
+        }
+        int limit=MAX_ANIMATED_FRAME.get();
+        if(limit>0 && !tracks.isEmpty()) {
+            int max=images.values().stream().mapToInt(im->Math.max(im.getWidth(),im.getHeight())).max().orElse(0);
+            if(max>limit) {
+                images.replaceAll((id,im)->limitFrame(im,Math.max(1,(int)Math.round(Math.max(im.getWidth(),im.getHeight())*(double)limit/max))));
+                tracks.replaceAll((id,track)->track.map(im->limitFrame(im,Math.max(1,(int)Math.round(Math.max(im.getWidth(),im.getHeight())*(double)limit/max)))));
+            }
         }
         if (images.isEmpty()) throw new IOException("Model has no resolved textures");
         int width = images.values().stream().mapToInt(BufferedImage::getWidth).sum();

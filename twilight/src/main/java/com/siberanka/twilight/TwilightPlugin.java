@@ -870,7 +870,8 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
                         + "|blocks=" + getConfig().getBoolean("geyser.custom-blocks", true)
                         + "|lights=" + Integer.toHexString(new java.util.TreeMap<>(blockLights).hashCode())
-                        + "|cell=" + getConfig().getInt("ui.max-glyph-cell", 512);
+                        + "|cell=" + getConfig().getInt("ui.max-glyph-cell", 512)
+                        + "|animated-frame=" + getConfig().getInt("generation.max-animated-texture-frame",0);
                 operationLog.info("input-fingerprint", inputFingerprint);
                 ContentReport report = new ContentInspector(config).inspect(sources);
                 operationLog.info("content-report", report);
@@ -897,6 +898,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
+                                .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -915,6 +917,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
+                                .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);

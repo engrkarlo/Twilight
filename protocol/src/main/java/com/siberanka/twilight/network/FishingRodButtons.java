@@ -33,7 +33,7 @@ public final class FishingRodButtons {
             String id=mapping.get("bedrock_identifier").getAsString();
             if(!id.matches("twilight:[a-z0-9_]+"))continue;
             boolean cast=mapping.has("predicate")&&mapping.get("predicate").toString().contains("\"fishing_rod_cast\"");
-            ids.put(id,cast?"action.interact.fishingreel":"action.interact.fishingcast");
+            ids.put(id,cast?"Reel In":"Cast");
         }
         return Map.copyOf(ids);
     }

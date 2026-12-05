@@ -66,13 +66,13 @@ class BedrockPackCompilerTest {
         for(String type:List.of("leather_helmet","diamond_helmet","netherite_helmet","paper"))
             items.add(new CustomItemDescriptor("Oraxen","minecraft:"+type,Optional.of("demo:helmet"),OptionalInt.empty(),"Helmet",
                     Optional.of(new CustomItemDescriptor.Equipment("head",Optional.of("minecraft:leather")))));
-        for(String type:List.of("iron_sword","iron_spear"))
+        for(String type:List.of("iron_sword","iron_spear","trident"))
             items.add(new CustomItemDescriptor("Oraxen","minecraft:"+type,Optional.of("demo:pole"),OptionalInt.empty(),"Pole"));
         items.add(new CustomItemDescriptor("Oraxen","minecraft:shield",Optional.of("demo:shield"),OptionalInt.empty(),"Shield"));
         var result=new BedrockPackCompiler(root.resolve("provider-materials-data"),config()).build(
                 List.of(new ContentSource("oraxen",ContentSource.Kind.RESOURCE_PACK,source,1)),items);
         assertTrue(result.problems().isEmpty(),result.problems().toString());
-        assertEquals(7,result.converted());
+        assertEquals(8,result.converted());
         try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
             var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
             String shared=null;
@@ -94,11 +94,80 @@ class BedrockPackCompilerTest {
             String spearSafe=spear.get("bedrock_identifier").getAsString().substring("twilight:".length());
             assertTrue(read(zip,"attachables/"+spearSafe+".json").toString().contains("controller.animation.spear.held"));
             assertTrue(read(zip,"models/entity/geometry."+spearSafe+".geo.json").toString().contains("\"name\":\"spear\""));
+            var trident=mappings.getAsJsonArray("minecraft:trident").get(0).getAsJsonObject();
+            String tridentSafe=trident.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            assertTrue(read(zip,"attachables/"+tridentSafe+".json").toString().contains("controller.animation.trident.wield"));
+            assertTrue(read(zip,"models/entity/geometry."+tridentSafe+".geo.json").toString().contains("\"name\":\"pole\""));
             var shield=mappings.getAsJsonArray("minecraft:shield").get(0).getAsJsonObject();
             String shieldSafe=shield.get("bedrock_identifier").getAsString().substring("twilight:".length());
             var attach=read(zip,"attachables/"+shieldSafe+".json");
             assertTrue(attach.toString().contains("q.is_blocking"));
             assertNotNull(zip.getEntry("models/entity/geometry."+shieldSafe+"_state_1.geo.json"));
+        }
+    }
+
+    @Test
+    void providerEquippableHatAndConfiguredAliasArmourSurviveMaterialChanges() throws Exception {
+        Path source=root.resolve("provider-explicit-source"), metadata=root.resolve("provider-explicit/items");
+        write(metadata,"set.yml","""
+            fancy_hat:
+              material: PAPER
+              Pack:
+                generate_model: false
+                model: demo:item/hat
+              Components:
+                equippable:
+                  slot: HEAD
+            fancy_helmet:
+              material: NETHERITE_HELMET
+              trim_pattern: oraxen:demo
+              Pack:
+                custom_model_data: 42
+                generate_model: true
+                textures:
+                  - demo:armor/set_helmet_icon
+            """);
+        write(source,"assets/demo/items/hat.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/hat\"}}");
+        write(source,"assets/demo/models/item/hat.json",cube("demo:item/hat"));
+        png(source.resolve("assets/demo/textures/item/hat.png"),Color.BLUE);
+        write(source,"assets/minecraft/models/item/netherite_helmet.json","""
+            {"parent":"minecraft:item/generated","overrides":[{"predicate":{"custom_model_data":42},"model":"demo:item/helmet"}]}
+            """);
+        write(source,"assets/demo/models/item/helmet.json","""
+            {"parent":"minecraft:item/generated","textures":{"layer0":"demo:item/renamed"}}
+            """);
+        png(source.resolve("assets/demo/textures/item/renamed.png"),Color.YELLOW);
+        png(source.resolve("assets/demo/textures/armor/set_helmet_icon.png"),Color.YELLOW);
+        png(source.resolve("assets/demo/textures/armor/set_armor_layer_1.png"),Color.RED);
+        png(source.resolve("assets/demo/textures/armor/set_armor_layer_2.png"),Color.GREEN);
+        var result=new BedrockPackCompiler(root.resolve("provider-explicit-data"),config()).build(
+            List.of(new ContentSource("oraxen",ContentSource.Kind.RESOURCE_PACK,source,1),
+                    new ContentSource("oraxen",ContentSource.Kind.PROVIDER_DATA,metadata,2)),
+            List.of(new CustomItemDescriptor("Oraxen","minecraft:paper",Optional.of("demo:hat"),OptionalInt.empty(),"Hat")));
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
+            var hat=mappings.getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
+            assertEquals("head",hat.getAsJsonObject("components").getAsJsonObject("minecraft:equippable").get("slot").getAsString());
+            var armor=mappings.getAsJsonArray("minecraft:netherite_helmet").get(0).getAsJsonObject();
+            String safe=armor.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            String tex=read(zip,"attachables/"+safe+".worn.json").getAsJsonObject("minecraft:attachable")
+                .getAsJsonObject("description").getAsJsonObject("textures").get("default").getAsString();
+            try(var in=zip.getInputStream(zip.getEntry(tex+".png"))){assertEquals(Color.RED.getRGB(),ImageIO.read(in).getRGB(0,0));}
+        }
+    }
+
+    @Test
+    void identicalAtlasRegionsSharePixelsButNotIndependentEmissiveMasks() throws Exception {
+        Path source=root.resolve("atlas-dedup-source");
+        for(String name:List.of("a","b","c"))png(source.resolve("assets/demo/textures/item/"+name+".png"),Color.RED);
+        png(source.resolve("assets/demo/textures/item/c_e.png"),Color.WHITE);
+        try(var resources=com.siberanka.twilight.source.ResourceIndex.build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config())){
+            var atlas=TextureSet.atlas(resources,List.of("demo:item/a","demo:item/b","demo:item/c"));
+            assertEquals(32,atlas.width());
+            assertEquals(atlas.region("demo:item/a"),atlas.region("demo:item/b"));
+            assertNotEquals(atlas.region("demo:item/a"),atlas.region("demo:item/c"));
         }
     }
 

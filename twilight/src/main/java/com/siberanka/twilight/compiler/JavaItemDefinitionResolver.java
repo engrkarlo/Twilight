@@ -94,7 +94,7 @@ final class JavaItemDefinitionResolver {
      * Complex/conditional variants retain the existing static mapping instead of guessing.
      */
     List<String> weaponStates(String identifier, String baseItem, Variant idle) throws IOException {
-        if (!Set.of("minecraft:bow", "minecraft:crossbow", "minecraft:trident").contains(baseItem)
+        if (!Set.of("minecraft:bow", "minecraft:crossbow", "minecraft:trident", "minecraft:shield").contains(baseItem)
                 || !idle.predicates().isEmpty() || idle.visualModels().size() != 1) return List.of();
         String qualified = JavaModelResolver.qualified(identifier, "minecraft");
         ResourceIndex.Asset asset = resources.find(itemPath(qualified)).orElse(null);
@@ -116,7 +116,7 @@ final class JavaItemDefinitionResolver {
         String rest = resting.stream().filter(v -> v.predicates().isEmpty() && v.visualModels().size() == 1)
                 .map(Variant::visualModel).findFirst().orElse(idle.visualModel());
         states.add(rest);
-        double[] samples = baseItem.equals("minecraft:trident") ? new double[]{0}
+        double[] samples = baseItem.equals("minecraft:trident") || baseItem.equals("minecraft:shield") ? new double[]{0}
                 : baseItem.equals("minecraft:crossbow") ? new double[]{0, .58, 1} : new double[]{0, .65, .9};
         for (double sample : samples) {
             JsonObject chosen = active;

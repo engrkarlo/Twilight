@@ -426,7 +426,8 @@ public final class BedrockPackCompiler {
                     if (offhandCosmetic) expandOffhandBounds(itemGeometry, model, bounds);
                     // Bows and crossbows (pull and charge states) keep their measured mapping.
                     boolean tall = !candidate.baseItem().equals("minecraft:bow") && !candidate.baseItem().equals("minecraft:crossbow")
-                            && candidate.nativeStateModels().isEmpty() && tallCorrection(model) != null;
+                            && candidate.nativeStateModels().isEmpty() && !NativeWeaponRig.spear(candidate.baseItem())
+                            && tallCorrection(model) != null;
                     if (tall) addViewBone(itemGeometry);
                     packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
                     packFiles.put("animations/" + safe + ".animation.json",
@@ -441,6 +442,12 @@ public final class BedrockPackCompiler {
                         packFiles.put(spearTexture + ".png", TextureSet.png(TextureSet.frame(resources,
                                 flatLayers(inventoryModel).getFirst(), vanillaAssets)));
                         itemAttachable = NativeWeaponRig.spear(identifier, spearTexture);
+                    } else if (NativeWeaponRig.spear(candidate.baseItem()) && model.isThreeDimensional() && model.parts().isEmpty()) {
+                        // Native spear controller moves the rig parent; retain the original cubes and UVs.
+                        NativeWeaponRig.spearGeometry(itemGeometry);
+                        packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
+                        itemAttachable = NativeWeaponRig.spear(identifier, "geometry.twilight." + safe, texturePath);
+                        if (motion != null) animateAttachable(itemAttachable, safe, statePaths, motion, packFiles);
                     } else {
                         // Java offhand cosmetics remain actual held items, not extra entities or elytras.
                         applyOffhandContexts(resources, vanillaAssets, safe, model, firstOffhand, thirdOffhand,
@@ -970,6 +977,7 @@ public final class BedrockPackCompiler {
             case "minecraft:bow" -> "bow";
             case "minecraft:crossbow" -> "crossbow";
             case "minecraft:trident" -> "trident";
+            case "minecraft:shield" -> "shield";
             default -> null;
         };
     }
@@ -991,7 +999,7 @@ public final class BedrockPackCompiler {
         String type = weaponType(candidate.baseItem());
         if (type == null || candidate.nativeStateModels().size() < 2) return null;
         List<ResolvedJavaModel> states = new ArrayList<>(4);
-        int stateCount = type.equals("trident") ? 2 : 4;
+        int stateCount = type.equals("trident") || type.equals("shield") ? 2 : 4;
         for (String stateModel : candidate.nativeStateModels().stream().limit(stateCount).toList()) {
             ResolvedJavaModel state;
             try { state = resolver.resolve(stateModel); }
@@ -1685,6 +1693,7 @@ public final class BedrockPackCompiler {
     }
 
     private static String dynamicStateExpression(String type) {
+        if (type.equals("shield")) return "(q.is_blocking || (" + USING + ")) ? 1 : 0";
         if (type.equals("trident")) return "(q.can_damage_nearby_mobs || (" + USING
                 + ") || (c.item_slot == 'main_hand' && q.main_hand_item_use_duration > 0.0)) ? 1 : 0";
         String progress = type.equals("crossbow")

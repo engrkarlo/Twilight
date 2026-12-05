@@ -108,6 +108,10 @@ final class ItemCandidateCollector {
     }
 
     private static List<String> nativeStateModels(String baseItem, String idle, List<LegacyOverride> variants) {
+        if (baseItem.equals("minecraft:shield")) {
+            return variants.stream().filter(value -> isEnabled(value.predicate(),"blocking"))
+                    .map(LegacyOverride::model).findFirst().map(model -> List.of(idle,model)).orElse(List.of());
+        }
         if (baseItem.equals("minecraft:trident")) {
             return variants.stream().filter(value -> isEnabled(value.predicate(), "throwing"))
                     .map(LegacyOverride::model).findFirst()

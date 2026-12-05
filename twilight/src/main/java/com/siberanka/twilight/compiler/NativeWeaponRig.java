@@ -53,7 +53,22 @@ final class NativeWeaponRig {
         return root;
     }
     static JsonObject spear(String identifier, String texture) {
-        JsonObject root = base(identifier, "geometry.spear", texture);
+        return spear(identifier,"geometry.spear",texture);
+    }
+    static void spearGeometry(JsonObject geometry) {
+        JsonArray bones=geometry.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+        JsonObject mesh=bones.get(0).getAsJsonObject();
+        JsonObject parent=new JsonObject();
+        parent.addProperty("name","spear");
+        parent.addProperty("binding",mesh.remove("binding").getAsString());
+        parent.add("pivot",BedrockPackCompiler.numberArray(0,0,0));
+        mesh.addProperty("parent","spear");
+        // Match the native texture mesh local orientation. Arbitrary authored grips need client validation.
+        mesh.add("rotation",BedrockPackCompiler.numberArray(0,-45,90));
+        bones.add(parent);
+    }
+    static JsonObject spear(String identifier, String geometry, String texture) {
+        JsonObject root = base(identifier, geometry, texture);
         JsonObject description = desc(root), animations = new JsonObject();
         animations.addProperty("held", "controller.animation.spear.held");
         animations.addProperty("held_first_person", "animation.spear.held_first_person");

@@ -10,6 +10,16 @@ final class NativeWeaponRig {
     static boolean spear(String base) {
         return base.startsWith("minecraft:") && base.endsWith("_spear");
     }
+    /** Native categories checked against Geyser b1318's Bedrock item tag table.
+     * Do not invent bow/crossbow tags or change their charge-on-draw behavior. */
+    static List<String> nativeTags(String base) {
+        if (spear(base)) return List.of("minecraft:is_spear");
+        if (base.equals("minecraft:trident")) return List.of("minecraft:is_trident");
+        if (base.equals("minecraft:mace")) return List.of("minecraft:is_sword", "minecraft:is_tool");
+        if (!base.matches("minecraft:(wooden|stone|copper|iron|golden|diamond|netherite)_(sword|axe|pickaxe|shovel|hoe)"))
+            return List.of();
+        return List.of("minecraft:is_" + base.substring(base.lastIndexOf('_') + 1), "minecraft:is_tool");
+    }
     static boolean tridentCompatible(List<ResolvedJavaModel> states) {
         if (states.size() < 2) return false;
         var first = states.getFirst();

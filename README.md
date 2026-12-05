@@ -18,6 +18,10 @@ Twilight is a server-side Java-to-Bedrock custom-content compiler for Geyser. It
 
 **Test server:** `oyna.twilightnw.com` (Java and Bedrock) runs Twilight with real content.
 
+## Fork development notes
+
+The experimental `datapack-discovery` branch expands the original 1.0.2 conversion pipeline. See [technical implementation history](docs/TECHNICAL_IMPLEMENTATION_HISTORY.md) for a baseline-to-current account of the changes, implementation mechanisms, regression evidence and remaining limits. The upstream stable release and attribution below are unchanged.
+
 ## Status and compatibility
 
 **Twilight 1.0.2 is the stable release.** Read this section before

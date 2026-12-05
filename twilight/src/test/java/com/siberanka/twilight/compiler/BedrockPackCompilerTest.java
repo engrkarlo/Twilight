@@ -1348,6 +1348,51 @@ class BedrockPackCompilerTest {
     }
 
     @Test
+    void animatedCrossbowPreservesDepthAndIndependentUseAndTextureStates() throws Exception {
+        Path source = root.resolve("animated-crossbow-source");
+        write(source,"assets/demo/items/punch.json","""
+                {"model":{"type":"condition","property":"using_item","on_false":{"type":"select","property":"charge_type",
+                "cases":[{"when":["arrow","rocket"],"model":{"type":"model","model":"demo:item/punch_arrow"}}],
+                "fallback":{"type":"model","model":"demo:item/punch"}},
+                "on_true":{"type":"range_dispatch","property":"crossbow/pull","fallback":{"type":"model","model":"demo:item/punch_0"},
+                "entries":[{"threshold":0.58,"model":{"type":"model","model":"demo:item/punch_1"}},
+                {"threshold":1,"model":{"type":"model","model":"demo:item/punch_2"}}]}}}
+                """);
+        for (String name : List.of("punch","punch_arrow","punch_0","punch_1","punch_2")) {
+            write(source,"assets/demo/models/item/"+name+".json",
+                    "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:item/"+name+"\"}}");
+            Path texture = source.resolve("assets/demo/textures/item/"+name+".png");
+            Files.createDirectories(texture.getParent());
+            BufferedImage strip = new BufferedImage(16,32,BufferedImage.TYPE_INT_ARGB);
+            strip.setRGB(2,3,Color.RED.getRGB());
+            strip.setRGB(12,16+11,Color.BLUE.getRGB());
+            ImageIO.write(strip,"PNG",texture.toFile());
+            write(source,"assets/demo/textures/item/"+name+".png.mcmeta","{\"animation\":{\"frametime\":2}}");
+        }
+        var result = new BedrockPackCompiler(root.resolve("animated-crossbow-data"),config()).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:crossbow",Optional.of("demo:punch"),OptionalInt.empty(),"Punch")));
+        assertEquals(3,result.converted());
+        assertEquals(3,result.threeDimensional());
+        try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var paths = zip.stream().map(ZipEntry::getName).filter(n -> n.startsWith("models/entity/geometry.")).toList();
+            assertEquals(6,paths.size());
+            for(String path:paths) {
+                var cubes = read(zip,path).getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
+                        .getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes");
+                assertTrue(cubes.size()>=2,"union must preserve pixels from both frames");
+                assertEquals(1.0,cubes.get(0).getAsJsonObject().getAsJsonArray("size").get(2).getAsDouble(),1e-9);
+            }
+            var dynamic = zip.stream().map(ZipEntry::getName).filter(n -> n.endsWith(".render_controllers.json"))
+                    .filter(n -> {try{return read(zip,n).toString().contains("Array.twilight_geometries");}catch(Exception e){throw new RuntimeException(e);}})
+                    .findFirst().orElseThrow();
+            var json = read(zip,dynamic).toString();
+            assertTrue(json.contains("Array.twilight_geometries"));
+            assertTrue(json.contains("Array.twilight_frames"));
+        }
+    }
+
+    @Test
     void strictFailurePreservesLastKnownGoodBuild() throws Exception {
         Path source = root.resolve("strict-source");
         write(source, "assets/minecraft/models/item/stick.json", """

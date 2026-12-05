@@ -1888,9 +1888,11 @@ public final class BedrockPackCompiler {
         if (candidate.priority() != 0) mapping.addProperty("priority", candidate.priority());
         JsonObject options = new JsonObject();
         options.addProperty("icon", iconKey);
-        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem())) options.addProperty("display_handheld", true);
-        if (NativeWeaponRig.spear(candidate.baseItem())) {
-            JsonArray tags = new JsonArray(); tags.add("minecraft:is_spear"); options.add("tags", tags);
+        List<String> nativeTags = NativeWeaponRig.nativeTags(candidate.baseItem());
+        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()) || nativeTags.contains("minecraft:is_tool"))
+            options.addProperty("display_handheld", true);
+        if (!nativeTags.isEmpty()) {
+            JsonArray tags = new JsonArray(); nativeTags.forEach(tags::add); options.add("tags", tags);
         }
         mapping.add("bedrock_options", options);
         if (equipment != null && !equipment.slot().equals("body")) {

@@ -40,7 +40,8 @@ final class ItemCandidateCollector {
             for (JavaItemDefinitionResolver.Variant variant : definitions.resolve(mappingModel)) {
                 String key = item.baseItem() + '|' + mappingModel + '|' + variant.visualModels() + '|' + variant.predicates();
                 candidates.putIfAbsent(key, new ItemCandidate(item.baseItem(), mappingModel, variant.visualModels(),
-                        OptionalInt.empty(), item.provider(), variant.predicates(), variant.priority(), List.of()));
+                        OptionalInt.empty(), item.provider(), variant.predicates(), variant.priority(),
+                        definitions.weaponStates(mappingModel, item.baseItem(), variant)));
             }
         }
         return List.copyOf(candidates.values());
@@ -107,6 +108,15 @@ final class ItemCandidateCollector {
     }
 
     private static List<String> nativeStateModels(String baseItem, String idle, List<LegacyOverride> variants) {
+        if (baseItem.equals("minecraft:shield")) {
+            return variants.stream().filter(value -> isEnabled(value.predicate(),"blocking"))
+                    .map(LegacyOverride::model).findFirst().map(model -> List.of(idle,model)).orElse(List.of());
+        }
+        if (baseItem.equals("minecraft:trident")) {
+            return variants.stream().filter(value -> isEnabled(value.predicate(), "throwing"))
+                    .map(LegacyOverride::model).findFirst()
+                    .map(model -> List.of(idle, model, model, model)).orElse(List.of());
+        }
         if (baseItem.equals("minecraft:bow")) {
             List<String> states = new ArrayList<>();
             states.add(idle);
@@ -121,6 +131,8 @@ final class ItemCandidateCollector {
             variants.stream().filter(value -> isEnabled(value.predicate(), "pulling"))
                     .sorted(Comparator.comparingDouble(value -> number(value.predicate(), "pull")))
                     .map(LegacyOverride::model).limit(3).forEach(states::add);
+            if (states.size() == 1) return List.of();
+            while (states.size() < 4) states.add(states.getLast());
             variants.stream().filter(value -> isEnabled(value.predicate(), "charged") && !isEnabled(value.predicate(), "firework"))
                     .map(LegacyOverride::model).findFirst().ifPresent(states::add);
             variants.stream().filter(value -> isEnabled(value.predicate(), "firework"))

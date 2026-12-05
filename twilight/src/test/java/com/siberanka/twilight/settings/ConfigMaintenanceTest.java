@@ -368,6 +368,9 @@ class ConfigMaintenanceTest {
         assertTrue(now.contains("  java-container-layout: false # mine"));
         assertTrue(report.added().contains("bedrock-network.*"), report.added().toString());
         assertTrue(report.added().contains("geyser.player-head-skins-of-players"), report.added().toString());
+        assertTrue(report.added().contains("geyser.datapack-head-limit"), report.added().toString());
+        assertTrue(report.added().contains("geyser.entity-textures"), report.added().toString());
+        assertTrue(report.added().contains("geyser.entity-texture-variants"), report.added().toString());
         assertTrue(report.unknown().isEmpty(), report.unknown().toString());
         // Everything the old file said is still in it, line for line, in the same order.
         List<String> oldLines = YamlOutline.split(old.replace("\r\n", "\n"));

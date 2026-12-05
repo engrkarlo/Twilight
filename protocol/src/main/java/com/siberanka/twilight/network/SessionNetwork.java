@@ -34,9 +34,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
-import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
-import java.util.function.Supplier;
 
 /**
  * Sits in one Bedrock player's connection, between Geyser and the packet encoder, and holds back entity updates the
@@ -70,6 +68,9 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     /** What a connection needs from its server. */
     public interface Host {
         NetworkSettings settings();
+
+        default java.util.Set<String> horseArmor() { return java.util.Set.of(); }
+        default java.util.Map<String,String> fishingRods() { return java.util.Map.of(); }
 
         /** Round trip in milliseconds. */
         int ping();
@@ -177,6 +178,8 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         if (!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() != null) {
             boolean hold;
             try {
+                HorseArmorSlots.patch(wrapper.getPacket(), host.horseArmor());
+                FishingRodButtons.patch(wrapper.getPacket(),host.fishingRods());
                 hold = outbound(ctx, wrapper);
             } catch (Throwable failure) {
                 fail(ctx, failure);

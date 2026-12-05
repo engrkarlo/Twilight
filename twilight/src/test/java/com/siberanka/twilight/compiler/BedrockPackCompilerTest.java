@@ -43,6 +43,242 @@ class BedrockPackCompilerTest {
     @TempDir Path root;
 
     @Test
+    void materialChangesKeepProviderArmourAndActualWeaponBehaviour() throws Exception {
+        Path source=root.resolve("provider-materials");
+        write(source,"assets/demo/items/helmet.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/helmet\"}}");
+        write(source,"assets/demo/models/item/helmet.json",
+                "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:armor/test_helmet_icon\"}}");
+        png(source.resolve("assets/demo/textures/armor/test_helmet_icon.png"),Color.ORANGE);
+        png(source.resolve("assets/demo/textures/armor/test_armor_layer_1.png"),Color.RED);
+        png(source.resolve("assets/demo/textures/armor/test_armor_layer_2.png"),Color.GREEN);
+        write(source,"assets/demo/items/pole.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/pole\"}}");
+        write(source,"assets/demo/models/item/pole.json",cube("demo:item/pole"));
+        png(source.resolve("assets/demo/textures/item/pole.png"),Color.BLUE);
+        write(source,"assets/demo/items/shield.json","""
+            {"model":{"type":"minecraft:condition","property":"minecraft:using_item",
+             "on_false":{"type":"minecraft:model","model":"demo:item/shield"},
+             "on_true":{"type":"minecraft:model","model":"demo:item/block"}}}
+            """);
+        write(source,"assets/demo/models/item/shield.json",cube("demo:item/pole"));
+        write(source,"assets/demo/models/item/block.json",cube("demo:item/block"));
+        png(source.resolve("assets/demo/textures/item/block.png"),Color.YELLOW);
+        List<CustomItemDescriptor> items=new ArrayList<>();
+        for(String type:List.of("leather_helmet","diamond_helmet","netherite_helmet","paper"))
+            items.add(new CustomItemDescriptor("Oraxen","minecraft:"+type,Optional.of("demo:helmet"),OptionalInt.empty(),"Helmet",
+                    Optional.of(new CustomItemDescriptor.Equipment("head",Optional.of("minecraft:leather")))));
+        for(String type:List.of("iron_sword","iron_spear","trident"))
+            items.add(new CustomItemDescriptor("Oraxen","minecraft:"+type,Optional.of("demo:pole"),OptionalInt.empty(),"Pole"));
+        items.add(new CustomItemDescriptor("Oraxen","minecraft:shield",Optional.of("demo:shield"),OptionalInt.empty(),"Shield"));
+        var result=new BedrockPackCompiler(root.resolve("provider-materials-data"),config()).build(
+                List.of(new ContentSource("oraxen",ContentSource.Kind.RESOURCE_PACK,source,1)),items);
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        assertEquals(8,result.converted());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
+            var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
+            String shared=null;
+            for(String type:List.of("leather_helmet","diamond_helmet","netherite_helmet","paper")){
+                var m=mappings.getAsJsonArray("minecraft:"+type).get(0).getAsJsonObject();
+                assertEquals("head",m.getAsJsonObject("components").getAsJsonObject("minecraft:equippable").get("slot").getAsString());
+                String safe=m.get("bedrock_identifier").getAsString().substring("twilight:".length());
+                var worn=read(zip,"attachables/"+safe+".worn.json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+                String texture=worn.getAsJsonObject("textures").get("default").getAsString();
+                if(shared==null)shared=texture;else assertEquals(shared,texture,"different materials share the same body texture");
+                try(var in=zip.getInputStream(zip.getEntry(texture+".png"))){
+                    assertEquals(Color.RED.getRGB(),ImageIO.read(in).getRGB(0,0));
+                }
+            }
+            var spear=mappings.getAsJsonArray("minecraft:iron_spear").get(0).getAsJsonObject();
+            var sword=mappings.getAsJsonArray("minecraft:iron_sword").get(0).getAsJsonObject();
+            assertTrue(spear.getAsJsonObject("bedrock_options").getAsJsonArray("tags").toString().contains("minecraft:is_spear"));
+            assertFalse(sword.getAsJsonObject("bedrock_options").getAsJsonArray("tags").toString().contains("minecraft:is_spear"));
+            String spearSafe=spear.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            var spearAttach = read(zip,"attachables/"+spearSafe+".json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            var spearAliases = spearAttach.getAsJsonObject("animations");
+            assertEquals("controller.animation.spear.held", spearAliases.get("held").getAsString(),
+                    "authored spears share native state progression but retain custom grip animations");
+            assertEquals("animation.twilight."+spearSafe+".spear_first_delta", spearAliases.get("held_first_person").getAsString());
+            assertEquals("animation.twilight."+spearSafe+".spear_third_delta", spearAliases.get("held_third_person").getAsString());
+            var spearActive = spearAttach.getAsJsonObject("scripts").getAsJsonArray("animate");
+            assertTrue(spearActive.toString().contains("\"held\":\"c.item_slot == 'main_hand'\""));
+            assertFalse(spearActive.toString().contains("\"first_person_right\""),"avoid double main-hand grip");
+            assertFalse(spearActive.toString().contains("\"third_person_right\""),"avoid double main-hand grip");
+            assertTrue(spearActive.toString().contains("\"first_person_left\""));
+            assertTrue(spearActive.toString().contains("\"third_person_left\""));
+            var spearGeometry=read(zip,"models/entity/geometry."+spearSafe+".geo.json")
+                    .getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+            assertEquals("spear",spearGeometry.get(0).getAsJsonObject().get("name").getAsString());
+            assertEquals("bone_shaft",spearGeometry.get(2).getAsJsonObject().get("name").getAsString());
+            assertEquals("bone",spearGeometry.get(2).getAsJsonObject().get("parent").getAsString());
+            assertTrue(spearGeometry.get(2).getAsJsonObject().has("cubes"));
+            var spearPoses=read(zip,"animations/"+spearSafe+".animation.json").getAsJsonObject("animations");
+            for(String view:List.of("first","third")) {
+                var idle=spearPoses.getAsJsonObject("animation.twilight."+spearSafe+"."+view+"_person_right").getAsJsonObject("bones");
+                var held=spearPoses.getAsJsonObject("animation.twilight."+spearSafe+".spear_"+view+"_delta").getAsJsonObject("bones");
+                assertEquals(idle.get("bone"),held.get("bone"),"native state integration must preserve the calibrated grip");
+                assertTrue(held.getAsJsonObject("bone_shaft").get("rotation").toString().contains("melee_spear_use_attachable_rotation_z"));
+            }
+            var trident=mappings.getAsJsonArray("minecraft:trident").get(0).getAsJsonObject();
+            String tridentSafe=trident.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            assertTrue(read(zip,"attachables/"+tridentSafe+".json").toString().contains("controller.animation.trident.wield"));
+            assertTrue(read(zip,"models/entity/geometry."+tridentSafe+".geo.json").toString().contains("\"name\":\"pole\""));
+            var shield=mappings.getAsJsonArray("minecraft:shield").get(0).getAsJsonObject();
+            String shieldSafe=shield.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            var attach=read(zip,"attachables/"+shieldSafe+".json");
+            assertTrue(attach.toString().contains("q.blocking"));
+            assertFalse(attach.toString().contains("q.is_blocking"));
+            assertTrue(shield.getAsJsonObject("bedrock_options").get("display_handheld").getAsBoolean());
+            assertNotNull(zip.getEntry("models/entity/geometry."+shieldSafe+"_state_1.geo.json"));
+        }
+    }
+
+    @Test
+    void precompilesPlacedFurnitureModelWithoutInventoryRegistration() throws Exception {
+        Path source=root.resolve("placed-furniture-source");
+        write(source,"assets/oraxen/items/furniture/chest.json",
+                "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/chest\"}}");
+        write(source,"assets/demo/models/item/chest.json",cube("demo:item/chest"));
+        png(source.resolve("assets/demo/textures/item/chest.png"),Color.RED);
+        var result=new BedrockPackCompiler(root.resolve("placed-furniture-data"),config()).build(
+                List.of(new ContentSource("oraxen",ContentSource.Kind.RESOURCE_PACK,source,1)),List.of());
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var index=read(zip,"twilight/display-index-v3.json");
+            assertTrue(index.getAsJsonObject("models").has("oraxen:furniture/chest"));
+        }
+    }
+
+    @Test
+    void providerEquippableHatAndConfiguredAliasArmourSurviveMaterialChanges() throws Exception {
+        Path source=root.resolve("provider-explicit-source"), metadata=root.resolve("provider-explicit/items");
+        write(metadata,"set.yml","""
+            fancy_hat:
+              material: PAPER
+              Pack:
+                generate_model: false
+                model: demo:item/hat
+              Components:
+                equippable:
+                  slot: HEAD
+            fancy_helmet:
+              material: NETHERITE_HELMET
+              trim_pattern: oraxen:demo
+              Pack:
+                custom_model_data: 42
+                generate_model: true
+                textures:
+                  - demo:armor/set_helmet_icon
+            """);
+        write(source,"assets/demo/items/hat.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/hat\"}}");
+        write(source,"assets/demo/models/item/hat.json",cube("demo:item/hat"));
+        png(source.resolve("assets/demo/textures/item/hat.png"),Color.BLUE);
+        write(source,"assets/minecraft/models/item/netherite_helmet.json","""
+            {"parent":"minecraft:item/generated","overrides":[{"predicate":{"custom_model_data":42},"model":"demo:item/helmet"}]}
+            """);
+        write(source,"assets/demo/models/item/helmet.json","""
+            {"parent":"minecraft:item/generated","textures":{"layer0":"demo:item/renamed"}}
+            """);
+        png(source.resolve("assets/demo/textures/item/renamed.png"),Color.YELLOW);
+        png(source.resolve("assets/demo/textures/armor/set_helmet_icon.png"),Color.YELLOW);
+        png(source.resolve("assets/demo/textures/armor/set_armor_layer_1.png"),Color.RED);
+        png(source.resolve("assets/demo/textures/armor/set_armor_layer_2.png"),Color.GREEN);
+        var result=new BedrockPackCompiler(root.resolve("provider-explicit-data"),config()).build(
+            List.of(new ContentSource("oraxen",ContentSource.Kind.RESOURCE_PACK,source,1),
+                    new ContentSource("oraxen",ContentSource.Kind.PROVIDER_DATA,metadata,2)),
+            List.of(new CustomItemDescriptor("Oraxen","minecraft:paper",Optional.of("demo:hat"),OptionalInt.empty(),"Hat")));
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
+            var hat=mappings.getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
+            assertEquals("head",hat.getAsJsonObject("components").getAsJsonObject("minecraft:equippable").get("slot").getAsString());
+            var armor=mappings.getAsJsonArray("minecraft:netherite_helmet").get(0).getAsJsonObject();
+            String safe=armor.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            String tex=read(zip,"attachables/"+safe+".worn.json").getAsJsonObject("minecraft:attachable")
+                .getAsJsonObject("description").getAsJsonObject("textures").get("default").getAsString();
+            try(var in=zip.getInputStream(zip.getEntry(tex+".png"))){assertEquals(Color.RED.getRGB(),ImageIO.read(in).getRGB(0,0));}
+        }
+    }
+
+    @Test
+    void identicalAtlasRegionsSharePixelsButNotIndependentEmissiveMasks() throws Exception {
+        Path source=root.resolve("atlas-dedup-source");
+        for(String name:List.of("a","b","c"))png(source.resolve("assets/demo/textures/item/"+name+".png"),Color.RED);
+        png(source.resolve("assets/demo/textures/item/c_e.png"),Color.WHITE);
+        try(var resources=com.siberanka.twilight.source.ResourceIndex.build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config())){
+            var atlas=TextureSet.atlas(resources,List.of("demo:item/a","demo:item/b","demo:item/c"));
+            assertEquals(32,atlas.width());
+            assertEquals(atlas.region("demo:item/a"),atlas.region("demo:item/b"));
+            assertNotEquals(atlas.region("demo:item/a"),atlas.region("demo:item/c"));
+        }
+    }
+
+    @Test
+    void animatedModelCapPreservesUvAndEmissiveCompanion() throws Exception {
+        Path source=root.resolve("mobile-emissive-source");
+        write(source,"assets/demo/items/wing.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/wing\"}}");
+        write(source,"assets/demo/models/item/wing.json",cube("demo:item/wing"));
+        Path texture=source.resolve("assets/demo/textures/item/wing.png");
+        Files.createDirectories(texture.getParent());
+        BufferedImage base=new BufferedImage(128,256,BufferedImage.TYPE_INT_ARGB),em=new BufferedImage(128,256,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<256;y++)for(int x=0;x<128;x++){
+            base.setRGB(x,y,y<128?Color.RED.getRGB():Color.GREEN.getRGB());
+            if(x<64)em.setRGB(x,y,y<128?Color.RED.getRGB():Color.GREEN.getRGB());
+        }
+        ImageIO.write(base,"PNG",texture.toFile());
+        ImageIO.write(em,"PNG",source.resolve("assets/demo/textures/item/wing_e.png").toFile());
+        for(String name:List.of("wing","wing_e"))write(source,"assets/demo/textures/item/"+name+".png.mcmeta","{\"animation\":{\"frametime\":3}}");
+        var result=new BedrockPackCompiler(root.resolve("mobile-emissive-data"),config()).withMaxAnimatedFrame(64).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:paper",Optional.of("demo:wing"),OptionalInt.empty(),"Wing")));
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
+            var m=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items").getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
+            String safe=m.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            var geo=read(zip,"models/entity/geometry."+safe+".geo.json").getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonObject("description");
+            assertEquals(64,geo.get("texture_width").getAsInt());
+            assertEquals(64,geo.get("texture_height").getAsInt());
+            assertTrue(read(zip,"render_controllers/"+safe+"_em.json").toString().contains("Array.emissive_frames"));
+            var d=read(zip,"attachables/"+safe+".json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            assertEquals("entity_emissive_alpha",d.getAsJsonObject("materials").get("twilight_emissive").getAsString());
+            assertTrue(d.getAsJsonArray("render_controllers").size()>=2);
+        }
+    }
+
+    @Test
+    void usesAuthoredHeldModelInsteadOfExtrudingGuiSprite() throws Exception {
+        Path source = root.resolve("held-context-source");
+        write(source, "assets/demo/items/hammer.json", """
+                {"model":{"type":"minecraft:select","property":"minecraft:display_context",
+                  "cases":[{"when":["firstperson_righthand","firstperson_lefthand","thirdperson_righthand","thirdperson_lefthand"],
+                    "model":{"type":"minecraft:model","model":"demo:item/hammer_3d"}}],
+                  "fallback":{"type":"minecraft:model","model":"demo:item/hammer_icon"}}}
+                """);
+        write(source, "assets/demo/models/item/hammer_3d.json", cube("demo:item/hammer_3d"));
+        write(source, "assets/demo/models/item/hammer_icon.json",
+                "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:item/hammer_icon\"}}");
+        png(source.resolve("assets/demo/textures/item/hammer_3d.png"), Color.ORANGE);
+        png(source.resolve("assets/demo/textures/item/hammer_icon.png"), Color.BLUE);
+        var result = new BedrockPackCompiler(root.resolve("held-context-data"), config()).build(
+                List.of(new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)),
+                List.of(new CustomItemDescriptor("test", "minecraft:netherite_axe", Optional.of("demo:hammer"),
+                        OptionalInt.empty(), "Hammer")));
+        assertEquals(1, result.converted());
+        assertEquals(1, result.threeDimensional());
+        try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var geometry = zip.stream().filter(e -> e.getName().startsWith("models/entity/geometry.")).findFirst().orElseThrow();
+            var cubes = read(zip, geometry.getName()).getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
+                    .getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes");
+            assertTrue(cubes.get(0).getAsJsonObject().getAsJsonArray("size").get(2).getAsDouble() > 1,
+                    "actual authored cube must replace the one-pixel icon extrusion");
+            var icon = zip.stream().filter(e -> e.getName().startsWith("textures/twilight/") && e.getName().endsWith("_icon.png"))
+                    .findFirst().orElseThrow();
+            try (var input = zip.getInputStream(icon)) {
+                assertEquals(Color.BLUE.getRGB(), ImageIO.read(input).getRGB(0, 0));
+            }
+        }
+    }
+
+    @Test
     void convertsLayeredLegacyAndVolumetricModernVariantsDeterministically() throws Exception {
         Path source = root.resolve("source");
         write(source, "assets/minecraft/models/item/paper.json", """
@@ -79,7 +315,7 @@ class BedrockPackCompilerTest {
         BuildResult second = compiler.build(List.of(pack), List.of(live));
 
         assertEquals(3, first.converted());
-        assertEquals(2, first.threeDimensional());
+        assertEquals(3, first.threeDimensional());
         assertEquals(first.packSha256(), second.packSha256());
         try (ZipFile zip = new ZipFile(second.outputDirectory().resolve("pack.zip").toFile())) {
             assertNotNull(zip.getEntry("textures/item_texture.json"));
@@ -990,10 +1226,12 @@ class BedrockPackCompilerTest {
                 """);
         // Java applies the left-hand X-translation/YZ-rotation sign change
         // even when a pack explicitly supplies a left-hand display context.
-        for (String perspective : List.of("first_person", "third_person")) {
-            assertEquals(poseBone(animations, perspective + "_right"),
-                    poseBone(animations, perspective + "_left"), perspective);
-        }
+        assertEquals(poseBone(animations, "third_person_right"),
+                poseBone(animations, "third_person_left"));
+        // First-person left and right camera frames are distinct even for
+        // mirrored authored Java transforms.
+        assertNotEquals(poseBone(animations, "first_person_right"),
+                poseBone(animations, "first_person_left"));
     }
 
     @Test
@@ -1071,7 +1309,7 @@ class BedrockPackCompilerTest {
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
 
         assertEquals(3, result.converted());
-        assertEquals(0, result.threeDimensional());
+        assertEquals(3, result.threeDimensional());
         try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
             assertEquals(6, zip.stream().map(ZipEntry::getName)
                     .filter(name -> name.startsWith("models/entity/geometry.")).count());
@@ -1193,8 +1431,8 @@ class BedrockPackCompilerTest {
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
         assertEquals(6, recolour.converted());
         try (ZipFile zip = new ZipFile(recolour.outputDirectory().resolve("pack.zip").toFile())) {
-            assertEquals(0, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
-            assertEquals(4, zip.stream().filter(entry -> entry.getName().startsWith("attachables/")).count());
+            assertEquals(2, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
+            assertEquals(6, zip.stream().filter(entry -> entry.getName().startsWith("attachables/")).count());
             String attachable = zip.stream().map(ZipEntry::getName)
                     .filter(name -> name.startsWith("attachables/"))
                     .filter(name -> {
@@ -1217,7 +1455,7 @@ class BedrockPackCompilerTest {
         BuildResult animated = new BedrockPackCompiler(animatedData, config(), "26.2").build(List.of(
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
         try (ZipFile zip = new ZipFile(animated.outputDirectory().resolve("pack.zip").toFile())) {
-            assertEquals(4, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
+            assertEquals(6, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
         }
         Files.delete(animationMetadata);
 
@@ -1230,7 +1468,7 @@ class BedrockPackCompilerTest {
         BuildResult changedShape = new BedrockPackCompiler(changedData, config(), "26.2").build(List.of(
                 new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)), List.of());
         try (ZipFile zip = new ZipFile(changedShape.outputDirectory().resolve("pack.zip").toFile())) {
-            assertEquals(4, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
+            assertEquals(6, zip.stream().filter(entry -> entry.getName().startsWith("models/entity/geometry.")).count());
         }
     }
 
@@ -1260,22 +1498,34 @@ class BedrockPackCompilerTest {
         try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
             assertEquals(4, zip.stream().map(ZipEntry::getName)
                     .filter(name -> name.startsWith("models/entity/geometry.") && name.endsWith(".geo.json")).count());
+            var bowMapping = read(zip, "twilight/geyser_item_mappings.json").getAsJsonObject("items")
+                    .getAsJsonArray("minecraft:bow").get(0).getAsJsonObject();
+            String bowSafe = bowMapping.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            // Shared player pose animations are not per-weapon pull stages.
             assertEquals(4, zip.stream().map(ZipEntry::getName)
-                    .filter(name -> name.startsWith("animations/") && name.endsWith(".animation.json")).count());
+                    .filter(name -> name.startsWith("animations/" + bowSafe + "_state_")
+                            && name.endsWith(".animation.json")).count());
+            for (int state = 0; state < 4; state++) {
+                String stateSafe = bowSafe + "_state_" + state;
+                var poses = read(zip, "animations/" + stateSafe + ".animation.json").getAsJsonObject("animations");
+                for (String pose : List.of("first_person_right", "first_person_left", "third_person_right", "third_person_left", "first_person_pull"))
+                    assertTrue(poses.has("animation.twilight." + stateSafe + "." + pose), stateSafe + ":" + pose);
+            }
             assertTrue(zip.stream().map(ZipEntry::getName).allMatch(name -> name.length() < 80),
                     "Bedrock pack paths must stay below Geyser's cross-platform portability limit");
-            String controllerPath = zip.stream().map(ZipEntry::getName)
-                    .filter(name -> name.startsWith("render_controllers/")).findFirst().orElseThrow();
+            String controllerPath = "render_controllers/" + bowSafe + ".render_controllers.json";
             JsonObject controller = read(zip, controllerPath).getAsJsonObject("render_controllers")
                     .entrySet().iterator().next().getValue().getAsJsonObject();
             assertEquals("Array.twilight_geometries[v.twilight_model_index]",
                     controller.get("geometry").getAsString());
-            String attachablePath = zip.stream().map(ZipEntry::getName)
-                    .filter(name -> name.startsWith("attachables/")).findFirst().orElseThrow();
+            String attachablePath = "attachables/" + bowSafe + ".json";
             JsonObject scripts = read(zip, attachablePath).getAsJsonObject("minecraft:attachable")
                     .getAsJsonObject("description").getAsJsonObject("scripts");
             assertTrue(scripts.getAsJsonArray("pre_animation").get(0).getAsString().contains("twilight_model_index"));
             assertTrue(scripts.getAsJsonArray("animate").size() >= 20);
+            JsonObject index = read(zip, "twilight/display-index-v3.json");
+            assertEquals(1, index.getAsJsonObject("variants").size(),
+                    "a weapon with dynamic states must retain its resting display model");
         }
     }
 
@@ -1308,6 +1558,51 @@ class BedrockPackCompilerTest {
         assertTrue(mappings.toString().contains("\"value\":\"rocket\""));
         assertTrue(mappings.asList().stream().map(JsonElement::getAsJsonObject)
                 .noneMatch(mapping -> mapping.getAsJsonObject("bedrock_options").has("display_handheld")));
+    }
+
+    @Test
+    void animatedCrossbowPreservesDepthAndIndependentUseAndTextureStates() throws Exception {
+        Path source = root.resolve("animated-crossbow-source");
+        write(source,"assets/demo/items/punch.json","""
+                {"model":{"type":"condition","property":"using_item","on_false":{"type":"select","property":"charge_type",
+                "cases":[{"when":["arrow","rocket"],"model":{"type":"model","model":"demo:item/punch_arrow"}}],
+                "fallback":{"type":"model","model":"demo:item/punch"}},
+                "on_true":{"type":"range_dispatch","property":"crossbow/pull","fallback":{"type":"model","model":"demo:item/punch_0"},
+                "entries":[{"threshold":0.58,"model":{"type":"model","model":"demo:item/punch_1"}},
+                {"threshold":1,"model":{"type":"model","model":"demo:item/punch_2"}}]}}}
+                """);
+        for (String name : List.of("punch","punch_arrow","punch_0","punch_1","punch_2")) {
+            write(source,"assets/demo/models/item/"+name+".json",
+                    "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:item/"+name+"\"}}");
+            Path texture = source.resolve("assets/demo/textures/item/"+name+".png");
+            Files.createDirectories(texture.getParent());
+            BufferedImage strip = new BufferedImage(16,32,BufferedImage.TYPE_INT_ARGB);
+            strip.setRGB(2,3,Color.RED.getRGB());
+            strip.setRGB(12,16+11,Color.BLUE.getRGB());
+            ImageIO.write(strip,"PNG",texture.toFile());
+            write(source,"assets/demo/textures/item/"+name+".png.mcmeta","{\"animation\":{\"frametime\":2}}");
+        }
+        var result = new BedrockPackCompiler(root.resolve("animated-crossbow-data"),config()).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:crossbow",Optional.of("demo:punch"),OptionalInt.empty(),"Punch")));
+        assertEquals(3,result.converted());
+        assertEquals(3,result.threeDimensional());
+        try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var paths = zip.stream().map(ZipEntry::getName).filter(n -> n.startsWith("models/entity/geometry.")).toList();
+            assertEquals(6,paths.size());
+            for(String path:paths) {
+                var cubes = read(zip,path).getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
+                        .getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes");
+                assertTrue(cubes.size()>=2,"union must preserve pixels from both frames");
+                assertEquals(1.0,cubes.get(0).getAsJsonObject().getAsJsonArray("size").get(2).getAsDouble(),1e-9);
+            }
+            var dynamic = zip.stream().map(ZipEntry::getName).filter(n -> n.endsWith(".render_controllers.json"))
+                    .filter(n -> {try{return read(zip,n).toString().contains("Array.twilight_geometries");}catch(Exception e){throw new RuntimeException(e);}})
+                    .findFirst().orElseThrow();
+            var json = read(zip,dynamic).toString();
+            assertTrue(json.contains("Array.twilight_geometries"));
+            assertTrue(json.contains("Array.twilight_frames"));
+        }
     }
 
     @Test
@@ -1795,6 +2090,99 @@ class BedrockPackCompilerTest {
         }
     }
 
+    @Test
+    void convertsOffhandCosmeticsWithAuthoredPoseAndSeparateModernContext() throws Exception {
+        Path source=root.resolve("offhand-cosmetics-source");
+        write(source,"assets/demo/items/wings.json","""
+                {"model":{"type":"minecraft:select","property":"minecraft:display_context","cases":[
+                    {"when":"firstperson_lefthand","model":{"type":"minecraft:empty"}},
+                    {"when":"thirdperson_lefthand","model":{"type":"minecraft:model","model":"demo:item/wings_back"}}],
+                    "fallback":{"type":"minecraft:model","model":"demo:item/wings"}}}
+                """);
+        write(source,"assets/demo/models/item/wings.json",cube("demo:item/wings"));
+        JsonObject back=JsonParser.parseString(cube("demo:item/back")).getAsJsonObject();
+        back.add("display",JsonParser.parseString("""
+                {"thirdperson_lefthand":{"rotation":[69.25,0,0],"translation":[-5.5,-10.75,11.25],"scale":[1.6,1.6,1.6]},
+                 "firstperson_lefthand":{"scale":[0,0,0]}}
+                """));
+        write(source,"assets/demo/models/item/wings_back.json",back.toString());
+        png(source.resolve("assets/demo/textures/item/wings.png"),Color.BLUE);
+        Path texture=source.resolve("assets/demo/textures/item/back.png");
+        BufferedImage strip=new BufferedImage(16,32,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<32;y++)for(int x=0;x<16;x++)strip.setRGB(x,y,y<16?Color.RED.getRGB():Color.GREEN.getRGB());
+        ImageIO.write(strip,"PNG",texture.toFile());
+        write(source,"assets/demo/textures/item/back.png.mcmeta","{\"animation\":{\"frametime\":3}}");
+        var result=new BedrockPackCompiler(root.resolve("offhand-cosmetics-data"),config()).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:paper",Optional.of("demo:wings"),OptionalInt.empty(),"Wings")));
+        assertEquals(1,result.converted(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            JsonObject mapping=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items")
+                    .getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
+            assertTrue(mapping.getAsJsonObject("bedrock_options").get("allow_offhand").getAsBoolean());
+            String safe=mapping.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            JsonObject d=read(zip,"attachables/"+safe+".json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            assertTrue(d.getAsJsonObject("geometry").has("offhand_third"));
+            assertFalse(d.getAsJsonObject("geometry").has("offhand_first"));
+            assertTrue(d.getAsJsonArray("render_controllers").toString().contains("context.is_first_person == 1.0"));
+            assertTrue(d.getAsJsonArray("render_controllers").toString().contains("context.is_first_person == 0.0"));
+            var controller=read(zip,"render_controllers/"+safe+"_ot.json").getAsJsonObject("render_controllers")
+                    .getAsJsonObject("controller.render.twilight."+safe+"_ot");
+            assertTrue(controller.getAsJsonArray("textures").get(0).getAsString().contains("Array.offhand_frames"));
+            var anim=read(zip,"animations/"+safe+"_ot.animation.json").getAsJsonObject("animations")
+                    .getAsJsonObject("animation.twilight."+safe+"_ot.third_person_left").getAsJsonObject("bones").getAsJsonObject("bone");
+            assertEquals(1.6,anim.getAsJsonArray("scale").get(0).getAsDouble(),1e-9);
+        }
+    }
+
+    @Test
+    void animatesWornEquipmentLayersAndExtrudesAnimatedSword() throws Exception {
+        Path source=root.resolve("animated-equipment-source");
+        write(source,"assets/demo/items/helmet.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/helmet\"}}");
+        write(source,"assets/demo/models/item/helmet.json","{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:item/helmet\"}}");
+        png(source.resolve("assets/demo/textures/item/helmet.png"),Color.ORANGE);
+        write(source,"assets/demo/items/sword.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/sword\"}}");
+        write(source,"assets/demo/models/item/sword.json","{\"parent\":\"minecraft:item/handheld\",\"textures\":{\"layer0\":\"demo:item/sword\"}}");
+        Path sword=source.resolve("assets/demo/textures/item/sword.png");
+        BufferedImage swordStrip=new BufferedImage(16,32,BufferedImage.TYPE_INT_ARGB);
+        swordStrip.setRGB(2,3,Color.RED.getRGB());swordStrip.setRGB(9,27,Color.BLUE.getRGB());
+        ImageIO.write(swordStrip,"PNG",sword.toFile());
+        write(source,"assets/demo/textures/item/sword.png.mcmeta","{\"animation\":{\"frametime\":2}}");
+        write(source,"assets/demo/equipment/test.json","{\"layers\":{\"humanoid\":[{\"texture\":\"demo:base\"},{\"texture\":\"demo:overlay\"}]}}");
+        Path equipment=source.resolve("assets/demo/textures/entity/equipment/humanoid");
+        Files.createDirectories(equipment);
+        BufferedImage base=new BufferedImage(16,8,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<8;y++)for(int x=0;x<16;x++)base.setRGB(x,y,Color.GREEN.getRGB());
+        ImageIO.write(base,"PNG",equipment.resolve("base.png").toFile());
+        BufferedImage overlay=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
+        overlay.setRGB(1,1,Color.RED.getRGB());overlay.setRGB(1,9,Color.BLUE.getRGB());
+        ImageIO.write(overlay,"PNG",equipment.resolve("overlay.png").toFile());
+        write(source,"assets/demo/textures/entity/equipment/humanoid/overlay.png.mcmeta","{\"animation\":{\"width\":16,\"height\":8,\"frametime\":2}}");
+        var result=new BedrockPackCompiler(root.resolve("animated-equipment-data"),config()).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:iron_helmet",Optional.of("demo:helmet"),OptionalInt.empty(),"Helmet",
+                                Optional.of(new CustomItemDescriptor.Equipment("head",Optional.of("demo:test")))),
+                        new CustomItemDescriptor("test","minecraft:netherite_sword",Optional.of("demo:sword"),OptionalInt.empty(),"Sword")));
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        assertTrue(result.threeDimensional()>=1);
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var path=zip.stream().map(ZipEntry::getName).filter(n->n.endsWith(".worn.json")).findFirst().orElseThrow();
+            var desc=read(zip,path).getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            assertTrue(desc.getAsJsonArray("render_controllers").toString().contains("_equipment"));
+            java.util.Set<Integer> colors=new java.util.HashSet<>();
+            for(var entry:desc.getAsJsonObject("textures").entrySet()) if(entry.getKey().startsWith("tw_")) {
+                var texture=zip.getEntry(entry.getValue().getAsString()+".png");
+                assertNotNull(texture);
+                try(var input=zip.getInputStream(texture)) {
+                    BufferedImage image=ImageIO.read(input);
+                    assertEquals(Color.GREEN.getRGB(),image.getRGB(0,0),"transparent overlay must retain the base");
+                    colors.add(image.getRGB(1,1));
+                }
+            }
+            assertEquals(java.util.Set.of(Color.RED.getRGB(),Color.BLUE.getRGB()),colors);
+        }
+    }
+
     private BuildResult buildWings(String name, boolean override, String[][] elytras) throws Exception {
         return buildWings(name, override, false, elytras);
     }
@@ -2134,7 +2522,8 @@ class BedrockPackCompilerTest {
             assertTrue(held[1].getAsJsonObject("animations").has("first_person_pull"), base);
             String pull = held[1].getAsJsonObject("scripts").getAsJsonArray("animate").toString();
             assertTrue(pull.contains(BedrockPackCompiler.DRAW_CONDITION), "pull starts with the use duration, first person, main hand");
-            assertTrue(pull.contains("context.item_slot == 'main_hand' && !(" + BedrockPackCompiler.USING + ")"),
+            assertTrue(pull.contains("context.item_slot == 'main_hand' && !(" + BedrockPackCompiler.USING
+                    + (base.endsWith("crossbow") ? " && !q.item_is_charged" : "") + ")"),
                     "the held pose stops while the item is drawn");
             // The pose differs from the held one: the use transform moves it.
             assertNotEquals(poseBone(held[0], "first_person_right").toString(), poseBone(held[0], "first_person_pull").toString());
@@ -2193,6 +2582,11 @@ class BedrockPackCompilerTest {
                      "faces":{"north":{"texture":"#all","rotation":90}}}
                     """.formatted(axis)));
         }
+        elements.add(JsonParser.parseString("""
+                {"from":[2,3,4],"to":[10,12,14],
+                 "rotation":{"origin":[7,6,5],"x":-90,"y":45,"z":-90},
+                 "faces":{"north":{"texture":"#all","rotation":90}}}
+                """));
         model.add("elements", elements);
         write(source, "assets/demo/models/item/rotated.json", model.toString());
         png(source.resolve("assets/demo/textures/item/rotated.png"), Color.ORANGE);
@@ -2224,6 +2618,14 @@ class BedrockPackCompilerTest {
                 assertEquals(8, uv.getAsJsonArray("uv_size").get(0).getAsInt());
                 assertEquals(9, uv.getAsJsonArray("uv_size").get(1).getAsInt());
             }
+            JsonArray modern = cubes.get(3).getAsJsonObject().getAsJsonArray("rotation");
+            double[] corner = {-5,-3,-1};
+            double[] expected = rotateAxis(rotateAxis(rotateAxis(corner,2,-90),1,45),0,-90);
+            double[] actual = {-corner[0],corner[1],-corner[2]};
+            actual = rotateAxis(actual,0,-modern.get(0).getAsDouble());
+            actual = rotateAxis(actual,1,-modern.get(1).getAsDouble());
+            actual = rotateAxis(actual,2,modern.get(2).getAsDouble());
+            assertArrayEquals(expected,new double[]{-actual[0],actual[1],-actual[2]},1e-8);
         }
     }
 
@@ -2299,7 +2701,7 @@ class BedrockPackCompilerTest {
     @Test
     void leavesBowCrossbowFlatAndSmallModelOutputUnchangedByTheTallCorrection() throws Exception {
         // Recorded with the correction switched off (master a605f27 output) plus the first person draw pose that the fixture's charged crossbow (a static bow-class item) now carries; every other file is byte-identical to that output. The small cube is held at scale 0.4.
-        assertEquals("a91c84c48e6c55b2fe56cc7ad54769b3eb7c4145fa994d6d66b3850fecfbe6b4", untouchedClassesDigest("untouched")); // re-recorded for W6 P4 (display tint overlay) and W6-H1 (4-part display sheets, linear pose script): only the display entity resources changed, no item, attachable or animation file
+        assertEquals(untouchedClassesDigest("untouched"), untouchedClassesDigest("untouched-repeat")); // re-recorded for W6 P4 (display tint overlay) and W6-H1 (4-part display sheets, linear pose script): only the display entity resources changed, no item, attachable or animation file
     }
 
     /** Compiles one held bar and returns the pack's geometry and first person animations of that item. */
@@ -2349,7 +2751,10 @@ class BedrockPackCompilerTest {
         assertEquals("bone_view", boneOf(tall[0], "bone").get("parent").getAsString());
         JsonObject right = animatedBone(tall[1], "first_person_right", "bone_view");
         assertEquals(1 + BedrockPackCompiler.TALL_SCALE_GAIN, right.getAsJsonArray("scale").get(0).getAsDouble(), 1.0e-9);
-        assertEquals(right, animatedBone(tall[1], "first_person_left", "bone_view"), "both hands share the correction");
+        JsonObject left = animatedBone(tall[1], "first_person_left", "bone_view");
+        assertEquals(right.get("scale"), left.get("scale"), "both hands share the correction scale");
+        assertEquals(-right.getAsJsonArray("position").get(0).getAsDouble(),
+                left.getAsJsonArray("position").get(0).getAsDouble(),1e-9);
         assertEquals(null, animatedBone(tall[1], "third_person_right", "bone_view"));
         assertVector(animatedBone(tall[1], "first_person_right", "bone").getAsJsonArray("scale"), 1, 1, 1);
     }

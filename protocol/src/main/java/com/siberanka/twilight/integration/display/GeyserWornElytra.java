@@ -7,8 +7,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
-import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
@@ -144,7 +142,9 @@ public final class GeyserWornElytra implements AutoCloseable {
 
     /** Whether Geyser's glider rule applies to the stack: a glider that is worn in the chest slot. */
     private static boolean glider(GeyserItemStack stack) {
-        if (stack.isEmpty() || stack.getComponent(DataComponentTypes.GLIDER) == null) return false;
+        if (stack.isEmpty()) return false;
+        if (stack.is(org.geysermc.geyser.item.Items.ELYTRA)) return true;
+        if (stack.getComponent(DataComponentTypes.GLIDER) == null) return false;
         Equippable equippable = stack.getComponent(DataComponentTypes.EQUIPPABLE);
         return equippable != null && equippable.slot() == EquipmentSlot.CHESTPLATE;
     }
@@ -157,6 +157,9 @@ public final class GeyserWornElytra implements AutoCloseable {
         ItemData custom = glider ? chest.getItemData(session) : null;
         String identifier = custom == null || custom.getDefinition() == null ? null : custom.getDefinition().getIdentifier();
         wings(session, entity, identifier);
+        // When the pack has a per-wearer controller, keep the native elytra for all viewers.
+        // Replacing it with a custom item bypasses the controller and can break native wing animation.
+        if (property != null && entity instanceof PlayerEntity && !wingsOf.apply(session).isEmpty()) return;
         if (translate == null || !WornElytra.showsCustomItem(entity == session.getPlayerEntity(), glider, identifier)) return;
         MobArmorEquipmentPacket armor = new MobArmorEquipmentPacket();
         armor.setRuntimeEntityId(entity.geyserId());
@@ -184,6 +187,7 @@ public final class GeyserWornElytra implements AutoCloseable {
         ElytraWings wings = wingsOf.apply(session);
         if (wings.isEmpty()) return;
         entity.updateProperty(registered, wings.indexOf(bedrockIdentifier));
+        entity.updateBedrockMetadata();
     }
 
     private ItemData piece(LivingEntity entity, EquipmentSlot slot) throws ReflectiveOperationException {

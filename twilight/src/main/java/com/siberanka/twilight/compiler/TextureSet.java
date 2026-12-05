@@ -54,6 +54,18 @@ final class TextureSet {
     }
 
     private record Loaded(BufferedImage first, TextureAnimation.Track track) {}
+    static final ThreadLocal<Integer> MAX_ANIMATED_FRAME = ThreadLocal.withInitial(() -> 0);
+    static BufferedImage limitFrame(BufferedImage image, int limit) {
+        int max=Math.max(image.getWidth(),image.getHeight());
+        if(limit<=0 || max<=limit) return image;
+        int w=Math.max(1,(int)Math.round(image.getWidth()*(double)limit/max));
+        int h=Math.max(1,(int)Math.round(image.getHeight()*(double)limit/max));
+        BufferedImage out=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=out.createGraphics();
+        try {g.setComposite(AlphaComposite.Src);g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);g.drawImage(image,0,0,w,h,null);}
+        finally {g.dispose();}
+        return out;
+    }
 
     static TextureSet atlas(ResourceIndex resources, List<String> identifiers) throws IOException {
         return atlas(resources, identifiers, null);
@@ -68,7 +80,37 @@ final class TextureSet {
             images.put(identifier, loaded.first());
             if (loaded.track() != null) tracks.put(identifier, loaded.track());
         }
+        int limit=MAX_ANIMATED_FRAME.get();
+        if(limit>0 && !tracks.isEmpty()) {
+            int max=images.values().stream().mapToInt(im->Math.max(im.getWidth(),im.getHeight())).max().orElse(0);
+            if(max>limit) {
+                images.replaceAll((id,im)->limitFrame(im,Math.max(1,(int)Math.round(Math.max(im.getWidth(),im.getHeight())*(double)limit/max))));
+                tracks.replaceAll((id,track)->track.map(im->limitFrame(im,Math.max(1,(int)Math.round(Math.max(im.getWidth(),im.getHeight())*(double)limit/max)))));
+            }
+        }
         if (images.isEmpty()) throw new IOException("Model has no resolved textures");
+        // Reuse genuinely identical static atlas regions. Do not combine animated
+        // regions or sprites with separate emissive companions: their timelines/masks can differ.
+        Map<String,String> aliases=new LinkedHashMap<>();
+        Map<Integer,List<String>> signatures=new LinkedHashMap<>();
+        for(var entry:images.entrySet()) {
+            String id=entry.getKey();BufferedImage im=entry.getValue();
+            if(tracks.containsKey(id) || id.startsWith("tint#") || id.startsWith("skin#")
+                    || resources.find(JavaModelResolver.texturePath(id+"_e")).isPresent()
+                    || resources.find(JavaModelResolver.texturePath(id+"_emissive")).isPresent())continue;
+            int[] pixels=im.getRGB(0,0,im.getWidth(),im.getHeight(),null,0,im.getWidth());
+            var group=signatures.computeIfAbsent(java.util.Arrays.hashCode(pixels),k->new ArrayList<>());
+            String match=null;
+            for(String other:group) {
+                BufferedImage prior=images.get(other);
+                if(prior.getWidth()==im.getWidth()&&prior.getHeight()==im.getHeight()
+                        && java.util.Arrays.equals(pixels,prior.getRGB(0,0,prior.getWidth(),prior.getHeight(),null,0,prior.getWidth()))) {
+                    match=other;break;
+                }
+            }
+            if(match==null)group.add(id);else aliases.put(id,match);
+        }
+        aliases.keySet().forEach(images::remove);
         int width = images.values().stream().mapToInt(BufferedImage::getWidth).sum();
         int height = images.values().stream().mapToInt(BufferedImage::getHeight).max().orElseThrow();
         BufferedImage atlas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
@@ -86,6 +128,7 @@ final class TextureSet {
                 x += source.getWidth();
             }
         } finally { graphics.dispose(); }
+        aliases.forEach((alias,original)->regions.put(alias,regions.get(original)));
         return new TextureSet(atlas, Map.copyOf(regions),
                 layers.isEmpty() ? null : new TextureAnimation.Animated(atlas, List.copyOf(layers)));
     }
@@ -147,6 +190,11 @@ final class TextureSet {
     static final ThreadLocal<java.util.Map<String, byte[]>> SKINS = ThreadLocal.withInitial(java.util.HashMap::new);
     static final String SKIN = "skin#";
 
+    static List<BufferedImage> frames(ResourceIndex resources, String sprite, VanillaAssetCache vanillaAssets) throws IOException {
+        Loaded loaded = load(resources, sprite, vanillaAssets);
+        return loaded.track() == null ? List.of(loaded.first()) : loaded.track().images();
+    }
+
     private static BufferedImage loadFrame(ResourceIndex resources, String sprite, VanillaAssetCache vanillaAssets) throws IOException {
         return load(resources, sprite, vanillaAssets).first();
     }
@@ -179,6 +227,20 @@ final class TextureSet {
         String identifier = spriteTexture(resources, sprite);
         String path = JavaModelResolver.texturePath(identifier);
         var custom = resources.find(path);
+        // GUI atlas directory aliases can collide with actual block/item sprites. Prefer a real
+        // original vanilla sprite over an alias that has no physical texture or generated palette.
+        if (custom.isEmpty() && !identifier.equals(sprite)) {
+            String original = JavaModelResolver.texturePath(sprite);
+            if (vanillaAssets != null && original.startsWith("assets/minecraft/textures/")
+                    && vanillaAssets.readTexture(original).isPresent()) {
+                identifier = sprite;
+                path = original;
+                custom = resources.find(path);
+            } else {
+                var generated = PalettedSprites.sprite(resources, vanillaAssets, sprite);
+                if (generated.isPresent()) return new Loaded(generated.get(), null);
+            }
+        }
         byte[] bytes;
         if (custom.isPresent()) bytes = custom.get().readBytes();
         else if (path.startsWith("assets/minecraft/textures/") && vanillaAssets != null

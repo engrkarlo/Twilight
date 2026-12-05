@@ -392,7 +392,7 @@ public final class GeyserBiomeBridge implements AutoCloseable {
         for (Object entry : (List<?>) packet.getClass().getMethod("getEntries").invoke(packet)) {
             String key = keyString(entry.getClass().getMethod("getId").invoke(entry));
             Object data = entry.getClass().getMethod("getData").invoke(entry);
-            if (key == null || identifiers.containsKey(key)) continue;
+            if (key == null) continue;
             BiomeSlots.Slot exact = null;
             for (BiomeSlots.Slot slot : slots.slots()) if (slot.biomes().contains(key)) exact = slot;
             if (exact != null && verifyExact && data instanceof Map<?, ?> nbt) {
@@ -404,6 +404,8 @@ public final class GeyserBiomeBridge implements AutoCloseable {
                 added.put(key, exact.name());
                 continue;
             }
+            // Only an explicit slot may replace an already mapped vanilla biome.
+            if (identifiers.containsKey(key)) continue;
             if (!(data instanceof Map<?, ?> nbt)) continue;
             BiomeMatcher.Appearance appearance = matcher.appearance((Map<String, ?>) nbt);
             String closest = matcher.closest(appearance, usable);

@@ -161,7 +161,13 @@ final class DisplayEntityResources {
                     .add(variant);
         }
         int animatedCount = 0;
-        for (Map.Entry<String, List<Variant>> group : animatedGroups.entrySet()) {
+        // Prioritize placed furniture (including animated storage) without
+        // raising the mobile texture-state limit.
+        var orderedGroups = new ArrayList<>(animatedGroups.entrySet());
+        orderedGroups.sort(java.util.Comparator.comparingInt(group -> group.getValue().stream()
+                .anyMatch(v -> v.section == Section.MODEL && (v.identifier.startsWith("oraxen:furniture/")
+                        || v.identifier.startsWith("nexo:furniture/"))) ? 0 : 1));
+        for (Map.Entry<String, List<Variant>> group : orderedGroups) {
             Variant first = group.getValue().getFirst();
             TextureAnimation.Plan plan = animatedCount < MAX_ANIMATED_SHEETS
                     ? TextureAnimation.plan(first.animation, false, TextureAnimation.MAX_ENTITY_STATES) : null;

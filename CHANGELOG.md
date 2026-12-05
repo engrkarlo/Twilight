@@ -4,6 +4,98 @@
 
 All notable changes in Twilight are documented here.
 
+## Unreleased — datapack-discovery (PR #1)
+
+Development started on December 4, 2026, from Twilight 1.0.2. This is the fork's development branch, not a new upstream release.
+
+### What's new
+
+- Discover custom items, skulls, placed blocks and display effects from supported datapack files before players encounter them.
+- Expand chorus block states, improve palette and texture lookup, and limit extra static skull registration to reduce startup work.
+- Convert supported native mob textures, conditional mob skins, dragon-breath particles and biome ambience using official Geyser.
+- Preserve separate inventory and hand models, animated weapons, armor textures, wearable rigs and offhand cosmetics.
+- Improve custom shield, bow, crossbow, spear and trident animations; add fishing rod touch buttons.
+- Render matched custom tridents with their own projectile actors and server-supplied direction. Vanilla tridents keep their original renderer.
+- Reduce duplicate texture data, add an optional animated-frame size cap, and improve emissive companion textures.
+- Fix placed furniture, invisible frame bounds, horse armor inventory acceptance and Geyser b1318 adapter compatibility.
+
+### Upgrade notes
+
+New settings are added with defaults without resetting existing configuration. Rebuild the provider pack if its content changed, run `/twilight convert`, inspect the report and restart the server running Geyser when registration changes. See the [setup guide](docs/DATAPACK_DISCOVERY.md) and [implementation guide](docs/TECHNICAL_IMPLEMENTATION_HISTORY.md).
+
+Build #46 passed automated checks. The server owner confirmed the final custom spear and trident fixes in live testing. This is not a claim of full parity for every pack, client, server or proxy.
+
+### Development history
+
+The following covers all 46 commits from the start of PR #1 through Build #46, including fixes to earlier attempts. The feature guide describes the final behavior, not superseded implementations.
+
+#### Datapacks, blocks and mobs
+
+- [a4b85dfe](https://github.com/engrkarlo/Twilight/commit/a4b85dfe94fe052591a8767e98ea38eb95f12f38) — Discover custom items and skulls in literal datapack data.
+- [2dce50a1](https://github.com/engrkarlo/Twilight/commit/2dce50a1e8f2517e141790b11f8cdc0cb5bb8936) — Expand multipart chorus states and limit skull display generation.
+- [2bdd1c43](https://github.com/engrkarlo/Twilight/commit/2bdd1c43428bfaf8fecb0afbbb0d074f0cde17b0) — Resolve placed-block macros, fit chorus flowers and cap extra skull registration.
+- [ea23efb8](https://github.com/engrkarlo/Twilight/commit/ea23efb87368e0b80cd3d61ac8a84c2025ad0cf9) — Convert native mob textures and retain emissive alpha channels.
+- [021e5c2b](https://github.com/engrkarlo/Twilight/commit/021e5c2b5377286c207074d083a346178c08a480) — Add registry- and biome-based mob skins through official Geyser properties.
+- [5e43cc3d](https://github.com/engrkarlo/Twilight/commit/5e43cc3d8392af74e5550eeda779939512c632d3) — Discover macro effects, convert dragon breath and retain villager layers.
+
+#### Weapon conversion and Geyser compatibility
+
+- [af9da1ca](https://github.com/engrkarlo/Twilight/commit/af9da1cae53af2a2d4e9e1969073d4474a375417) — Keep weapon use states and give flat held sprites depth.
+- [aec52fe2](https://github.com/engrkarlo/Twilight/commit/aec52fe2508d87723841c8c9bbc213c32a5adb78) — Fix held item conversion, mob property updates and modern biome colors.
+- [9b2fb7d5](https://github.com/engrkarlo/Twilight/commit/9b2fb7d51fde04576e96af0d8b5a8e076c1a3ef8) — Add supported biome sounds, horse inventory support and frame refreshes.
+- [89b50b74](https://github.com/engrkarlo/Twilight/commit/89b50b74f8810aad10ec7f2424b37372c90d260c) — Restore entity adapters on Geyser 2.12.1 build 1318.
+- [01055ad8](https://github.com/engrkarlo/Twilight/commit/01055ad88d42d29cdd66f95f463eee2ea5ee353b) — Handle nested horse slot data and restore resting weapon display models.
+- [f5434222](https://github.com/engrkarlo/Twilight/commit/f54342229e71dbe0ba30ae47e698c66224c6feda) — Separate authored hand geometry from GUI art and improve aiming poses.
+- [4c76c029](https://github.com/engrkarlo/Twilight/commit/4c76c0291f7a1103103985a1a7dbdd5aa6094054) — Support modern XYZ rotation, trident charge poses and projectile models.
+- [f16cbcbf](https://github.com/engrkarlo/Twilight/commit/f16cbcbf2fa5a2f52fa6c916d9e87499316acd8f) — Check modern trident rotation against the Bedrock coordinate convention.
+- [1b5c93f8](https://github.com/engrkarlo/Twilight/commit/1b5c93f89921dc9b6a7e973cadf760087bf5461d) — Test the two authored trident states without redundant geometry.
+- [6cb6e410](https://github.com/engrkarlo/Twilight/commit/6cb6e410053a15ed956f82e0f8ebec339cc0b34e) — Use native weapon rigs, extrude animated sprites and separate frame shadows from hitboxes.
+- [8736f2f6](https://github.com/engrkarlo/Twilight/commit/8736f2f61f8baac514d8c6b2e56f77abf6f33500) — Preserve native weapon tags and test animated crossbows; add development notes.
+- [b455169f](https://github.com/engrkarlo/Twilight/commit/b455169ff535515b1626bb39c32bea96e73db9e4) — Retain original handheld flags for ordinary tools.
+
+#### Equipment, cosmetics and texture optimization
+
+- [3b852236](https://github.com/engrkarlo/Twilight/commit/3b852236a7fbd37cf485fc9b5183560e3ba3883d) — Expand animated items and equipment, share textures and import wearable rigs.
+- [b6d7e95b](https://github.com/engrkarlo/Twilight/commit/b6d7e95bf6d960a4f240051e2b59f08a8763213d) — Test animated armor, add authored wearable controllers and expand texture reuse.
+- [ee91f222](https://github.com/engrkarlo/Twilight/commit/ee91f222158f15de8125730831a497401a661992) — Fix missing imports in the equipment tests.
+- [b590f6bb](https://github.com/engrkarlo/Twilight/commit/b590f6bbe6309e7adedb4439b2a86ae7b0eba1fe) — Enable custom offhand cosmetics and separate left-hand models from the main hand.
+- [33378d1f](https://github.com/engrkarlo/Twilight/commit/33378d1fc63a3e538f4a9eca1ec5362f1e6ba515) — Find provider armor layers regardless of the base material.
+- [deecb10a](https://github.com/engrkarlo/Twilight/commit/deecb10ab34f1ebf4357dc3e4c994398caffc5e7) — Use authored shield blocking models and retain 3D spear geometry.
+- [72592d6d](https://github.com/engrkarlo/Twilight/commit/72592d6d60e8912f8598bdd1bc29ef91ee85aa47) — Add an optional animated-frame resolution cap for mobile devices.
+- [857114fd](https://github.com/engrkarlo/Twilight/commit/857114fd1e251ed423f7f9cfc5b07b49fd0ca86e) — Render animated emissive item masks separately.
+- [6863c60c](https://github.com/engrkarlo/Twilight/commit/6863c60c863b655c5520f767ba985146bab84b62) — Add material-swap, weapon, emissive and mobile conversion tests.
+- [093efdb6](https://github.com/engrkarlo/Twilight/commit/093efdb6484586ed3d439465ad548f7b30056c7e) — Improve wearable material detection, native-rig animation and atlas sharing.
+- [002054a1](https://github.com/engrkarlo/Twilight/commit/002054a1aa9e5d6f5b5dfece99563267972b2e11) — Test material changes, armor aliases, modern hats and shared atlases.
+
+#### Deployment, furniture and weapon follow-ups
+
+- [6fdf1f33](https://github.com/engrkarlo/Twilight/commit/6fdf1f33383ab0018d24ae4c140e0ac1bdcacdbd) — Handle missing first-start packs and restart when native entity catalogs change.
+- [bb708ea7](https://github.com/engrkarlo/Twilight/commit/bb708ea73f82e466d40b67624ebe4ff6bcf6e19c) — Precompile placed furniture and recognize custom weapons in player animations.
+- [e9010923](https://github.com/engrkarlo/Twilight/commit/e9010923c85b1ff5289da8f8cda4cd0a96575c21) — Use separate custom actors for matched thrown tridents; test furniture aliases.
+- [7772cce3](https://github.com/engrkarlo/Twilight/commit/7772cce3cf80ec6412155b962eca13e3f03de552) — Keep authored spear grips and add fishing rod touch buttons.
+- [e3d68e3e](https://github.com/engrkarlo/Twilight/commit/e3d68e3ea63065eafedd90620072ecd871dcf60b) — Use explicit Cast/Reel labels for fishing buttons.
+- [947d138b](https://github.com/engrkarlo/Twilight/commit/947d138b7fcd814b5633ed61a22df0c4b6e2b2a0) — Correct weapon hand frames, projectile yaw and crossbow animation lifecycle.
+- [36575f93](https://github.com/engrkarlo/Twilight/commit/36575f932687fb7022332718784b535c90489df0) — Anchor visible offhand items and isolate shield and projectile poses.
+- [26e9660e](https://github.com/engrkarlo/Twilight/commit/26e9660ed345f315ebf8f2aed6fc9697c7b59cbb) — Keep projectile motion sampling in one MoLang expression.
+- [10dbceda](https://github.com/engrkarlo/Twilight/commit/10dbceda7ac8445bb60ab179919c2d4bd6a7f9ac) — Update spear and bow regression tests.
+
+#### Live spear and trident fixes
+
+- [6f1a9ba6](https://github.com/engrkarlo/Twilight/commit/6f1a9ba635b722c4f6dce61f37b6c943c2bbd253) — Adjust custom spear grip, hide the first-person offhand arm and stabilize trident heading.
+- [bb447a02](https://github.com/engrkarlo/Twilight/commit/bb447a02786689441f456288b8d5e49db4d8acb9) — Separate authored spear hand frames and revise trident elevation.
+- [53242714](https://github.com/engrkarlo/Twilight/commit/53242714fa3e4784c4d41b1735d4912a55719427) — Add spear action poses and server-authoritative trident flight tracking.
+- [947d1ac1](https://github.com/engrkarlo/Twilight/commit/947d1ac1e9022479dd76b01ef6c525e08d083666) — Restore spear sustained use and correct the trident model's forward axis.
+- [137dfa5d](https://github.com/engrkarlo/Twilight/commit/137dfa5ddae1dadd7c93b8b7fcf3ddf83210c4fb) — Fix relocated Fastutil access in the spear component bridge.
+- [4f515b26](https://github.com/engrkarlo/Twilight/commit/4f515b265dbf4a6768a01f027f1fc9483416588d) — Try compatible use-state signals and material-based spear timing.
+- [dca85989](https://github.com/engrkarlo/Twilight/commit/dca8598928e308f815b484c4798f9a4150fb0206) — Switch 3D spears to native animation states while preserving the calibrated grip.
+- [b9e70f94](https://github.com/engrkarlo/Twilight/commit/b9e70f94230eaaa1c71cd7fe2ba74c1f1382ae3c) — Update the integration test for the native spear controller and verify the grip.
+
+### Documentation and cleanup
+
+- Simplify the README's fork notes and both development guides.
+- Remove unused imports and obsolete renderer constants; keep the working rendering paths and backward compatibility.
+- Preserve upstream release history, license and attribution.
+
 ## 1.0.2 - 2026-12-04
 
 ### Highlights

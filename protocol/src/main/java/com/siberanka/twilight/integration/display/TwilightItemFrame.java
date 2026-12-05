@@ -56,11 +56,14 @@ final class TwilightItemFrame extends ItemFrameEntity {
     @Override public void setItemInFrame(EntityMetadata<ItemStack, ?> metadata) {
         super.setItemInFrame(metadata);
         stack = metadata.getValue();
+        // Geyser may send the frame block again while updating its contained item.
+        if (invisible) frameRemoved = false;
     }
 
     @Override public void setItemRotation(IntEntityMetadata metadata) {
         super.setItemRotation(metadata);
         turns = Math.floorMod(metadata.getPrimitiveValue(), 8);
+        if (invisible) frameRemoved = false;
     }
 
     @Override protected void setInvisible(boolean value) {
@@ -170,8 +173,11 @@ final class TwilightItemFrame extends ItemFrameEntity {
         packet.setBodyRotation(0);
         // The frame's own box, so Bedrock players can still hit and use the furniture.
         boolean flat = facing == Direction.UP || facing == Direction.DOWN;
-        packet.getMetadata().put(EntityDataTypes.WIDTH, 0.75f);
-        packet.getMetadata().put(EntityDataTypes.HEIGHT, flat ? 0.0625f : 0.75f);
+        // Bedrock derives the blob shadow from the ordinary bounding box.
+        // Keep the actor visible, but use an independent custom interaction box.
+        packet.getMetadata().put(EntityDataTypes.WIDTH, 0.01f);
+        packet.getMetadata().put(EntityDataTypes.HEIGHT, 0.01f);
+        packet.getMetadata().put(EntityDataTypes.HITBOX, FrameHitbox.metadata(flat));
         if (propertyManager != null) {
             propertyManager.applyIntProperties(packet.getProperties().getIntProperties());
             propertyManager.applyFloatProperties(packet.getProperties().getFloatProperties());

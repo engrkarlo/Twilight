@@ -40,7 +40,6 @@ import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -74,6 +73,9 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
     private com.siberanka.twilight.integration.display.GeyserRiderNames riderNames;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
+    private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
+    private com.siberanka.twilight.integration.mob.TridentProjectileBridge tridentProjectiles;
+    private com.siberanka.twilight.integration.mob.SpearComponentsBridge spearComponents;
     private com.siberanka.twilight.integration.proxy.ProxyPackChannel proxyChannel;
     /** The custom items this server shows in item displays; only they (and model bones) get display models. */
     private com.siberanka.twilight.integration.display.DisplayedItems displayedItems;
@@ -555,6 +557,26 @@ public final class TwilightPlugin extends JavaPlugin {
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Custom elytras on other players are unavailable for this Geyser build.", failure);
             }
+            if (getConfig().getBoolean("geyser.entity-textures", true) && getConfig().getBoolean("geyser.entity-texture-variants", true)) {
+                try {
+                    mobSkins = com.siberanka.twilight.integration.mob.MobSkinBridge.start(this, servedPack());
+                } catch (Exception | LinkageError failure) {
+                    getLogger().log(Level.WARNING, "Native mob skin selection unavailable for this Geyser build.", failure);
+                }
+            }
+            if (java.nio.file.Files.notExists(servedPack())) {
+                getLogger().info("No deployed Twilight pack yet; custom mob and projectile catalogs will be available after conversion and restart.");
+            }
+            try {
+                spearComponents = com.siberanka.twilight.integration.mob.SpearComponentsBridge.start(this);
+            } catch (Exception | LinkageError failure) {
+                getLogger().log(Level.WARNING, "Native custom spear use components unavailable.", failure);
+            }
+            try {
+                tridentProjectiles = com.siberanka.twilight.integration.mob.TridentProjectileBridge.start(this, servedPack());
+            } catch (Exception | LinkageError failure) {
+                getLogger().log(Level.WARNING, "Custom trident projectile rendering unavailable.", failure);
+            }
             if (config.bedrockBiomeMatching()) {
                 try {
                     var resender = new com.siberanka.twilight.integration.world.ChunkResender(this);
@@ -725,6 +747,14 @@ public final class TwilightPlugin extends JavaPlugin {
             try { riderNames.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the rider name rule", failure); }
         }
+        if (spearComponents != null) spearComponents.close();
+        if (tridentProjectiles != null) {
+            try { tridentProjectiles.close(); }
+            catch (RuntimeException | LinkageError failure) { getLogger().log(Level.WARNING, "Could not close trident projectile bridge", failure); }
+        }
+        if (mobSkins != null) {
+            try { mobSkins.close(); } catch (RuntimeException | LinkageError failure) { getLogger().log(Level.WARNING, "Could not close mob skin selection", failure); }
+        }
         if (wornElytra != null) {
             try { wornElytra.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the custom elytra bridge", failure); }
@@ -844,9 +874,13 @@ public final class TwilightPlugin extends JavaPlugin {
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
+                        + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
+                        + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
+                        + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
                         + "|blocks=" + getConfig().getBoolean("geyser.custom-blocks", true)
                         + "|lights=" + Integer.toHexString(new java.util.TreeMap<>(blockLights).hashCode())
-                        + "|cell=" + getConfig().getInt("ui.max-glyph-cell", 512);
+                        + "|cell=" + getConfig().getInt("ui.max-glyph-cell", 512)
+                        + "|animated-frame=" + getConfig().getInt("generation.max-animated-texture-frame",0);
                 operationLog.info("input-fingerprint", inputFingerprint);
                 ContentReport report = new ContentInspector(config).inspect(sources);
                 operationLog.info("content-report", report);
@@ -859,7 +893,8 @@ public final class TwilightPlugin extends JavaPlugin {
                 }
                 lastReport.set(report);
                 boolean unchanged = buildRequested && skipUnchanged &&
-                        inputFingerprint.equals(lastSuccessfulInputFingerprint.get());
+                        inputFingerprint.equals(lastSuccessfulInputFingerprint.get())
+                        && (!config.deployAfterBuild() || !localGeyser() || java.nio.file.Files.isRegularFile(servedPack()));
                 if (unchanged) operationLog.info("build-skip", "normalized inputs are unchanged");
                 BuildResult build = null;
                 if (buildRequested && !unchanged) {
@@ -869,8 +904,11 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withNameplatePlugin(world.nameplates()).withItemDisplays(displays).withDisplayedItems(shownItems).withDisplayedOwnModels(shownOwn)
                                 .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
                                 .withPlayerSkins(joinedSkins)
-                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", false))
+                                .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
+                                .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
+                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
+                                .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -885,8 +923,11 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withNameplatePlugin(world.nameplates()).withItemDisplays(displays).withDisplayedItems(shownItems).withDisplayedOwnModels(shownOwn)
                                 .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
                                 .withPlayerSkins(joinedSkins)
-                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", false))
+                                .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
+                                .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
+                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
+                                .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -985,7 +1026,7 @@ public final class TwilightPlugin extends JavaPlugin {
      * the option is off or the pack has none yet (a pack built later needs a Geyser restart, as for items).
      */
     private com.siberanka.twilight.geyser.ElytraWings ownElytraWings() {
-        if (!getConfig().getBoolean("geyser.elytra-per-player", false)) return com.siberanka.twilight.geyser.ElytraWings.EMPTY;
+        if (!getConfig().getBoolean("geyser.elytra-per-player", true)) return com.siberanka.twilight.geyser.ElytraWings.EMPTY;
         try {
             return com.siberanka.twilight.geyser.ElytraWings.read(servedPack());
         } catch (java.io.IOException unreadable) {
@@ -1288,6 +1329,8 @@ public final class TwilightPlugin extends JavaPlugin {
         try {
             bedrockNetwork = com.siberanka.twilight.network.BedrockNetwork.start(this, () -> networkSettings, threads,
                     getLogger()::info, (message, failure) -> getLogger().log(Level.WARNING, message, failure));
+            bedrockNetwork.horseArmor(com.siberanka.twilight.network.HorseArmorSlots.read(servedPack(), getLogger()));
+            bedrockNetwork.fishingRods(com.siberanka.twilight.network.FishingRodButtons.read(servedPack(),getLogger()));
             getLogger().info("Bedrock network layer active: updates of entities a Bedrock player cannot see are held back"
                     + " and limits follow each connection (" + threads + " line-of-sight thread(s)).");
         } catch (RuntimeException | LinkageError failure) {
@@ -1428,8 +1471,8 @@ public final class TwilightPlugin extends JavaPlugin {
 
     private String restartNotice() {
         RestartRequest request = restartRequest;
-        String what = request.items() && request.models() ? "Bedrock custom items and entity models changed"
-                : request.models() ? "Bedrock entity models changed" : "Bedrock custom items changed";
+        String what = request.items() && request.models() ? "Bedrock custom items and entity models or property catalogs changed"
+                : request.models() ? "Bedrock entity models or property catalogs changed" : "Bedrock custom items changed";
         return what + ". Restart the server so Geyser shows them"
                 + (restartWhenEmpty() ? "; it restarts by itself once nobody is online." : ".");
     }
@@ -1475,6 +1518,27 @@ public final class TwilightPlugin extends JavaPlugin {
         }
     }
 
+    /** Pack-local property indices must match the catalog captured before Geyser registration. */
+    private boolean pendingNativeCatalogs() {
+        if (!localGeyser() || com.siberanka.twilight.integration.model.EntityModelRuntime.isFolia()) return false;
+        try {
+            var nextTridents = com.siberanka.twilight.integration.mob.TridentProjectileBridge.readCatalog(servedPack());
+            var activeTridents = tridentProjectiles == null
+                    ? new com.siberanka.twilight.integration.mob.TridentProjectileBridge.Catalog(java.util.Map.of(),false)
+                    : tridentProjectiles.catalog();
+            if (!nextTridents.equals(activeTridents)) return true;
+            if (getConfig().getBoolean("geyser.entity-textures", true) && getConfig().getBoolean("geyser.entity-texture-variants", true)) {
+                var next = com.siberanka.twilight.integration.mob.MobSkinCatalog.read(servedPack()).mobs();
+                var active = mobSkins == null ? java.util.Map.<String,com.siberanka.twilight.integration.mob.MobSkinCatalog.Mob>of() : mobSkins.catalog().mobs();
+                if (!next.equals(active)) return true;
+            }
+            return false;
+        } catch (java.io.IOException | RuntimeException | LinkageError failure) {
+            getLogger().warning("Could not compare native entity catalogs: " + failure.getMessage());
+            return restartRequest.models();
+        }
+    }
+
     private void reloadGeyser(OperationLog operationLog, DeploymentResult deploymentResult) throws Exception {
         var live = config.sendPackToBedrock() ? livePacks : null;
         if (live != null && deploymentResult.success()) {
@@ -1484,9 +1548,12 @@ public final class TwilightPlugin extends JavaPlugin {
             operationLog.info("live-pack", "Bedrock players get the new pack when they join");
         }
         int models = pendingEntityModels();
-        refreshRestartRequest(deploymentResult.restartRequired(), models > 0);
-        if (deploymentResult.restartRequired() || models > 0) {
+        boolean nativeCatalogs = deploymentResult.success() && pendingNativeCatalogs();
+        if (nativeCatalogs) operationLog.warn("native-catalog-restart", "Mob or projectile property catalog changed; a full restart is required.");
+        refreshRestartRequest(deploymentResult.restartRequired(), models > 0 || nativeCatalogs);
+        if (deploymentResult.restartRequired() || models > 0 || nativeCatalogs) {
             operationLog.warn("geyser-restart-required", deploymentResult.restartRequired() ? deploymentResult.message()
+                    : nativeCatalogs ? "Native mob or projectile catalogs changed; restart the server to register them."
                     : "The new pack has " + models + " entity model(s) Geyser has not registered; a restart registers them.");
             return;
         }

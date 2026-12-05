@@ -120,6 +120,7 @@ final class SoundCompiler {
         for (String path : paths) {
             String namespace = path.substring("assets/".length(), path.length() - "/sounds.json".length());
             List<ResourceIndex.Asset> layers = resources.findAll(path);
+            Set<JsonElement> seenLayers = new HashSet<>();
             for (int index = layers.size() - 1; index >= 0; index--) {
                 try {
                     JsonElement parsed = JsonParser.parseString(layers.get(index).readUtf8());
@@ -127,6 +128,7 @@ final class SoundCompiler {
                         problem(path + " is not a JSON object");
                         continue;
                     }
+                    if (!seenLayers.add(parsed)) continue; // Oraxen and an explicit copy of the same pack
                     mergeLayer(namespace, parsed.getAsJsonObject(), path);
                 } catch (IOException | RuntimeException failure) {
                     problem(path + " could not be parsed: " + message(failure));

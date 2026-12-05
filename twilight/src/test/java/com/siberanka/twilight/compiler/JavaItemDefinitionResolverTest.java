@@ -77,6 +77,33 @@ class JavaItemDefinitionResolverTest {
                 "Bedrock cannot tell the pull: the idle state is used");
     }
 
+    @Test void modernWeaponStatesAreKeptSeparatelyFromMappings() throws Exception {
+        write("assets/demo/items/bow.json", """
+                {"model":{"type":"condition","property":"using_item",
+                  "on_false":{"type":"model","model":"demo:idle"},
+                  "on_true":{"type":"range_dispatch","property":"use_duration","scale":0.05,
+                    "fallback":{"type":"model","model":"demo:pull0"},
+                    "entries":[{"threshold":0.65,"model":{"type":"model","model":"demo:pull1"}}]}}}
+                """);
+        write("assets/demo/items/trident.json", """
+                {"model":{"type":"condition","property":"using_item",
+                  "on_false":{"type":"model","model":"demo:idle"},
+                  "on_true":{"type":"model","model":"demo:throwing"}}}
+                """);
+        try (ResourceIndex index = ResourceIndex.build(List.of(new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, root, 1)),
+                new TwilightConfig(false, true, false, false, 40, 100, 10_000_000, 1000, false, false, List.of(),
+                        "auto", false, false, 3))) {
+            var resolver = new JavaItemDefinitionResolver(index);
+            var bow = resolver.resolve("demo:bow").getFirst();
+            assertTrue(bow.predicates().isEmpty());
+            assertEquals(List.of("demo:idle", "demo:pull0", "demo:pull1", "demo:pull1"),
+                    resolver.weaponStates("demo:bow", "minecraft:bow", bow));
+            assertEquals(List.of("demo:idle", "demo:throwing"),
+                    resolver.weaponStates("demo:trident", "minecraft:trident", resolver.resolve("demo:trident").getFirst()));
+            assertTrue(resolver.weaponStates("demo:bow", "minecraft:stick", bow).isEmpty());
+        }
+    }
+
     @Test void fishingRodsUseGeysersPropertyName() throws Exception {
         write("assets/default/items/topaz_rod.json", """
                 {"model":{"type":"minecraft:condition","property":"minecraft:fishing_rod/cast",

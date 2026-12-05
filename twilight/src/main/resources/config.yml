@@ -22,6 +22,9 @@ generation:
   #   off:    animated textures show their first frame (the pack is as without animation support).
   # Changing it needs a rebuild.
   animated-textures: full
+  # Optional mobile cap for animated model atlas frames (0 = original, 64..2048).
+  # Inventory sprite icons and glyphs are not resized. Rebuild after changing.
+  max-animated-texture-frame: 0
 
 models:
   # How ModelEngine and BetterModel models reach Bedrock players.
@@ -116,13 +119,20 @@ geyser:
   # that contains custom elytras, like new items, and a Bedrock client that reads entity properties in attachables.
   # With Geyser on a proxy, set this on the backends: twilight-proxy reads each session's wings table from the pack
   # that session loaded (a session keeps it until it rejoins, so switch servers with a transfer).
-  elytra-per-player: false
+  elytra-per-player: true
   # Player heads show their skins on Bedrock (menus, hands, armour stands, holograms) instead of Steve's:
   # Twilight learns the heads this server shows and reads the ones its plugins' configurations name
   # (textures, skin URLs, user names, HeadDatabase ids), and Geyser registers them as custom skulls when it
   # starts, so new heads need a restart, like new items. Heads in displays get a model with their skin,
   # downloaded from Mojang's texture server.
   player-heads: true
+  # Extra static datapack loot heads, after active/configured and entity heads.
+  # 0 = only active/configured and entity heads; 4096 = eager discovery (slow Geyser startup).
+  datapack-head-limit: 64
+  # Convert vanilla entity texture replacements (dragon, eyes, shulkers, projectiles).
+  entity-textures: true
+  # Conditional native mob skins (requires full Geyser restart after first build).
+  entity-texture-variants: true
   # Also the skins of this many most recent players (0: none): menus often show a player's own head or other
   # players' heads (head-%player_name%, top lists), which no configuration names. New players never start a
   # build or ask for a restart; their skins come with the next build and Geyser's next start.

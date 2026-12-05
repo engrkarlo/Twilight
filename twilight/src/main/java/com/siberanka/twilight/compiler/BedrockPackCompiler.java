@@ -548,11 +548,11 @@ public final class BedrockPackCompiler {
                 CustomItemDescriptor.Equipment equipment = worn.get(selectorKey(candidate));
                 ProviderWearables.Match providerLook = providerWearables.match(candidate, authoredIcon, equipment);
                 if (providerLook != null) equipment = providerLook.equipment();
-                addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment);
-                if (packFiles.containsKey("attachables/" + safe + ".json")
+                boolean offhandVisible = packFiles.containsKey("attachables/" + safe + ".json")
                         && !firstOffhand.hidden() && !hiddenOffhand(
-                            firstOffhand.model() == null ? model : firstOffhand.model(), "firstperson_lefthand"))
-                    visibleOffhand.add(identifier);
+                            firstOffhand.model() == null ? model : firstOffhand.model(), "firstperson_lefthand");
+                addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment, offhandVisible);
+                if (offhandVisible) visibleOffhand.add(identifier);
                 if (providerLook != null && providerLook.sprite() != null) {
                     wearProvider(resources, vanillaAssets, safe, identifier, equipment, providerLook.sprite(), packFiles, notices);
                 } else if (equipment != null && equipment.assetId().isPresent()) {
@@ -1751,7 +1751,9 @@ public final class BedrockPackCompiler {
     }
 
     private static String dynamicStateExpression(String type) {
-        if (type.equals("shield")) return "(q.blocking && (c.item_slot == 'main_hand' || c.item_slot == 'off_hand')) ? 1 : 0";
+        if (type.equals("shield")) return "(q.blocking && (c.item_slot == 'off_hand' || (c.item_slot == 'main_hand' && "
+                + "!q.is_item_name_any('slot.weapon.offhand', 'minecraft:shield') && "
+                + "!q.equipped_item_any_tag('slot.weapon.offhand', 'twilight:shield')))) ? 1 : 0";
         if (type.equals("trident")) return "(q.can_damage_nearby_mobs || (" + USING
                 + ") || (c.item_slot == 'main_hand' && q.main_hand_item_use_duration > 0.0)) ? 1 : 0";
         String progress = type.equals("crossbow")
@@ -2123,7 +2125,7 @@ public final class BedrockPackCompiler {
     }
 
     private static void addMapping(JsonObject mappedItems, ItemCandidate candidate, String identifier, String iconKey,
-                                   boolean displayHandheld, CustomItemDescriptor.Equipment equipment) {
+                                   boolean displayHandheld, CustomItemDescriptor.Equipment equipment, boolean offhandVisible) {
         JsonArray definitions = mappedItems.has(candidate.baseItem()) ? mappedItems.getAsJsonArray(candidate.baseItem()) : new JsonArray();
         JsonObject mapping = new JsonObject();
         if (candidate.customModelData().isPresent()) { mapping.addProperty("type", "legacy"); mapping.addProperty("custom_model_data", candidate.customModelData().getAsInt()); }
@@ -2139,7 +2141,9 @@ public final class BedrockPackCompiler {
         options.addProperty("icon", iconKey);
         // Java permits arbitrary items in the offhand. Geyser v2 translates this to allow_off_hand.
         options.addProperty("allow_offhand", true);
-        List<String> nativeTags = NativeWeaponRig.nativeTags(candidate.baseItem());
+        List<String> nativeTags = new ArrayList<>(NativeWeaponRig.nativeTags(candidate.baseItem()));
+        if (offhandVisible) nativeTags.add("twilight:visible_offhand");
+        if (candidate.baseItem().equals("minecraft:shield")) nativeTags.add("twilight:shield");
         if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()) || candidate.baseItem().equals("minecraft:shield")
                 || candidate.baseItem().equals("minecraft:fishing_rod"))
             options.addProperty("display_handheld", true);

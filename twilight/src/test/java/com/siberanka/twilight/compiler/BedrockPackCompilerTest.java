@@ -2490,7 +2490,8 @@ class BedrockPackCompilerTest {
             assertTrue(held[1].getAsJsonObject("animations").has("first_person_pull"), base);
             String pull = held[1].getAsJsonObject("scripts").getAsJsonArray("animate").toString();
             assertTrue(pull.contains(BedrockPackCompiler.DRAW_CONDITION), "pull starts with the use duration, first person, main hand");
-            assertTrue(pull.contains("context.item_slot == 'main_hand' && !(" + BedrockPackCompiler.USING + ")"),
+            assertTrue(pull.contains("context.item_slot == 'main_hand' && !(" + BedrockPackCompiler.USING
+                    + (base.endsWith("crossbow") ? " && !q.item_is_charged" : "") + ")"),
                     "the held pose stops while the item is drawn");
             // The pose differs from the held one: the use transform moves it.
             assertNotEquals(poseBone(held[0], "first_person_right").toString(), poseBone(held[0], "first_person_pull").toString());

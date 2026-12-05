@@ -29,6 +29,32 @@ class PlayerWeaponAnimationsTest {
         assertTrue(out.contains("crossbow_hold"));
         assertTrue(out.contains("\"crossbow_controller\":\"query.get_equipped_item_name == 'crossbow'\""));
     }
+    @Test void firstPersonLeftArmUsesDedicatedTagAndReflectsNativePose() {
+        JsonObject root=JsonParser.parseString("""
+            {"animations":{
+              "animation.player.first_person.empty_hand":{"bones":{"rightarm":{"position":[13.5,-10,12],"rotation":[95,-45,115]}}},
+              "animation.player.first_person.swap_item":{"bones":{"leftarm":{"position":[0,-10,0]}}},
+              "animation.player.first_person.shield_block":{"bones":{"leftarm":{"position":[0,-10,0]},"rightarm":{"position":[0,-10,0]}}}
+            }}
+            """).getAsJsonObject();
+        PlayerWeaponAnimations.patchFirstPerson(root);
+        var bones=root.getAsJsonObject("animations").getAsJsonObject("animation.player.first_person.empty_hand").getAsJsonObject("bones");
+        assertTrue(bones.getAsJsonObject("leftarm").toString().contains("twilight:visible_offhand"));
+        assertTrue(bones.getAsJsonObject("leftarm").getAsJsonArray("position").get(0).getAsString().contains("-(13.5)"));
+        assertEquals(13.5,bones.getAsJsonObject("rightarm").getAsJsonArray("position").get(0).getAsDouble());
+    }
+    @Test void customShieldSuppressesOnlyNativeItemOffsets() {
+        JsonObject root=JsonParser.parseString("""
+            {"animations":{
+              "animation.player.shield_block_main_hand":{"bones":{"rightarm":{"rotation":[-20,-30,-25]},"rightitem":{"position":[-1,-3,0],"rotation":[0,-60,-45]}}},
+              "animation.player.shield_block_off_hand":{"bones":{"leftarm":{"rotation":[-20,20,20]},"leftitem":{"position":[1,-3,0],"rotation":[0,70,65]}}}
+            }}
+            """).getAsJsonObject();
+        PlayerWeaponAnimations.patchThirdPersonShields(root);
+        var bones=root.getAsJsonObject("animations").getAsJsonObject("animation.player.shield_block_off_hand").getAsJsonObject("bones");
+        assertTrue(bones.getAsJsonObject("leftitem").toString().contains("twilight:shield"));
+        assertEquals(20,bones.getAsJsonObject("leftarm").getAsJsonArray("rotation").get(1).getAsInt());
+    }
     @Test void ordinaryOffhandItemsNeverReceiveMapPose() {
         JsonObject root=JsonParser.parseString("""
             {"animation_controllers":{"controller.animation.player.root":{"states":{

@@ -11,6 +11,13 @@ import java.util.regex.*;
 final class PlayerWeaponAnimations {
     private PlayerWeaponAnimations() {}
     static final String CONTROLLER="animation_controllers/player.animation_controllers.json";
+    static final String FIRST_PERSON="animations/player_firstperson.animation.json";
+    static final String THIRD_PERSON="animations/player.animation.json";
+    static final String RENDER="render_controllers/player.render_controllers.json";
+    private static final String OFFHAND_VISIBLE="query.equipped_item_any_tag('slot.weapon.offhand', 'twilight:visible_offhand')";
+    private static String shieldTag(String slot) {
+        return "query.equipped_item_any_tag('slot.weapon."+slot+"', 'twilight:shield')";
+    }
     private static final Pattern NAME=Pattern.compile("query\\.get_equipped_item_name(\\('off_hand'\\))?\\s*(==|!=)\\s*'(bow|crossbow|shield)'");
     static Set<String> ids(JsonObject mappings,String base) {
         Set<String> result=new TreeSet<>();
@@ -77,10 +84,100 @@ final class PlayerWeaponAnimations {
             JsonObject root=JsonParser.parseString(new String(source.get(),StandardCharsets.UTF_8)).getAsJsonObject();
             patch(root,weapons,visibleOffhand);
             files.put(CONTROLLER,BedrockPackCompiler.jsonBytes(root));
+            // Patch the actual native hand animations rather than simulating
+            // a map. Each optional asset fails independently and vanilla is
+            // retained when another compiler stage owns the path.
+            if(!visibleOffhand.isEmpty()) {
+                patchAsset(reference,files,notices,FIRST_PERSON,PlayerWeaponAnimations::patchFirstPerson);
+                patchAsset(reference,files,notices,RENDER,PlayerWeaponAnimations::patchRender);
+            }
+            if(!weapons.getOrDefault("shield",Set.of()).isEmpty())
+                patchAsset(reference,files,notices,THIRD_PERSON,PlayerWeaponAnimations::patchThirdPersonShields);
         } catch(IOException | RuntimeException failure) {
             notices.add("Custom weapon player animation patch unavailable: "+failure.getMessage());
         }
     }
+    private static void patchAsset(BedrockReference reference,Map<String,byte[]> files,List<String> notices,
+                                   String path,java.util.function.Consumer<JsonObject> edit) {
+        if(files.containsKey(path)) {
+            notices.add("Custom weapon pose patch skipped: "+path+" already supplied");
+            return;
+        }
+        try {
+            var source=reference.read(path);
+            if(source.isEmpty()) { notices.add("Custom weapon pose reference unavailable: "+path); return; }
+            JsonObject root=JsonParser.parseString(new String(source.get(),StandardCharsets.UTF_8)).getAsJsonObject();
+            edit.accept(root);
+            files.put(path,BedrockPackCompiler.jsonBytes(root));
+        } catch(IOException | RuntimeException failure) {
+            notices.add("Custom weapon pose patch unavailable: "+path+": "+failure.getMessage());
+        }
+    }
+
+    // Suppress the ordinary left-hand stance when vanilla two-handed drawing
+    // or blocking owns that hand. Custom shields retain the stance while
+    // blocking because their attachable supplies the actual blocking mesh.
+    private static String ordinaryStance() {
+        return OFFHAND_VISIBLE+" && (!query.is_using_item || "+shieldTag("offhand")+")"
+                +" && !query.is_item_name_any('slot.weapon.mainhand', 'minecraft:filled_map')";
+    }
+
+    static void patchFirstPerson(JsonObject root) {
+        JsonObject definitions=root.getAsJsonObject("animations");
+        JsonObject empty=definitions.getAsJsonObject("animation.player.first_person.empty_hand").getAsJsonObject("bones");
+        if(empty.has("leftarm"))throw new IllegalArgumentException("Native left-arm base pose changed");
+        JsonObject right=empty.getAsJsonObject("rightarm");
+        JsonObject left=right.deepCopy();
+        // The right arm is the native first-person reference. Reflect it
+        // about X and preserve the existing VR expressions and offsets.
+        for(String key:List.of("position","rotation")) {
+            JsonArray original=right.getAsJsonArray(key), reflected=new JsonArray();
+            for(int i=0;i<3;i++) {
+                boolean negate=key.equals("position")?i==0:i!=0;
+                reflected.add("("+ordinaryStance()+") ? "+(negate?"-(":"(")+original.get(i).getAsString()+") : 0.0");
+            }
+            left.add(key,reflected);
+        }
+        empty.add("leftarm",left);
+        // Native arm-lowering for an absent offhand item is wrong for a
+        // registered, visible custom item. Keep it for all other items.
+        JsonObject swap=definitions.getAsJsonObject("animation.player.first_person.swap_item").getAsJsonObject("bones").getAsJsonObject("leftarm");
+        JsonArray pos=swap.getAsJsonArray("position");
+        pos.set(1,new JsonPrimitive("("+ordinaryStance()+") ? 0.0 : ("+pos.get(1).getAsString()+")"));
+        JsonObject block=definitions.getAsJsonObject("animation.player.first_person.shield_block").getAsJsonObject("bones");
+        JsonArray blockPos=block.getAsJsonObject("leftarm").getAsJsonArray("position");
+        blockPos.set(1,new JsonPrimitive(shieldTag("offhand")+" ? 0.0 : ("+blockPos.get(1).getAsString()+")"));
+        JsonArray rightBlock=block.getAsJsonObject("rightarm").getAsJsonArray("position");
+        rightBlock.set(1,new JsonPrimitive(shieldTag("offhand")+" ? 0.0 : ("+rightBlock.get(1).getAsString()+")"));
+    }
+
+    static void patchRender(JsonObject root) {
+        JsonArray parts=root.getAsJsonObject("render_controllers").getAsJsonObject("controller.render.player.first_person").getAsJsonArray("part_visibility");
+        for(JsonElement element:parts) {
+            JsonObject entry=element.getAsJsonObject();
+            for(String part:List.of("leftArm","leftSleeve"))if(entry.has(part))
+                entry.addProperty(part,"("+entry.get(part).getAsString()+") || ("+ordinaryStance()+")");
+        }
+    }
+
+    static void patchThirdPersonShields(JsonObject root) {
+        JsonObject definitions=root.getAsJsonObject("animations");
+        for(String slot:List.of("main","off")) {
+            String boneName=slot.equals("main")?"rightitem":"leftitem";
+            JsonObject bones=definitions.getAsJsonObject("animation.player.shield_block_"+slot+"_hand").getAsJsonObject("bones");
+            JsonObject bone=bones.getAsJsonObject(boneName);
+            // Java's custom blocking mesh already contains its blocking
+            // display transform. Native shield ITEM offsets would apply
+            // that pose a second time, while the native arm raise is useful.
+            for(String channel:List.of("position","rotation")) {
+                JsonArray original=bone.getAsJsonArray(channel), adjusted=new JsonArray();
+                for(JsonElement value:original)
+                    adjusted.add(shieldTag(slot+"hand")+" ? 0.0 : ("+value.getAsString()+")");
+                bone.add(channel,adjusted);
+            }
+        }
+    }
+
     static void patch(JsonObject root,Map<String,Set<String>> weapons,Set<String> visibleOffhand) {
         JsonObject states=root.getAsJsonObject("animation_controllers").getAsJsonObject("controller.animation.player.root").getAsJsonObject("states");
         JsonArray third=states.getAsJsonObject("third_person").getAsJsonArray("animations");

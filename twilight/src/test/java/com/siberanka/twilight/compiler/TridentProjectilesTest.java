@@ -19,11 +19,14 @@ class TridentProjectilesTest {
         assertEquals(1,catalog.getAsJsonObject("selectors").get("model=demo:sandstorm").getAsInt());
         assertFalse(files.containsKey("entity/thrown_trident.entity.json"),"vanilla renderer must remain unchanged");
         var flight=JsonParser.parseString(new String(files.get("animations/twilight_trident_projectile.animation.json"),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
-        assertTrue(flight.toString().contains("-query.target_y_rotation"));
-        assertTrue(flight.toString().contains("90.0 - query.target_x_rotation"));
+        assertTrue(flight.toString().contains("v.twilight_yaw"));
+        assertTrue(flight.toString().contains("v.twilight_pitch"));
         JsonObject result=JsonParser.parseString(new String(files.get("entity/trident_projectile_1.entity.json"),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject()
                 .getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
         assertEquals("twilight:trident_projectile_1",result.get("identifier").getAsString());
+        assertTrue(result.getAsJsonObject("scripts").toString().contains("math.atan2(t.dx, t.dz)"));
+        assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_yaw"));
+        assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_pitch"));
         assertEquals("geometry.twilight.test_flight",result.getAsJsonObject("geometry").get("default").getAsString());
         assertFalse(JsonParser.parseString(new String(files.get("models/entity/geometry.test_flight.geo.json"), java.nio.charset.StandardCharsets.UTF_8))
                 .getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()

@@ -331,7 +331,7 @@ public final class BedrockPackCompiler {
                         && (model.handheld() || weaponType(candidate.baseItem()) != null
                             || candidate.baseItem().equals("minecraft:fishing_rod")
                             || requiresCustomFlat(candidate, model, vanillaItems))
-                        && !model.isThreeDimensional() && !animatedFlat) {
+                        && !model.isThreeDimensional() && (!animatedFlat || weaponType(candidate.baseItem()) != null || NativeWeaponRig.spear(candidate.baseItem()))) {
                     model = weaponGeometry(model, displayModels, resources, vanillaAssets);
                 }
                 boolean customFlat = !model.isThreeDimensional() && nativeWeapon == null &&
@@ -346,22 +346,33 @@ public final class BedrockPackCompiler {
                             ? TextureSet.png(TextureSet.layeredIcon(resources, layers, vanillaAssets))
                             : TextureSet.png(GuiIconRenderer.render(model, atlas, geometryElements(model)));
                     packFiles.put("textures/twilight/" + safe + "_icon.png", icon);
+                    boolean nativeTrident = dynamicWeapon.type().equals("trident")
+                            && NativeWeaponRig.tridentCompatible(dynamicWeapon.states());
                     for (int state = 0; state < dynamicWeapon.states().size(); state++) {
                         String stateSafe = safe + "_state_" + state;
                         ResolvedJavaModel stateModel = dynamicWeapon.states().get(state);
                         GeometryBounds bounds = geometryBounds(stateModel);
-                        packFiles.put("models/entity/geometry." + stateSafe + ".geo.json",
-                                jsonBytes(geometry(stateSafe, stateModel, atlas, bounds)));
+                        JsonObject stateGeometry = geometry(stateSafe, stateModel, atlas, bounds);
+                        if (nativeTrident) NativeWeaponRig.tridentGeometry(stateGeometry);
+                        packFiles.put("models/entity/geometry." + stateSafe + ".geo.json", jsonBytes(stateGeometry));
                         packFiles.put("animations/" + stateSafe + ".animation.json",
                                 jsonBytes(dynamicWeapon.type().equals("trident") && state > 0
                                         ? tridentUseAnimations(stateSafe, dynamicWeapon.states().getFirst(), stateModel)
                                         : animations(stateSafe, stateModel, false, drawKind(candidate.baseItem()))));
                     }
-                    packFiles.put("render_controllers/" + safe + ".render_controllers.json",
-                            jsonBytes(dynamicRenderController(safe, dynamicWeapon.states().size())));
-                    packFiles.put("attachables/" + safe + ".json",
-                            jsonBytes(dynamicWeaponAttachable(identifier, safe, texturePath, dynamicWeapon.type(),
-                                    dynamicWeapon.states().size())));
+                    JsonObject weaponAttachable = nativeTrident
+                            ? NativeWeaponRig.trident(identifier, "geometry.twilight." + safe + "_state_0", texturePath)
+                            : dynamicWeaponAttachable(identifier, safe, texturePath, dynamicWeapon.type(), dynamicWeapon.states().size());
+                    JsonObject weaponController = dynamicRenderController(safe, dynamicWeapon.states().size());
+                    if (!nativeTrident) {
+                        TextureAnimation.Plan motion = entityPlan(atlas, candidate.mappingModel(), notices);
+                        if (motion != null) {
+                            List<String> framePaths = writeFrames(packFiles, texturePath, atlas, motion);
+                            animateDynamicWeapon(weaponAttachable, weaponController, safe, framePaths, motion);
+                        }
+                        packFiles.put("render_controllers/" + safe + ".render_controllers.json", jsonBytes(weaponController));
+                    }
+                    packFiles.put("attachables/" + safe + ".json", jsonBytes(weaponAttachable));
                     // Runtime weapon states are for hands. Frames, dropped items and
                     // item displays still need the resting model under the same item identifier.
                     ResolvedJavaModel resting = separateDisplay ? authoredDisplay : dynamicWeapon.states().getFirst();
@@ -402,6 +413,15 @@ public final class BedrockPackCompiler {
                             jsonBytes(animations(safe, model, tall, drawKind(candidate.baseItem()))));
                     JsonObject itemAttachable = attachable(identifier, safe, texturePath, oneSided(model), drawKind(candidate.baseItem()));
                     if (motion != null) animateAttachable(itemAttachable, safe, statePaths, motion, packFiles);
+                    if (NativeWeaponRig.spear(candidate.baseItem()) && !inventoryModel.isThreeDimensional()
+                            && flatLayers(inventoryModel).size() == 1) {
+                        // Native spear geometry is a texture mesh with the vanilla grip orientation.
+                        // Use the separate authored in-hand sprite, not the GUI icon or packed atlas.
+                        String spearTexture = texturePath + "_spear";
+                        packFiles.put(spearTexture + ".png", TextureSet.png(TextureSet.frame(resources,
+                                flatLayers(inventoryModel).getFirst(), vanillaAssets)));
+                        itemAttachable = NativeWeaponRig.spear(identifier, spearTexture);
+                    }
                     packFiles.put("attachables/" + safe + ".json", jsonBytes(itemAttachable));
                     if (itemDisplays && separateDisplay && displayed(candidate, displayedItems)) {
                         if (authoredDisplay.isThreeDimensional()) {
@@ -921,8 +941,7 @@ public final class BedrockPackCompiler {
                                                     ResourceIndex resources, VanillaAssetCache vanilla) {
         if (model.isThreeDimensional() || flatLayers(model).isEmpty()) return model;
         try {
-            if (TextureSet.anyAnimated(resources, flatLayers(model), vanilla)) return model;
-            return displays.extruded(model, Map.of());
+            return displays.extruded(model, Map.of(), true);
         } catch (IOException | RuntimeException unsupported) {
             // The original alpha-tested sheet remains a safe fallback for very complex sprites.
             return model;
@@ -1460,6 +1479,22 @@ public final class BedrockPackCompiler {
         return root;
     }
 
+    /** Preserve the selected geometry state while independently selecting an animated texture atlas. */
+    static void animateDynamicWeapon(JsonObject attachable, JsonObject controllerRoot, String safe,
+                                     List<String> paths, TextureAnimation.Plan plan) {
+        JsonObject description = attachable.getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+        JsonObject textures = description.getAsJsonObject("textures");
+        for (int state = 0; state < paths.size(); state++) textures.addProperty("f" + state, paths.get(state));
+        JsonArray sequence = new JsonArray();
+        for (int frame : plan.schedule()) sequence.add("Texture.f" + frame);
+        JsonObject controller = controllerRoot.getAsJsonObject("render_controllers")
+                .getAsJsonObject("controller.render.twilight." + safe + "_runtime");
+        JsonObject array = new JsonObject(); array.add("Array.twilight_frames", sequence);
+        controller.getAsJsonObject("arrays").add("textures", array);
+        JsonArray active = new JsonArray(); active.add(frameExpression("Array.twilight_frames", plan)); active.add("Texture.enchanted");
+        controller.add("textures", active);
+    }
+
     private static JsonObject dynamicRenderController(String safe, int stateCount) {
         JsonArray geometries = new JsonArray();
         for (int state = 0; state < stateCount; state++) geometries.add("Geometry.state_" + state);
@@ -1853,7 +1888,10 @@ public final class BedrockPackCompiler {
         if (candidate.priority() != 0) mapping.addProperty("priority", candidate.priority());
         JsonObject options = new JsonObject();
         options.addProperty("icon", iconKey);
-        if (displayHandheld) options.addProperty("display_handheld", true);
+        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem())) options.addProperty("display_handheld", true);
+        if (NativeWeaponRig.spear(candidate.baseItem())) {
+            JsonArray tags = new JsonArray(); tags.add("minecraft:is_spear"); options.add("tags", tags);
+        }
         mapping.add("bedrock_options", options);
         if (equipment != null && !equipment.slot().equals("body")) {
             // The provider may make any item wearable: Geyser then lets Bedrock players wear it in that slot too.

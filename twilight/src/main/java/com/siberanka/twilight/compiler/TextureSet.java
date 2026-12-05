@@ -147,6 +147,11 @@ final class TextureSet {
     static final ThreadLocal<java.util.Map<String, byte[]>> SKINS = ThreadLocal.withInitial(java.util.HashMap::new);
     static final String SKIN = "skin#";
 
+    static List<BufferedImage> frames(ResourceIndex resources, String sprite, VanillaAssetCache vanillaAssets) throws IOException {
+        Loaded loaded = load(resources, sprite, vanillaAssets);
+        return loaded.track() == null ? List.of(loaded.first()) : loaded.track().images();
+    }
+
     private static BufferedImage loadFrame(ResourceIndex resources, String sprite, VanillaAssetCache vanillaAssets) throws IOException {
         return load(resources, sprite, vanillaAssets).first();
     }

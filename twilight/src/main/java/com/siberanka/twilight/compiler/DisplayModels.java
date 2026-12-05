@@ -161,6 +161,11 @@ final class DisplayModels {
      * where Java draws them over the same depth.
      */
     ResolvedJavaModel extruded(ResolvedJavaModel flat, Map<Integer, Integer> tints) throws IOException {
+        return extruded(flat, tints, false);
+    }
+
+    /** Include every referenced animation frame's alpha mask, not only the first frame. */
+    ResolvedJavaModel extruded(ResolvedJavaModel flat, Map<Integer, Integer> tints, boolean animatedUnion) throws IOException {
         List<String> layers = BedrockPackCompiler.flatLayers(flat);
         JsonArray elements = new JsonArray();
         Map<String, String> textures = new LinkedHashMap<>(flat.textures());
@@ -175,6 +180,11 @@ final class DisplayModels {
             int width = image.getWidth(), height = image.getHeight();
             boolean[][] opaque = new boolean[height][width];
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) opaque[y][x] = (image.getRGB(x, y) >>> 24) != 0;
+            if (animatedUnion) for (BufferedImage frame : TextureSet.frames(resources, layers.get(layer), vanilla)) {
+                if (frame.getWidth() != width || frame.getHeight() != height) continue;
+                for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
+                    opaque[y][x] |= (frame.getRGB(x, y) >>> 24) != 0;
+            }
             double front = 7.5 - layer * 0.01, back = 8.5 + layer * 0.01;
             for (int[] rectangle : rectangles(opaque)) {
                 elements.add(slab(rectangle, width, height, front, back, "#" + variable));

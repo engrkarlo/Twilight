@@ -92,7 +92,14 @@ class BedrockPackCompilerTest {
             assertTrue(spear.getAsJsonObject("bedrock_options").getAsJsonArray("tags").toString().contains("minecraft:is_spear"));
             assertFalse(sword.getAsJsonObject("bedrock_options").getAsJsonArray("tags").toString().contains("minecraft:is_spear"));
             String spearSafe=spear.get("bedrock_identifier").getAsString().substring("twilight:".length());
-            assertTrue(read(zip,"attachables/"+spearSafe+".json").toString().contains("controller.animation.spear.held"));
+            var spearAttach = read(zip,"attachables/"+spearSafe+".json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            var spearAliases = spearAttach.getAsJsonObject("animations");
+            assertFalse(spearAliases.has("held"), "authored spear must not use the native texture-mesh held controller");
+            assertEquals("animation.twilight."+spearSafe+".spear_first_delta", spearAliases.get("held_first_person").getAsString());
+            assertEquals("animation.twilight."+spearSafe+".spear_third_delta", spearAliases.get("held_third_person").getAsString());
+            var spearActive = spearAttach.getAsJsonObject("scripts").getAsJsonArray("animate");
+            assertTrue(spearActive.toString().contains("c.item_slot == 'main_hand' && c.is_first_person"));
+            assertTrue(spearActive.toString().contains("c.item_slot == 'main_hand' && !c.is_first_person"));
             assertTrue(read(zip,"models/entity/geometry."+spearSafe+".geo.json").toString().contains("\"name\":\"spear\""));
             var trident=mappings.getAsJsonArray("minecraft:trident").get(0).getAsJsonObject();
             String tridentSafe=trident.get("bedrock_identifier").getAsString().substring("twilight:".length());
@@ -1475,18 +1482,27 @@ class BedrockPackCompilerTest {
         try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
             assertEquals(4, zip.stream().map(ZipEntry::getName)
                     .filter(name -> name.startsWith("models/entity/geometry.") && name.endsWith(".geo.json")).count());
+            var bowMapping = read(zip, "twilight/geyser_item_mappings.json").getAsJsonObject("items")
+                    .getAsJsonArray("minecraft:bow").get(0).getAsJsonObject();
+            String bowSafe = bowMapping.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            // Shared player pose animations are not per-weapon pull stages.
             assertEquals(4, zip.stream().map(ZipEntry::getName)
-                    .filter(name -> name.startsWith("animations/") && name.endsWith(".animation.json")).count());
+                    .filter(name -> name.startsWith("animations/" + bowSafe + "_state_")
+                            && name.endsWith(".animation.json")).count());
+            for (int state = 0; state < 4; state++) {
+                String stateSafe = bowSafe + "_state_" + state;
+                var poses = read(zip, "animations/" + stateSafe + ".animation.json").getAsJsonObject("animations");
+                for (String pose : List.of("first_person_right", "first_person_left", "third_person_right", "third_person_left", "first_person_pull"))
+                    assertTrue(poses.has("animation.twilight." + stateSafe + "." + pose), stateSafe + ":" + pose);
+            }
             assertTrue(zip.stream().map(ZipEntry::getName).allMatch(name -> name.length() < 80),
                     "Bedrock pack paths must stay below Geyser's cross-platform portability limit");
-            String controllerPath = zip.stream().map(ZipEntry::getName)
-                    .filter(name -> name.startsWith("render_controllers/")).findFirst().orElseThrow();
+            String controllerPath = "render_controllers/" + bowSafe + ".render_controllers.json";
             JsonObject controller = read(zip, controllerPath).getAsJsonObject("render_controllers")
                     .entrySet().iterator().next().getValue().getAsJsonObject();
             assertEquals("Array.twilight_geometries[v.twilight_model_index]",
                     controller.get("geometry").getAsString());
-            String attachablePath = zip.stream().map(ZipEntry::getName)
-                    .filter(name -> name.startsWith("attachables/")).findFirst().orElseThrow();
+            String attachablePath = "attachables/" + bowSafe + ".json";
             JsonObject scripts = read(zip, attachablePath).getAsJsonObject("minecraft:attachable")
                     .getAsJsonObject("description").getAsJsonObject("scripts");
             assertTrue(scripts.getAsJsonArray("pre_animation").get(0).getAsString().contains("twilight_model_index"));

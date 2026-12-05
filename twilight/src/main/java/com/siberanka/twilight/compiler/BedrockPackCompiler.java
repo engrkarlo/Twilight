@@ -460,6 +460,13 @@ public final class BedrockPackCompiler {
                         applyOffhandContexts(resources, vanillaAssets, safe, model, firstOffhand, thirdOffhand,
                                 itemAttachable, packFiles, notices);
                         if (offhandCosmetic) offhandCosmetics++;
+                        // Emissive companion masks share the base atlas's UV layout and perspective.
+                        try {
+                            EmissiveLayers.apply(resources, vanillaAssets, safe, atlas, usedTextures,
+                                    itemAttachable, packFiles, notices);
+                        } catch (IOException | RuntimeException unsupported) {
+                            notices.add(candidate.mappingModel()+": emissive mask unavailable: "+unsupported.getMessage());
+                        }
                     }
                     packFiles.put("attachables/" + safe + ".json", jsonBytes(itemAttachable));
                     if (itemDisplays && separateDisplay && displayed(candidate, displayedItems)) {
@@ -794,6 +801,8 @@ public final class BedrockPackCompiler {
         report.addProperty("vanilla_override", config.vanillaOverride());
         report.addProperty("animated_textures", config.animatedTextures());
         report.addProperty("max_animated_texture_frame", maxAnimatedFrame);
+        report.addProperty("emissive_item_controllers",packFiles.keySet().stream()
+                .filter(p->p.startsWith("render_controllers/")&&p.endsWith("_em.json")).count());
         report.addProperty("models_render", config.modelsRender());
         if (entityModels != null) {
             JsonObject models = new JsonObject();

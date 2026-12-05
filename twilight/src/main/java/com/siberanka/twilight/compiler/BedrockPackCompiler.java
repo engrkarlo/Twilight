@@ -261,6 +261,7 @@ public final class BedrockPackCompiler {
         Map<String, String> itemModels = new LinkedHashMap<>();
 
         Map<String, CustomItemDescriptor.Equipment> worn = equipmentBySelector(liveItems);
+        ProviderWearables providerWearables = new ProviderWearables(resources);
         Set<String> emitted = new HashSet<>();
         // Wings texture path -> the elytra items that wear it (items Geyser sends to Bedrock as the vanilla elytra).
         Map<String, List<String>> gliderWings = new java.util.TreeMap<>();
@@ -495,8 +496,12 @@ public final class BedrockPackCompiler {
                         ? "textures/twilight/" + safe + "_icon" : texturePath);
                 textureData.add(iconKey, iconEntry);
                 CustomItemDescriptor.Equipment equipment = worn.get(selectorKey(candidate));
+                ProviderWearables.Match providerLook = providerWearables.match(candidate, authoredIcon, equipment);
+                if (providerLook != null) equipment = providerLook.equipment();
                 addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment);
-                if (equipment != null && equipment.assetId().isPresent()) {
+                if (providerLook != null && providerLook.sprite() != null) {
+                    wearProvider(resources, vanillaAssets, safe, identifier, equipment, providerLook.sprite(), packFiles, notices);
+                } else if (equipment != null && equipment.assetId().isPresent()) {
                     wear(resources, vanillaAssets, candidate, identifier, safe, equipment, packFiles, notices, gliderWings, wingAnimations);
                 }
                 if (inventoryModel.isThreeDimensional() && candidate.visualModels().size() == 1) {
@@ -748,6 +753,7 @@ public final class BedrockPackCompiler {
         report.addProperty("candidates", candidates.size());
         report.addProperty("converted", converted);
         report.addProperty("offhand_cosmetic_models", offhandCosmetics);
+        report.addProperty("provider_worn_armour_textures", packFiles.keySet().stream().filter(p -> p.startsWith("textures/twilight/equipment/provider_")).count());
         report.addProperty("three_dimensional", threeDimensional);
         report.addProperty("custom_blocks", blocks.blocks());
         report.addProperty("block_items", blocks.items());
@@ -2138,6 +2144,24 @@ public final class BedrockPackCompiler {
         return candidate.customModelData().isPresent()
                 ? candidate.baseItem() + "|legacy|" + candidate.customModelData().getAsInt()
                 : candidate.baseItem() + "|definition|" + candidate.mappingModel();
+    }
+
+    /** Provider layer files are already full body UV layouts, not Java shader atlases. */
+    private static void wearProvider(ResourceIndex resources, VanillaAssetCache vanilla, String safe, String identifier,
+                                     CustomItemDescriptor.Equipment equipment, String sprite,
+                                     Map<String,byte[]> files, List<String> notices) {
+        try {
+            var look=EquipmentModels.look(equipment.slot(),new JsonObject()).orElseThrow();
+            var texture=EquipmentModels.layer(resources,vanilla,sprite,-1).orElseThrow();
+            String path="textures/twilight/equipment/provider_"+shortHash(sprite);
+            files.putIfAbsent(path+".png",TextureSet.png(texture));
+            var attachable=EquipmentModels.attachable(identifier,equipment,look,path);
+            var plan=EquipmentAnimation.single(resources,vanilla,sprite,-1);
+            if(plan!=null) EquipmentAnimation.attach(attachable,safe+"_worn",EquipmentAnimation.write(plan,files),files);
+            files.put("attachables/"+safe+".worn.json",jsonBytes(attachable));
+        } catch(IOException | RuntimeException failure) {
+            notices.add(identifier+": provider armour layer could not be converted: "+failure.getMessage());
+        }
     }
 
     /** Worn custom armour and elytras: the equipment asset Java draws on the body (see {@link EquipmentModels}). */

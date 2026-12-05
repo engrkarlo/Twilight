@@ -22,7 +22,7 @@ public final class SourceDiscovery {
             "generated.zip", "resource_pack.zip", "resourcepack.zip", "pack.zip", "build.zip", "resource pack.zip"
     );
     private static final Set<String> PROVIDER_DATA_NAMES = Set.of(
-            "cache", ".cache", "data", ".data", "contents", "content", "resources"
+            "cache", ".cache", "data", ".data", "contents", "content", "resources", "items"
     );
     /**
      * Never content: ItemsAdder's and Nexo's copies of the vanilla client assets (they would shadow

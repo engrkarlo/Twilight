@@ -46,6 +46,10 @@ class NativeWeaponRigTest {
         assertTrue(attach.toString().contains("c.owning_entity->q.item_in_use_duration"));
         assertTrue(attach.toString().contains("c.owning_entity->v.attack_time"));
         assertTrue(attach.toString().contains("v.twilight_spear_aim <= 0.0001"));
+        for(String phase:java.util.List.of("delay","dismount_duration","knockback_duration","damage_duration"))
+            assertTrue(attach.toString().contains("q.kinetic_weapon_"+phase));
+        assertTrue(attach.toString().contains("v.twilight_spear_recover"));
+        assertTrue(attach.toString().contains("v.twilight_spear_using ? 0.0"));
     }
     @Test void authoredActionUsesSeparateGripAndThrustPoses() {
         JsonObject display=JsonParser.parseString("""
@@ -61,6 +65,8 @@ class NativeWeaponRigTest {
             var motion=posed.getAsJsonObject("animation.twilight.test.spear_"+view+"_delta").getAsJsonObject("bones").getAsJsonObject("bone");
             assertTrue(motion.get("position").toString().contains("v.twilight_spear_jab"));
             assertTrue(motion.get("rotation").toString().contains("v.twilight_spear_aim"));
+            assertTrue(motion.get("rotation").toString().contains("v.twilight_spear_roll"));
+            assertTrue(motion.get("rotation").toString().contains("v.twilight_spear_lower"));
         }
     }
     @Test void spearUsesNativeHeldAndHitControllers() {

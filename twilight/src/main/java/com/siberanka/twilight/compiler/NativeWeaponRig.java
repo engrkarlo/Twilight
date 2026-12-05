@@ -84,8 +84,19 @@ final class NativeWeaponRig {
         JsonObject scripts=d.getAsJsonObject("scripts");
         JsonArray active=scripts.getAsJsonArray("animate");
         JsonArray pre=scripts.has("pre_animation")?scripts.getAsJsonArray("pre_animation"):new JsonArray();
-        pre.add("v.twilight_spear_charge = c.owning_entity->q.is_using_item ? math.clamp((c.owning_entity->q.item_in_use_duration + 0.05) / 0.3, 0.0, 1.0) : 0.0;");
-        pre.add("v.twilight_spear_jab = c.owning_entity->q.is_using_item ? 0.0 : math.sin(math.clamp(c.owning_entity->v.attack_time * 1.5,0.0,1.0)*180.0);");
+        // The active-hand kinetic component exposes the native stage durations
+        // in ticks. Item use is elapsed seconds, not the short attack swing.
+        pre.add("v.twilight_spear_using = c.owning_entity->q.is_using_item || c.owning_entity->q.item_in_use_duration > 0.0;");
+        pre.add("v.twilight_spear_time = v.twilight_spear_using ? c.owning_entity->q.item_in_use_duration : 0.0;");
+        pre.add("v.twilight_spear_delay = math.max(0.2,(c.owning_entity->q.kinetic_weapon_delay > 0 ? c.owning_entity->q.kinetic_weapon_delay : 10.0)/20.0);");
+        pre.add("v.twilight_spear_dismount = (c.owning_entity->q.kinetic_weapon_dismount_duration > 0 ? c.owning_entity->q.kinetic_weapon_dismount_duration : 60.0)/20.0 + v.twilight_spear_delay;");
+        pre.add("v.twilight_spear_knockback = math.max(v.twilight_spear_dismount + 0.3,(c.owning_entity->q.kinetic_weapon_knockback_duration > 0 ? c.owning_entity->q.kinetic_weapon_knockback_duration : 130.0)/20.0 + v.twilight_spear_delay);");
+        pre.add("v.twilight_spear_damage = math.max(v.twilight_spear_knockback + 0.3,(c.owning_entity->q.kinetic_weapon_damage_duration > 0 ? c.owning_entity->q.kinetic_weapon_damage_duration : 200.0)/20.0 + v.twilight_spear_delay);");
+        pre.add("v.twilight_spear_recover = math.clamp((v.twilight_spear_time - v.twilight_spear_damage)/0.4,0.0,1.0);");
+        pre.add("v.twilight_spear_charge = v.twilight_spear_using ? math.clamp(v.twilight_spear_time/v.twilight_spear_delay,0.0,1.0)*(1.0-v.twilight_spear_recover) : 0.0;");
+        pre.add("v.twilight_spear_roll = v.twilight_spear_using ? math.clamp((v.twilight_spear_time-v.twilight_spear_dismount)/0.35,0.0,1.0)*(1.0-v.twilight_spear_recover) : 0.0;");
+        pre.add("v.twilight_spear_lower = v.twilight_spear_using ? math.clamp((v.twilight_spear_time-v.twilight_spear_knockback)/0.4,0.0,1.0)*(1.0-v.twilight_spear_recover) : 0.0;");
+        pre.add("v.twilight_spear_jab = v.twilight_spear_using ? 0.0 : math.sin(math.clamp(c.owning_entity->v.attack_time * 1.5,0.0,1.0)*180.0);");
         pre.add("v.twilight_spear_aim = math.max(v.twilight_spear_charge, math.clamp(v.twilight_spear_jab * 3.0,0.0,1.0));");
         scripts.add("pre_animation",pre);
         for(JsonElement e:active)if(e.isJsonObject()) {

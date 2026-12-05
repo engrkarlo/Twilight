@@ -1876,6 +1876,12 @@ public final class BedrockPackCompiler {
                 MappedTransform idle=first?mapFirst(grip):mapThird(grip);
                 JsonObject aim=spearAim(grip);
                 MappedTransform ready=first?mapFirst(aim):mapThird(aim);
+                // Roll around the shaft's own longitudinal axis, then lower
+                // the tip. Never roll the hand or the complete camera frame.
+                JsonObject rolledPose=spearPhase(aim,false);
+                JsonObject loweredPose=spearPhase(aim,true);
+                MappedTransform rolled=first?mapFirst(rolledPose):mapThird(rolledPose);
+                MappedTransform lowered=first?mapFirst(loweredPose):mapThird(loweredPose);
                 double[] forward;
                 if(first) {
                     double[] local=FIRST_PERSON_VIEW.inverse().rotate(new double[]{0,0,-1});
@@ -1888,9 +1894,11 @@ public final class BedrockPackCompiler {
                 JsonObject animated=new JsonObject();
                 JsonArray pos=new JsonArray(),rot=new JsonArray();
                 for(int k=0;k<3;k++) {
-                    pos.add(idle.position()[k]+" + ("+(ready.position()[k]-idle.position()[k])+") * v.twilight_spear_aim + ("+forward[k]+") * (5.0 * v.twilight_spear_jab - 2.5 * v.twilight_spear_charge)");
-                    double delta=((ready.rotation()[k]-idle.rotation()[k]+180)%360+360)%360-180;
-                    rot.add(idle.rotation()[k]+" + ("+delta+") * v.twilight_spear_aim");
+                    pos.add(idle.position()[k]+" + ("+(ready.position()[k]-idle.position()[k])+") * v.twilight_spear_aim + ("+(rolled.position()[k]-ready.position()[k])+") * v.twilight_spear_roll + ("+(lowered.position()[k]-rolled.position()[k])+") * v.twilight_spear_lower + ("+forward[k]+") * (5.0 * v.twilight_spear_jab - 2.5 * v.twilight_spear_charge)");
+                    double delta=shortAngle(ready.rotation()[k]-idle.rotation()[k]);
+                    double rollDelta=shortAngle(rolled.rotation()[k]-ready.rotation()[k]);
+                    double lowerDelta=shortAngle(lowered.rotation()[k]-rolled.rotation()[k]);
+                    rot.add(idle.rotation()[k]+" + ("+delta+") * v.twilight_spear_aim + ("+rollDelta+") * v.twilight_spear_roll + ("+lowerDelta+") * v.twilight_spear_lower");
                 }
                 animated.add("position",pos);animated.add("rotation",rot);animated.add("scale",numberArray(idle.scale()));
                 bones.add(name,animated);
@@ -1898,6 +1906,24 @@ public final class BedrockPackCompiler {
             definitions.add("animation.twilight."+safe+".spear_"+view+"_delta",action);
         }
         return poses;
+    }
+
+    private static double shortAngle(double angle) {
+        return ((angle+180)%360+360)%360-180;
+    }
+
+    static JsonObject spearPhase(JsonObject aim,boolean lower) {
+        double[] r=vector(aim.getAsJsonArray("rotation"),0,0,0);
+        Quaternion rotation=Quaternion.axis(r[0],1,0,0).mul(Quaternion.axis(r[1],0,1,0))
+                .mul(Quaternion.axis(r[2],0,0,1)).mul(Quaternion.axis(90,0,1,0));
+        JsonObject result=aim.deepCopy();
+        if(lower) {
+            rotation=Quaternion.axis(-55,1,0,0).mul(rotation);
+            double[] t=vector(aim.getAsJsonArray("translation"),0,0,0);
+            result.add("translation",numberArray(t[0],t[1]-3.5,t[2]+2.0));
+        }
+        result.add("rotation",numberArray(rotation.eulerJava()));
+        return result;
     }
 
     /** Minimal rotation from the authored longitudinal +Y shaft toward the

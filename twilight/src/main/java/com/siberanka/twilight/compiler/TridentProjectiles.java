@@ -82,9 +82,12 @@ final class TridentProjectiles {
             scripts.add("initialize",initialize);
             JsonArray pre=new JsonArray();
             // Authoritative Java velocity (Minecraft yaw = -atan2(x,z)).
-            // Generic client actors apply body yaw automatically. Convert to
-            // that local frame, not to the viewer's target/head rotation.
-            pre.add("v.twilight_yaw = query.property('twilight:flight_yaw') - query.body_y_rotation; v.twilight_pitch = -90.0 + query.property('twilight:flight_elevation');");
+            // Generic actors face model -Z at world yaw zero. Bedrock bone
+            // X/Y animation rotations have inverted mathematical signs.
+            // +90 pitch maps a +Y shaft into model -Z (world forward);
+            // 0 points up and 180 points down. The previous -90 mapped the
+            // horizontal component backward while leaving vertical correct.
+            pre.add("v.twilight_yaw = query.property('twilight:flight_yaw') - query.body_y_rotation; v.twilight_pitch = 90.0 - query.property('twilight:flight_elevation');");
             scripts.add("pre_animation",pre);
             JsonArray active=new JsonArray();active.add("flight");scripts.add("animate",active);d.add("scripts",scripts);
             JsonArray controllers=new JsonArray();controllers.add("controller.render.default");d.add("render_controllers",controllers);

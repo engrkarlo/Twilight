@@ -226,7 +226,11 @@ final class PlayerWeaponAnimations {
             }
             // Same native arm-raise alias, only while an authored spear is
             // charging/jabbing. Its rightitem offsets are neutralized above.
-            append(third,"third_person_melee_spear_use",authored+" ? (query.is_using_item ? math.clamp((query.item_in_use_duration + 0.05)/0.3,0.0,1.0) : math.clamp(math.sin(math.clamp(variable.attack_time*1.5,0.0,1.0)*180.0)*3.0,0.0,1.0)) : 0.0");
+            append(third,"third_person_melee_spear_use",authored+" ? ((query.is_using_item || query.item_in_use_duration > 0.0) ? "
+                    +"math.clamp(query.item_in_use_duration / math.max(0.2,(query.kinetic_weapon_delay > 0 ? query.kinetic_weapon_delay : 10.0)/20.0),0.0,1.0) "
+                    +"* (1.0 - 0.55 * math.clamp((query.item_in_use_duration - ((query.kinetic_weapon_knockback_duration > 0 ? query.kinetic_weapon_knockback_duration : 130.0)/20.0 + math.max(0.2,(query.kinetic_weapon_delay > 0 ? query.kinetic_weapon_delay : 10.0)/20.0)))/0.4,0.0,1.0)) "
+                    +"* (1.0 - math.clamp((query.item_in_use_duration - ((query.kinetic_weapon_damage_duration > 0 ? query.kinetic_weapon_damage_duration : 200.0)/20.0 + math.max(0.2,(query.kinetic_weapon_delay > 0 ? query.kinetic_weapon_delay : 10.0)/20.0)))/0.4,0.0,1.0)) "
+                    +": math.clamp(math.sin(math.clamp(variable.attack_time*1.5,0.0,1.0)*180.0)*3.0,0.0,1.0)) : 0.0");
         }
         String trident=any("mainhand",weapons.getOrDefault("trident",Set.of()));
         String customTrident="(query.is_using_item && "+trident+")";

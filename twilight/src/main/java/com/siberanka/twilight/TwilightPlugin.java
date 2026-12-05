@@ -76,6 +76,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
     private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
     private com.siberanka.twilight.integration.mob.TridentProjectileBridge tridentProjectiles;
+    private com.siberanka.twilight.integration.mob.SpearComponentsBridge spearComponents;
     private com.siberanka.twilight.integration.proxy.ProxyPackChannel proxyChannel;
     /** The custom items this server shows in item displays; only they (and model bones) get display models. */
     private com.siberanka.twilight.integration.display.DisplayedItems displayedItems;
@@ -568,6 +569,11 @@ public final class TwilightPlugin extends JavaPlugin {
                 getLogger().info("No deployed Twilight pack yet; custom mob and projectile catalogs will be available after conversion and restart.");
             }
             try {
+                spearComponents = com.siberanka.twilight.integration.mob.SpearComponentsBridge.start(this);
+            } catch (Exception | LinkageError failure) {
+                getLogger().log(Level.WARNING, "Native custom spear use components unavailable.", failure);
+            }
+            try {
                 tridentProjectiles = com.siberanka.twilight.integration.mob.TridentProjectileBridge.start(this, servedPack());
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Custom trident projectile rendering unavailable.", failure);
@@ -742,6 +748,7 @@ public final class TwilightPlugin extends JavaPlugin {
             try { riderNames.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the rider name rule", failure); }
         }
+        if (spearComponents != null) spearComponents.close();
         if (tridentProjectiles != null) {
             try { tridentProjectiles.close(); }
             catch (RuntimeException | LinkageError failure) { getLogger().log(Level.WARNING, "Could not close trident projectile bridge", failure); }

@@ -46,6 +46,38 @@ final class JavaItemDefinitionResolver {
     }
 
     /**
+     * A root display-context select is a client-side choice, not a Geyser item
+     * predicate. Resolve its exact authored hand or GUI model independently.
+     * More complex predicate trees retain their normal mapping.
+     */
+    List<String> contextModels(String identifier, String context) throws IOException {
+        String qualified = JavaModelResolver.qualified(identifier, "minecraft");
+        ResourceIndex.Asset asset = resources.find(itemPath(qualified)).orElse(null);
+        if (asset == null) return List.of();
+        JsonObject node = requiredObject(JsonParser.parseString(asset.readUtf8()).getAsJsonObject(), "model");
+        if (!namespaced(node, "type", "").equals("minecraft:select") || !property(node).equals("display_context"))
+            return List.of();
+        JsonObject chosen = contextBranch(node, context);
+        if (chosen == null) return List.of();
+        List<Variant> variants = new ArrayList<>();
+        visit(chosen, JavaModelResolver.namespace(qualified), new JsonArray(), 0, variants, 0);
+        if (variants.size() != 1 || !variants.getFirst().predicates().isEmpty()) return List.of();
+        return variants.getFirst().visualModels();
+    }
+
+    private static JsonObject contextBranch(JsonObject node, String context) throws IOException {
+        for (JsonElement element : node.getAsJsonArray("cases")) {
+            JsonObject entry = element.getAsJsonObject();
+            JsonElement when = entry.get("when");
+            JsonArray values = when.isJsonArray() ? when.getAsJsonArray() : singleton(when);
+            for (JsonElement value : values) {
+                if (context.equals(value.getAsString())) return requiredObject(entry, "model");
+            }
+        }
+        return node.has("fallback") ? requiredObject(node, "fallback") : null;
+    }
+
+    /**
      * Keep client-side use states out of Geyser's mapping predicates. For straightforward
      * weapon definitions, sample the authored range at the same stages as the attachable.
      * Complex/conditional variants retain the existing static mapping instead of guessing.
@@ -59,15 +91,20 @@ final class JavaItemDefinitionResolver {
         JsonObject node = requiredObject(JsonParser.parseString(asset.readUtf8()).getAsJsonObject(), "model");
         for (int i = 0; i < 16 && namespaced(node, "type", "").equals("minecraft:select")
                 && property(node).equals("display_context"); i++) {
-            if (!node.has("fallback")) return List.of();
-            node = requiredObject(node, "fallback");
+            node = contextBranch(node, "firstperson_righthand");
+            if (node == null) return List.of();
         }
         if (!namespaced(node, "type", "").equals("minecraft:condition") || !property(node).equals("using_item"))
             return List.of();
         JsonObject active = requiredObject(node, "on_true");
         String namespace = JavaModelResolver.namespace(qualified);
         List<String> states = new ArrayList<>();
-        states.add(idle.visualModel());
+        List<Variant> resting = new ArrayList<>();
+        visit(requiredObject(node, "on_false"), namespace, new JsonArray(), 0, resting, 0);
+        // Crossbow idle selects charge_type: the uncharged mapping is its fallback.
+        String rest = resting.stream().filter(v -> v.predicates().isEmpty() && v.visualModels().size() == 1)
+                .map(Variant::visualModel).findFirst().orElse(idle.visualModel());
+        states.add(rest);
         double[] samples = baseItem.equals("minecraft:crossbow") ? new double[]{0, .58, 1}
                 : new double[]{0, .65, .9};
         for (double sample : samples) {

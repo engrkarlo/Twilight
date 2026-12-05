@@ -43,6 +43,40 @@ class BedrockPackCompilerTest {
     @TempDir Path root;
 
     @Test
+    void usesAuthoredHeldModelInsteadOfExtrudingGuiSprite() throws Exception {
+        Path source = root.resolve("held-context-source");
+        write(source, "assets/demo/items/hammer.json", """
+                {"model":{"type":"minecraft:select","property":"minecraft:display_context",
+                  "cases":[{"when":["firstperson_righthand","firstperson_lefthand","thirdperson_righthand","thirdperson_lefthand"],
+                    "model":{"type":"minecraft:model","model":"demo:item/hammer_3d"}}],
+                  "fallback":{"type":"minecraft:model","model":"demo:item/hammer_icon"}}}
+                """);
+        write(source, "assets/demo/models/item/hammer_3d.json", cube("demo:item/hammer_3d"));
+        write(source, "assets/demo/models/item/hammer_icon.json",
+                "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:item/hammer_icon\"}}");
+        png(source.resolve("assets/demo/textures/item/hammer_3d.png"), Color.ORANGE);
+        png(source.resolve("assets/demo/textures/item/hammer_icon.png"), Color.BLUE);
+        var result = new BedrockPackCompiler(root.resolve("held-context-data"), config()).build(
+                List.of(new ContentSource("test", ContentSource.Kind.RESOURCE_PACK, source, 1)),
+                List.of(new CustomItemDescriptor("test", "minecraft:netherite_axe", Optional.of("demo:hammer"),
+                        OptionalInt.empty(), "Hammer")));
+        assertEquals(1, result.converted());
+        assertEquals(1, result.threeDimensional());
+        try (ZipFile zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var geometry = zip.stream().filter(e -> e.getName().startsWith("models/entity/geometry.")).findFirst().orElseThrow();
+            var cubes = read(zip, geometry.getName()).getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()
+                    .getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes");
+            assertTrue(cubes.get(0).getAsJsonObject().getAsJsonArray("size").get(2).getAsDouble() > 1,
+                    "actual authored cube must replace the one-pixel icon extrusion");
+            var icon = zip.stream().filter(e -> e.getName().startsWith("textures/twilight/") && e.getName().endsWith("_icon.png"))
+                    .findFirst().orElseThrow();
+            try (var input = zip.getInputStream(icon)) {
+                assertEquals(Color.BLUE.getRGB(), ImageIO.read(input).getRGB(0, 0));
+            }
+        }
+    }
+
+    @Test
     void convertsLayeredLegacyAndVolumetricModernVariantsDeterministically() throws Exception {
         Path source = root.resolve("source");
         write(source, "assets/minecraft/models/item/paper.json", """

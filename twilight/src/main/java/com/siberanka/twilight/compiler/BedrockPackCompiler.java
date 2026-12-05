@@ -247,6 +247,7 @@ public final class BedrockPackCompiler {
         }
         List<ItemCandidate> candidates = new ItemCandidateCollector(resources).collect(liveItems);
         JavaModelResolver resolver = new JavaModelResolver(resources, vanillaAssets);
+        JavaItemDefinitionResolver contextResolver = new JavaItemDefinitionResolver(resources);
         VanillaItemReference vanillaItems = new VanillaItemReference(resources, vanillaAssets);
         Map<String, byte[]> packFiles = new LinkedHashMap<>();
         JsonObject textureData = new JsonObject();
@@ -271,6 +272,18 @@ public final class BedrockPackCompiler {
                 boolean customSelector = candidate.customModelData().isPresent() || !candidate.predicates().isEmpty()
                         || !candidate.mappingModel().startsWith("minecraft:");
                 ResolvedJavaModel model = resolver.resolveAll(candidate.visualModels(), customSelector);
+                ResolvedJavaModel authoredIcon = model;
+                ResolvedJavaModel authoredDisplay = model;
+                if (candidate.customModelData().isEmpty() && candidate.predicates().isEmpty()) {
+                    List<String> gui = contextResolver.contextModels(candidate.mappingModel(), "gui");
+                    List<String> held = contextResolver.contextModels(candidate.mappingModel(), "firstperson_righthand");
+                    List<String> fixed = contextResolver.contextModels(candidate.mappingModel(), "fixed");
+                    if (!gui.isEmpty() && !gui.equals(candidate.visualModels())) authoredIcon = resolver.resolveAll(gui, customSelector);
+                    if (!fixed.isEmpty() && !fixed.equals(candidate.visualModels())) authoredDisplay = resolver.resolveAll(fixed, customSelector);
+                    if (!held.isEmpty() && !held.equals(candidate.visualModels())) model = resolver.resolveAll(held, customSelector);
+                }
+                boolean separateIcon = authoredIcon != model;
+                boolean separateDisplay = authoredDisplay != model;
                 if (!model.isThreeDimensional() && flatLayers(model).isEmpty()
                         && candidate.nativeStateModels().isEmpty()) {
                     // No elements and no layers: Java draws it with a special renderer (player skin heads,
@@ -339,7 +352,7 @@ public final class BedrockPackCompiler {
                         packFiles.put("models/entity/geometry." + stateSafe + ".geo.json",
                                 jsonBytes(geometry(stateSafe, stateModel, atlas, bounds)));
                         packFiles.put("animations/" + stateSafe + ".animation.json",
-                                jsonBytes(animations(stateSafe, stateModel, false)));
+                                jsonBytes(animations(stateSafe, stateModel, false, drawKind(candidate.baseItem()))));
                     }
                     packFiles.put("render_controllers/" + safe + ".render_controllers.json",
                             jsonBytes(dynamicRenderController(safe, dynamicWeapon.states().size())));
@@ -348,12 +361,14 @@ public final class BedrockPackCompiler {
                                     dynamicWeapon.states().size())));
                     // Runtime weapon states are for hands. Frames, dropped items and
                     // item displays still need the resting model under the same item identifier.
-                    ResolvedJavaModel resting = dynamicWeapon.states().getFirst();
+                    ResolvedJavaModel resting = separateDisplay ? authoredDisplay : dynamicWeapon.states().getFirst();
                     if (itemDisplays && (displayed(candidate, displayedItems) || displayedFlat(candidate, displayedItems))) {
                         if (resting.isThreeDimensional()) {
-                            displays.add(identifier, geometry(safe, resting, atlas, geometryBounds(resting)), atlas.png(),
+                            TextureSet restingAtlas = separateDisplay
+                                    ? TextureSet.atlas(resources, List.copyOf(usedTextures(resting)), vanillaAssets) : atlas;
+                            displays.add(identifier, geometry(safe, resting, restingAtlas, geometryBounds(resting)), restingAtlas.png(),
                                     resting.renderParts().stream().map(ResolvedJavaModel::display).toList(),
-                                    oneSided(resting), atlas.animation());
+                                    oneSided(resting), restingAtlas.animation());
                         } else {
                             flatDisplay(displayModels, identifier, resting, displays, candidate, notices);
                         }
@@ -385,7 +400,14 @@ public final class BedrockPackCompiler {
                     JsonObject itemAttachable = attachable(identifier, safe, texturePath, oneSided(model), drawKind(candidate.baseItem()));
                     if (motion != null) animateAttachable(itemAttachable, safe, statePaths, motion, packFiles);
                     packFiles.put("attachables/" + safe + ".json", jsonBytes(itemAttachable));
-                    if (itemDisplays && model.isThreeDimensional() && displayed(candidate, displayedItems)) {
+                    if (itemDisplays && separateDisplay && displayed(candidate, displayedItems)) {
+                        if (authoredDisplay.isThreeDimensional()) {
+                            TextureSet displayAtlas = TextureSet.atlas(resources, List.copyOf(usedTextures(authoredDisplay)), vanillaAssets);
+                            displays.add(identifier, geometry(safe, authoredDisplay, displayAtlas, geometryBounds(authoredDisplay)), displayAtlas.png(),
+                                    authoredDisplay.renderParts().stream().map(ResolvedJavaModel::display).toList(),
+                                    oneSided(authoredDisplay), displayAtlas.animation());
+                        } else flatDisplay(displayModels, identifier, authoredDisplay, displays, candidate, notices);
+                    } else if (itemDisplays && model.isThreeDimensional() && displayed(candidate, displayedItems)) {
                         displays.add(identifier, geometry(safe, model, atlas, bounds), packFiles.get(texturePath + ".png"),
                                 model.renderParts().stream().map(ResolvedJavaModel::display).toList(), oneSided(model),
                                 atlas.animation());
@@ -411,6 +433,16 @@ public final class BedrockPackCompiler {
                     }
                 }
 
+                if (separateIcon) {
+                    if (authoredIcon.isThreeDimensional()) {
+                        TextureSet guiAtlas = TextureSet.atlas(resources, List.copyOf(usedTextures(authoredIcon)), vanillaAssets);
+                        icon = TextureSet.png(GuiIconRenderer.render(authoredIcon, guiAtlas, geometryElements(authoredIcon)));
+                    } else if (!flatLayers(authoredIcon).isEmpty()) {
+                        icon = TextureSet.png(TextureSet.layeredIcon(resources, flatLayers(authoredIcon), vanillaAssets));
+                    }
+                    packFiles.put(model.isThreeDimensional() || customFlat || dynamicWeapon != null
+                            ? texturePath + "_icon.png" : texturePath + ".png", icon);
+                }
                 JsonObject iconEntry = new JsonObject();
                 iconEntry.addProperty("textures", model.isThreeDimensional() || customFlat || dynamicWeapon != null
                         ? "textures/twilight/" + safe + "_icon" : texturePath);
@@ -1363,6 +1395,10 @@ public final class BedrockPackCompiler {
         for (int state = 0; state < stateCount; state++) for (String view : views)
             animationNames.addProperty("state_" + state + '_' + view,
                     "animation.twilight." + safe + "_state_" + state + '.' + view);
+        boolean draw = type.equals("bow") || type.equals("crossbow");
+        if (draw) for (int state = 0; state < stateCount; state++)
+            animationNames.addProperty("state_" + state + "_first_person_pull",
+                    "animation.twilight." + safe + "_state_" + state + ".first_person_pull");
         description.add("animations", animationNames);
 
         JsonObject scripts = new JsonObject();
@@ -1373,7 +1409,9 @@ public final class BedrockPackCompiler {
         for (int state = 0; state < stateCount; state++) {
             String selected = "v.twilight_model_index == " + state;
             animate.add(condition("state_" + state + "_first_person_right",
-                    selected + " && context.is_first_person == 1.0 && context.item_slot == 'main_hand'"));
+                    selected + " && context.is_first_person == 1.0 && context.item_slot == 'main_hand'"
+                            + (draw ? " && !(" + USING + ")" : "")));
+            if (draw) animate.add(condition("state_" + state + "_first_person_pull", selected + " && " + DRAW_CONDITION));
             animate.add(condition("state_" + state + "_first_person_left",
                     selected + " && context.is_first_person == 1.0 && context.item_slot == 'off_hand'"));
             animate.add(condition("state_" + state + "_third_person_right",
@@ -1420,7 +1458,7 @@ public final class BedrockPackCompiler {
     private static String dynamicStateExpression(String type) {
         if (type.equals("trident")) return "(" + USING + ") ? 1 : 0";
         String progress = type.equals("crossbow")
-                ? "math.clamp(1.0 - q.item_remaining_use_duration(c.item_slot, 1.0), 0.0, 1.0)"
+                ? "math.clamp((q.main_hand_item_max_duration - q.main_hand_item_use_duration) / math.max(1.0, q.main_hand_item_max_duration), 0.0, 1.0)"
                 : "math.clamp(q.item_in_use_duration, 0.0, 1.0)";
         String secondThreshold = type.equals("crossbow") ? "0.58" : "0.65";
         String finalThreshold = type.equals("crossbow") ? "1.0" : "0.9";
@@ -1445,6 +1483,8 @@ public final class BedrockPackCompiler {
         JsonObject result = null;
         for (int i = 0; i < model.parts().size(); i++) {
             JsonObject part = animations(safe, model.parts().get(i).display());
+            if (draw != null) part.getAsJsonObject("animations").add("animation.twilight." + safe + ".first_person_pull",
+                    animation(mapFirst(drawn(transform(model.parts().get(i).display(), "firstperson_righthand", null), draw.equals("crossbow")))));
             for (var entry : part.getAsJsonObject("animations").entrySet()) {
                 JsonObject bones = entry.getValue().getAsJsonObject().getAsJsonObject("bones");
                 bones.add("bone_" + i, bones.remove("bone"));

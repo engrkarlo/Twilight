@@ -37,3 +37,7 @@ The held-sprite extrusion path handles checked I/O errors and covers custom hand
 ### Geyser 2.12.1 build 1318
 
 The live server jar (dad26db) removed `VanillaEntityType.Builder.build(boolean)`. Replacement translators now use a detached constructor on this API generation, retaining the legacy overload on older Geyser builds. The registering `build()` overload is never called for replacement translators. The existing ownership-checked registry swap remains responsible for installation. Startup logs identify each successful adapter. Live item-frame rendering, dropped items, and point-cloud behavior still require testing.
+
+### Held-context rendering
+
+Root display-context selects now resolve the first-person hand model independently of the inventory and fixed display model. This preserves authored volumetric weapons such as the Fluffy Hammer instead of extruding their inventory icons. Dynamic bow/crossbow states now include their first-person draw pose; tridents retain the authored use-state transform and GUI artwork. The thrown projectile entity, different geometry for individual hand/view contexts, and Bedrock HUD aiming behavior still require separate validation or implementation.

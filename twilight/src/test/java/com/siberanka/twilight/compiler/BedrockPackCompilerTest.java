@@ -43,6 +43,98 @@ class BedrockPackCompilerTest {
     @TempDir Path root;
 
     @Test
+    void materialChangesKeepProviderArmourAndActualWeaponBehaviour() throws Exception {
+        Path source=root.resolve("provider-materials");
+        write(source,"assets/demo/items/helmet.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/helmet\"}}");
+        write(source,"assets/demo/models/item/helmet.json",
+                "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:armor/test_helmet_icon\"}}");
+        png(source.resolve("assets/demo/textures/armor/test_helmet_icon.png"),Color.ORANGE);
+        png(source.resolve("assets/demo/textures/armor/test_armor_layer_1.png"),Color.RED);
+        png(source.resolve("assets/demo/textures/armor/test_armor_layer_2.png"),Color.GREEN);
+        write(source,"assets/demo/items/pole.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/pole\"}}");
+        write(source,"assets/demo/models/item/pole.json",cube("demo:item/pole"));
+        png(source.resolve("assets/demo/textures/item/pole.png"),Color.BLUE);
+        write(source,"assets/demo/items/shield.json","""
+            {"model":{"type":"minecraft:condition","property":"minecraft:using_item",
+             "on_false":{"type":"minecraft:model","model":"demo:item/shield"},
+             "on_true":{"type":"minecraft:model","model":"demo:item/block"}}}
+            """);
+        write(source,"assets/demo/models/item/shield.json",cube("demo:item/pole"));
+        write(source,"assets/demo/models/item/block.json",cube("demo:item/block"));
+        png(source.resolve("assets/demo/textures/item/block.png"),Color.YELLOW);
+        List<CustomItemDescriptor> items=new ArrayList<>();
+        for(String type:List.of("leather_helmet","diamond_helmet","netherite_helmet","paper"))
+            items.add(new CustomItemDescriptor("Oraxen","minecraft:"+type,Optional.of("demo:helmet"),OptionalInt.empty(),"Helmet",
+                    Optional.of(new CustomItemDescriptor.Equipment("head",Optional.of("minecraft:leather")))));
+        for(String type:List.of("iron_sword","iron_spear"))
+            items.add(new CustomItemDescriptor("Oraxen","minecraft:"+type,Optional.of("demo:pole"),OptionalInt.empty(),"Pole"));
+        items.add(new CustomItemDescriptor("Oraxen","minecraft:shield",Optional.of("demo:shield"),OptionalInt.empty(),"Shield"));
+        var result=new BedrockPackCompiler(root.resolve("provider-materials-data"),config()).build(
+                List.of(new ContentSource("oraxen",ContentSource.Kind.RESOURCE_PACK,source,1)),items);
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        assertEquals(7,result.converted());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
+            var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
+            String shared=null;
+            for(String type:List.of("leather_helmet","diamond_helmet","netherite_helmet","paper")){
+                var m=mappings.getAsJsonArray("minecraft:"+type).get(0).getAsJsonObject();
+                assertEquals("head",m.getAsJsonObject("components").getAsJsonObject("minecraft:equippable").get("slot").getAsString());
+                String safe=m.get("bedrock_identifier").getAsString().substring("twilight:".length());
+                var worn=read(zip,"attachables/"+safe+".worn.json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+                String texture=worn.getAsJsonObject("textures").get("default").getAsString();
+                if(shared==null)shared=texture;else assertEquals(shared,texture,"different materials share the same body texture");
+                try(var in=zip.getInputStream(zip.getEntry(texture+".png"))){
+                    assertEquals(Color.RED.getRGB(),ImageIO.read(in).getRGB(0,0));
+                }
+            }
+            var spear=mappings.getAsJsonArray("minecraft:iron_spear").get(0).getAsJsonObject();
+            var sword=mappings.getAsJsonArray("minecraft:iron_sword").get(0).getAsJsonObject();
+            assertTrue(spear.getAsJsonObject("bedrock_options").getAsJsonArray("tags").toString().contains("minecraft:is_spear"));
+            assertFalse(sword.getAsJsonObject("bedrock_options").getAsJsonArray("tags").toString().contains("minecraft:is_spear"));
+            String spearSafe=spear.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            assertTrue(read(zip,"attachables/"+spearSafe+".json").toString().contains("controller.animation.spear.held"));
+            assertTrue(read(zip,"models/entity/geometry."+spearSafe+".geo.json").toString().contains("\"name\":\"spear\""));
+            var shield=mappings.getAsJsonArray("minecraft:shield").get(0).getAsJsonObject();
+            String shieldSafe=shield.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            var attach=read(zip,"attachables/"+shieldSafe+".json");
+            assertTrue(attach.toString().contains("q.is_blocking"));
+            assertNotNull(zip.getEntry("models/entity/geometry."+shieldSafe+"_state_1.geo.json"));
+        }
+    }
+
+    @Test
+    void animatedModelCapPreservesUvAndEmissiveCompanion() throws Exception {
+        Path source=root.resolve("mobile-emissive-source");
+        write(source,"assets/demo/items/wing.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/wing\"}}");
+        write(source,"assets/demo/models/item/wing.json",cube("demo:item/wing"));
+        Path texture=source.resolve("assets/demo/textures/item/wing.png");
+        Files.createDirectories(texture.getParent());
+        BufferedImage base=new BufferedImage(128,256,BufferedImage.TYPE_INT_ARGB),em=new BufferedImage(128,256,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<256;y++)for(int x=0;x<128;x++){
+            base.setRGB(x,y,y<128?Color.RED.getRGB():Color.GREEN.getRGB());
+            if(x<64)em.setRGB(x,y,y<128?Color.RED.getRGB():Color.GREEN.getRGB());
+        }
+        ImageIO.write(base,"PNG",texture.toFile());
+        ImageIO.write(em,"PNG",source.resolve("assets/demo/textures/item/wing_e.png").toFile());
+        for(String name:List.of("wing","wing_e"))write(source,"assets/demo/textures/item/"+name+".png.mcmeta","{\"animation\":{\"frametime\":3}}");
+        var result=new BedrockPackCompiler(root.resolve("mobile-emissive-data"),config()).withMaxAnimatedFrame(64).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:paper",Optional.of("demo:wing"),OptionalInt.empty(),"Wing")));
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
+            var m=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items").getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
+            String safe=m.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            var geo=read(zip,"models/entity/geometry."+safe+".geo.json").getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonObject("description");
+            assertEquals(64,geo.get("texture_width").getAsInt());
+            assertEquals(64,geo.get("texture_height").getAsInt());
+            assertTrue(read(zip,"render_controllers/"+safe+"_em.json").toString().contains("Array.emissive_frames"));
+            var d=read(zip,"attachables/"+safe+".json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            assertEquals("entity_emissive_alpha",d.getAsJsonObject("materials").get("twilight_emissive").getAsString());
+            assertTrue(d.getAsJsonArray("render_controllers").size()>=2);
+        }
+    }
+
+    @Test
     void usesAuthoredHeldModelInsteadOfExtrudingGuiSprite() throws Exception {
         Path source = root.resolve("held-context-source");
         write(source, "assets/demo/items/hammer.json", """

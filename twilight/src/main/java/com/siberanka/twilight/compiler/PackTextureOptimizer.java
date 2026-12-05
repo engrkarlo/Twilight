@@ -6,7 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** Only deduplicate private generated equipment/icon/animation PNGs, never vanilla or font paths. */
+/** Deduplicate private generated PNGs referenced by item/attachable declarations, never vanilla or font paths. */
 final class PackTextureOptimizer {
     private PackTextureOptimizer() {}
     record Stats(int removed,long bytesSaved,long rgbaBefore,long rgbaAfter,List<String> largeTextures) {
@@ -19,8 +19,7 @@ final class PackTextureOptimizer {
         }
     }
     private static boolean eligible(String p){
-        return p.endsWith(".png") && p.startsWith("textures/twilight/")
-                && (p.startsWith("textures/twilight/equipment/") || p.startsWith("textures/twilight/anim/") || p.endsWith("_icon.png"));
+        return p.endsWith(".png") && p.startsWith("textures/twilight/");
     }
     static Stats optimize(Map<String,byte[]> files) {
         long before=rgba(files),saved=0;
@@ -52,7 +51,14 @@ final class PackTextureOptimizer {
         if(!referenced.isEmpty()) for(var entry:files.entrySet()) {
             if(entry.getKey().endsWith(".png") || entry.getKey().endsWith(".ogg") || entry.getKey().endsWith(".tga")) continue;
             String body=new String(entry.getValue(),StandardCharsets.UTF_8);
-            for(String alias:referenced) if(body.contains(alias)) keep.add(alias);
+            // The paths in generated JSON are ASCII. Scan path tokens once, rather than
+            // scanning every file once per duplicate; keep prefix matches conservatively.
+            var matcher=java.util.regex.Pattern.compile("textures/twilight/[a-zA-Z0-9_./-]+").matcher(body);
+            while(matcher.find()) {
+                String path=matcher.group();
+                if(path.endsWith(".png")) path=path.substring(0,path.length()-4);
+                if(referenced.contains(path)) keep.add(path);
+            }
         }
         int count=0;
         for(String alias:referenced) if(!keep.contains(alias)){

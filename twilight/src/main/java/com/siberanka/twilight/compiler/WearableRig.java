@@ -84,6 +84,44 @@ final class WearableRig {
             }
             JsonObject animationFile=new JsonObject();
             animationFile.addProperty("format_version","1.8.0");animationFile.add("animations",definitions);
+            if(root.has("controllers")) {
+                JsonObject controllers=root.getAsJsonObject("controllers");
+                if(controllers.size()>16) throw new IOException("wearable controller count out of bounds");
+                JsonObject output=new JsonObject();
+                active=new JsonArray();
+                for(var entry:controllers.entrySet()) {
+                    String key=entry.getKey();
+                    if(!key.matches("[a-z0-9_]{1,40}") || aliases.has(key)) throw new IOException("invalid wearable controller alias");
+                    JsonObject controller=entry.getValue().getAsJsonObject();
+                    JsonObject states=controller.getAsJsonObject("states");
+                    if(states==null || states.size()==0 || states.size()>64) throw new IOException("wearable controller state count out of bounds");
+                    String initial=controller.has("initial_state")?controller.get("initial_state").getAsString():"default";
+                    if(!states.has(initial)) throw new IOException("wearable controller initial state missing");
+                    for(var state:states.entrySet()) {
+                        JsonObject body=state.getValue().getAsJsonObject();
+                        if(body.has("animations")) for(JsonElement e:body.getAsJsonArray("animations")) {
+                            if(e.isJsonPrimitive()) {
+                                if(!source.has(e.getAsString())) throw new IOException("controller animation alias missing");
+                            } else for(String name:e.getAsJsonObject().keySet())
+                                if(!source.has(name)) throw new IOException("controller animation alias missing");
+                        }
+                        if(body.has("transitions")) for(JsonElement e:body.getAsJsonArray("transitions"))
+                            for(String target:e.getAsJsonObject().keySet())
+                                if(!states.has(target)) throw new IOException("controller transition target missing");
+                    }
+                    String id="controller.animation.twilight.wearable_"+safe+"."+key;
+                    output.add(id,controller.deepCopy());aliases.addProperty(key,id);active.add(key);
+                }
+                JsonObject controllersFile=new JsonObject();controllersFile.addProperty("format_version","1.10.0");
+                controllersFile.add("animation_controllers",output);
+                files.put("animation_controllers/wearable_"+safe+".json",BedrockPackCompiler.jsonBytes(controllersFile));
+            }
+            if(root.has("animate")) {
+                active=root.getAsJsonArray("animate").deepCopy();
+                for(JsonElement e:active) {
+                    if(!e.isJsonPrimitive() || !aliases.has(e.getAsString())) throw new IOException("unknown wearable animate alias");
+                }
+            }
             a.add("animations",aliases);a.getAsJsonObject("scripts").add("animate",active);
             files.put("animations/wearable_"+safe+".json",BedrockPackCompiler.jsonBytes(animationFile));
         }

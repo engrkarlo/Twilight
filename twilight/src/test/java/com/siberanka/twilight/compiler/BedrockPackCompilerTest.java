@@ -1877,6 +1877,54 @@ class BedrockPackCompilerTest {
         }
     }
 
+    @Test
+    void animatesWornEquipmentLayersAndExtrudesAnimatedSword() throws Exception {
+        Path source=root.resolve("animated-equipment-source");
+        write(source,"assets/demo/items/helmet.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/helmet\"}}");
+        write(source,"assets/demo/models/item/helmet.json","{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"demo:item/helmet\"}}");
+        png(source.resolve("assets/demo/textures/item/helmet.png"),Color.ORANGE);
+        write(source,"assets/demo/items/sword.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/sword\"}}");
+        write(source,"assets/demo/models/item/sword.json","{\"parent\":\"minecraft:item/handheld\",\"textures\":{\"layer0\":\"demo:item/sword\"}}");
+        Path sword=source.resolve("assets/demo/textures/item/sword.png");
+        BufferedImage swordStrip=new BufferedImage(16,32,BufferedImage.TYPE_INT_ARGB);
+        swordStrip.setRGB(2,3,Color.RED.getRGB());swordStrip.setRGB(9,27,Color.BLUE.getRGB());
+        ImageIO.write(swordStrip,"PNG",sword.toFile());
+        write(source,"assets/demo/textures/item/sword.png.mcmeta","{\"animation\":{\"frametime\":2}}");
+        write(source,"assets/demo/equipment/test.json","{\"layers\":{\"humanoid\":[{\"texture\":\"demo:base\"},{\"texture\":\"demo:overlay\"}]}}");
+        Path equipment=source.resolve("assets/demo/textures/entity/equipment/humanoid");
+        Files.createDirectories(equipment);
+        BufferedImage base=new BufferedImage(16,8,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<8;y++)for(int x=0;x<16;x++)base.setRGB(x,y,Color.GREEN.getRGB());
+        ImageIO.write(base,"PNG",equipment.resolve("base.png").toFile());
+        BufferedImage overlay=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
+        overlay.setRGB(1,1,Color.RED.getRGB());overlay.setRGB(1,9,Color.BLUE.getRGB());
+        ImageIO.write(overlay,"PNG",equipment.resolve("overlay.png").toFile());
+        write(source,"assets/demo/textures/entity/equipment/humanoid/overlay.png.mcmeta","{\"animation\":{\"width\":16,\"height\":8,\"frametime\":2}}");
+        var result=new BedrockPackCompiler(root.resolve("animated-equipment-data"),config()).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:iron_helmet",Optional.of("demo:helmet"),OptionalInt.empty(),"Helmet",
+                                Optional.of(new CustomItemDescriptor.Equipment("head",Optional.of("demo:test")))),
+                        new CustomItemDescriptor("test","minecraft:netherite_sword",Optional.of("demo:sword"),OptionalInt.empty(),"Sword")));
+        assertTrue(result.problems().isEmpty(),result.problems().toString());
+        assertTrue(result.threeDimensional()>=1);
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            var path=zip.stream().map(ZipEntry::getName).filter(n->n.endsWith(".worn.json")).findFirst().orElseThrow();
+            var desc=read(zip,path).getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            assertTrue(desc.getAsJsonArray("render_controllers").toString().contains("_equipment"));
+            Set<Integer> colors=new HashSet<>();
+            for(var entry:desc.getAsJsonObject("textures").entrySet()) if(entry.getKey().startsWith("tw_")) {
+                var texture=zip.getEntry(entry.getValue().getAsString()+".png");
+                assertNotNull(texture);
+                try(var input=zip.getInputStream(texture)) {
+                    BufferedImage image=ImageIO.read(input);
+                    assertEquals(Color.GREEN.getRGB(),image.getRGB(0,0),"transparent overlay must retain the base");
+                    colors.add(image.getRGB(1,1));
+                }
+            }
+            assertEquals(Set.of(Color.RED.getRGB(),Color.BLUE.getRGB()),colors);
+        }
+    }
+
     private BuildResult buildWings(String name, boolean override, String[][] elytras) throws Exception {
         return buildWings(name, override, false, elytras);
     }

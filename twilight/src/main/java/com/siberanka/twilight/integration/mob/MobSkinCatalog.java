@@ -12,13 +12,14 @@ import java.util.zip.ZipFile;
 public final class MobSkinCatalog {
     public static final String PATH="twilight/mob_skins.json";
     public static final String PROPERTY="twilight:mob_skin";
+    public static final String LEVEL_PROPERTY="twilight:mob_skin_level";
     public static final int MAX_ID=32767;
     public record Choice(int id,int weight) {}
     public record Rule(String variant,Set<String> biomes,String tag,List<Choice> choices) {
         public Rule { biomes=Set.copyOf(biomes);choices=List.copyOf(choices); }
         boolean matches(String variantKey,String biome,Set<String> tags) {
             if(variant!=null&&!variant.equals(variantKey))return false;
-            if(!biomes.isEmpty()&&!biomes.contains(biome))return false;
+            if(!biomes.isEmpty()&&(biome==null||!biomes.contains(biome)))return false;
             if(tag==null)return true;
             boolean start=tag.startsWith("*"),end=tag.endsWith("*");
             String literal=tag.replace("*","");
@@ -33,7 +34,8 @@ public final class MobSkinCatalog {
             return 0;
         }
     }
-    public record Mob(String bedrock,List<Rule> rules) {
+    public record Mob(String bedrock,String property,List<Rule> rules) {
+        public Mob(String bedrock,List<Rule> rules){this(bedrock,PROPERTY,rules);}
         public Mob { rules=List.copyOf(rules); }
         public int select(UUID uuid,String variant,String biome,Set<String> tags) {
             for(Rule rule:rules)if(rule.matches(variant,biome,tags))return rule.choose(uuid);
@@ -44,6 +46,7 @@ public final class MobSkinCatalog {
     public MobSkinCatalog(Map<String,Mob> mobs){this.mobs=Map.copyOf(mobs);}
     public Map<String,Mob> mobs(){return mobs;}
     public boolean isEmpty(){return mobs.isEmpty();}
+    public List<String> channels(String type){return mobs.keySet().stream().filter(k->k.equals(type)||k.startsWith(type+"#")).sorted().toList();}
     public static MobSkinCatalog read(Path pack) throws IOException {
         if(!Files.isRegularFile(pack))return new MobSkinCatalog(Map.of());
         try(ZipFile zip=new ZipFile(pack.toFile())){
@@ -61,7 +64,7 @@ public final class MobSkinCatalog {
         JsonObject root=new JsonObject(),all=new JsonObject();
         root.addProperty("format",1);
         for(var entry:new TreeMap<>(mobs).entrySet()){
-            JsonObject mob=new JsonObject();mob.addProperty("bedrock",entry.getValue().bedrock());
+            JsonObject mob=new JsonObject();mob.addProperty("bedrock",entry.getValue().bedrock());mob.addProperty("property",entry.getValue().property());
             JsonArray rules=new JsonArray();
             for(Rule rule:entry.getValue().rules()){
                 JsonObject r=new JsonObject();
@@ -98,7 +101,9 @@ public final class MobSkinCatalog {
                 if(!choices.isEmpty())rules.add(new Rule(r.has("variant")?r.get("variant").getAsString():null,biomes,
                         r.has("tag")?r.get("tag").getAsString():null,choices));
             }
-            if(!rules.isEmpty())all.put(entry.getKey(),new Mob(mob.get("bedrock").getAsString(),rules));
+            String property=mob.has("property")?mob.get("property").getAsString():PROPERTY;
+            if(!Set.of(PROPERTY,LEVEL_PROPERTY).contains(property))continue;
+            if(!rules.isEmpty())all.put(entry.getKey(),new Mob(mob.get("bedrock").getAsString(),property,rules));
         }
         return new MobSkinCatalog(all);
     }

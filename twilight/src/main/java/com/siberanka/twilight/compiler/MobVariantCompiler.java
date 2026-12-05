@@ -26,6 +26,8 @@ final class MobVariantCompiler {
         type("slime","slime","slime","slime",false);
         type("silverfish","silverfish","silverfish","silverfish",false);
         type("zombified_piglin","zombie_pigman","zombie_pigman.v2","zombie_pigman.v2",true);
+        TYPES.put("villager#biome",new Type("villager#biome","villager_v2","villager_v3","controller.render.villager_v3_masked",true));
+        TYPES.put("villager#level",new Type("villager#level","villager_v2","villager_v3","controller.render.villager_v3_level",true));
     }
     private static void type(String javaName,String bedrock,String controller,String render,boolean baby){
         TYPES.put(javaName,new Type(javaName,bedrock,controller,"controller.render."+render,baby));
@@ -60,6 +62,7 @@ final class MobVariantCompiler {
         Map<String,Mob> catalog=new TreeMap<>();int totalRules=0,totalSkins=0;
         for(var entry:rules.entrySet()){
             String type=entry.getKey();
+            if(type.startsWith("villager#"))continue;
             try{
                 Type info=TYPES.get(type);
                 Map<Integer,Skin> used=skins.getOrDefault(type,Map.of());
@@ -69,6 +72,17 @@ final class MobVariantCompiler {
                 totalRules+=entry.getValue().size();totalSkins+=used.size();
             }catch(IOException|RuntimeException failure){skip(type,"native Bedrock renderer unavailable: "+failure.getMessage());}
         }
+        try {
+            List<String> layers=List.of("villager#biome","villager#level").stream().filter(k->rules.containsKey(k)&&skins.containsKey(k)).toList();
+            if(!layers.isEmpty()){
+                patchVillager(layers);
+                for(String layer:layers){
+                    String property=layer.endsWith("#level")?MobSkinCatalog.LEVEL_PROPERTY:MobSkinCatalog.PROPERTY;
+                    catalog.put("minecraft:"+layer,new Mob("minecraft:villager_v2",property,rules.get(layer)));
+                    totalRules+=rules.get(layer).size();totalSkins+=skins.get(layer).size();
+                }
+            }
+        }catch(IOException|RuntimeException failure){skip("villager","native layered renderer unavailable: "+failure.getMessage());}
         if(!catalog.isEmpty())output.put(MobSkinCatalog.PATH,BedrockPackCompiler.jsonBytes(new MobSkinCatalog(catalog).toJson()));
         return new Result(catalog.size(),totalRules,totalSkins,unsupported);
     }
@@ -102,6 +116,8 @@ final class MobVariantCompiler {
     private void optifine(String path)throws IOException{
         String name=path.substring(path.lastIndexOf('/')+1,path.length()-11);
         String type=name;
+        if(path.endsWith("/villager/type/plains.properties"))type="villager#biome";
+        if(path.endsWith("/villager/profession_level/diamond.properties"))type="villager#level";
         if(!TYPES.containsKey(type)){
             skip(path,"layered or unknown OptiFine mob rule");return;
         }
@@ -175,7 +191,7 @@ final class MobVariantCompiler {
         for(var entry:ordered.entrySet()){
             var source=resources.find(entry.getValue()).orElseThrow();
             if(source.size()>2*1024*1024)throw new IOException("mob skin too large");
-            String texture="textures/twilight_mobs/"+type+"_"+id+"_"+entry.getKey();
+            String texture="textures/twilight_mobs/"+type.replace('#','_')+"_"+id+"_"+entry.getKey();
             generated.put(texture+".png",TextureSet.png(MobTextureCompiler.decode(source.readBytes())));
             roles.put(entry.getKey(),texture);
         }
@@ -213,6 +229,28 @@ final class MobVariantCompiler {
         output.put(entityPath,BedrockPackCompiler.jsonBytes(entity));
         output.put("render_controllers/twilight_mob_"+type.javaName()+".json",BedrockPackCompiler.jsonBytes(root));
     }
+    private void patchVillager(List<String> layers)throws IOException{
+        String entityPath="entity/villager_v2.entity.json";
+        JsonObject entity=json(reference.read(entityPath).orElseThrow(()->new IOException("Villager entity reference missing")));
+        JsonObject description=entity.getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
+        if(!"minecraft:villager_v2".equals(str(description,"identifier")))throw new IOException("Unexpected villager client entity");
+        JsonObject textures=description.getAsJsonObject("textures");
+        JsonObject originals=json(reference.read("render_controllers/villager_v3.render_controllers.json")
+                .orElseThrow(()->new IOException("Villager renderer missing"))).getAsJsonObject("render_controllers");
+        JsonObject generated=new JsonObject();
+        for(String layer:layers){
+            Type type=TYPES.get(layer);
+            Map<Integer,Skin> variants=skins.get(layer);
+            for(Skin skin:variants.values())for(var entry:skin.roles().entrySet())
+                textures.addProperty(alias(skin.id(),entry.getKey()),entry.getValue());
+            String controller=patchController(type,originals,type.render(),variants,generated);
+            replaceController(description,type.render(),controller);
+        }
+        JsonObject root=new JsonObject();root.addProperty("format_version","1.8.0");root.add("render_controllers",generated);
+        output.put(entityPath,BedrockPackCompiler.jsonBytes(entity));
+        output.put("render_controllers/twilight_mob_villager.json",BedrockPackCompiler.jsonBytes(root));
+    }
+
     private static String patchController(Type type,JsonObject originals,String name,Map<Integer,Skin> skins,JsonObject generated)throws IOException{
         if(originals==null||!originals.has(name))throw new IOException("Native controller missing: "+name);
         JsonObject copy=originals.getAsJsonObject(name).deepCopy();
@@ -221,7 +259,11 @@ final class MobVariantCompiler {
         String original=textures.get(0).getAsString(),expression=original;
         for(Skin skin:new TreeMap<>(skins).descendingMap().values()){
             String custom=expression(type,skin,original);
-            expression="query.property('"+MobSkinCatalog.PROPERTY+"') == "+skin.id()+" ? ("+custom+") : ("+expression+")";
+            String property=type.javaName().endsWith("#level")?MobSkinCatalog.LEVEL_PROPERTY:MobSkinCatalog.PROPERTY;
+            String condition="query.has_property('"+property+"') && query.property('"+property+"') == "+skin.id();
+            if(type.javaName().equals("villager#biome"))condition+=" && query.mark_variant == 0";
+            if(type.javaName().equals("villager#level"))condition+=" && variable.level_index == 4";
+            expression=condition+" ? ("+custom+") : ("+expression+")";
         }
         textures.set(0,new JsonPrimitive(expression));
         String replacement="controller.render.twilight."+name.substring("controller.render.".length());

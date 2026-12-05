@@ -38,7 +38,7 @@ public final class MobSkinBridge implements AutoCloseable {
 
     private static final class Tracked {
         final UUID uuid;final String type;
-        volatile long last;volatile int skin=-1;
+        volatile long last;final Map<String,Integer> applied=new ConcurrentHashMap<>();
         final AtomicBoolean pending=new AtomicBoolean();
         Tracked(UUID uuid,String type){this.uuid=uuid;this.type=type;}
     }
@@ -46,7 +46,7 @@ public final class MobSkinBridge implements AutoCloseable {
         this.plugin=plugin;this.catalog=catalog;this.registrar=EventRegistrar.of(plugin);
         hooks.add(new Hook<>(ClientboundAddEntityPacket.class,(session,packet)->{
             String type="minecraft:"+packet.getType().name().toLowerCase(Locale.ROOT);
-            if(!catalog.mobs().containsKey(type))return;
+            if(catalog.channels(type).isEmpty())return;
             Entity entity=session.getEntityCache().getEntityByJavaId(packet.getEntityId());
             if(entity==null||!entity.isValid()||entity.uuid()==null)return;
             Map<Integer,Tracked> map=entities(session);
@@ -78,7 +78,7 @@ public final class MobSkinBridge implements AutoCloseable {
             for(var entry:catalog.mobs().entrySet()){
                 try{
                     GeyserIntEntityProperty property=event.registerIntegerProperty(Identifier.of(entry.getValue().bedrock()),
-                            Identifier.of(MobSkinCatalog.PROPERTY),0,MobSkinCatalog.MAX_ID,0);
+                            Identifier.of(entry.getValue().property()),0,MobSkinCatalog.MAX_ID,0);
                     bridge.properties.put(entry.getKey(),property);
                 }catch(RuntimeException failure){bridge.warn(failure);}
             }
@@ -93,7 +93,8 @@ public final class MobSkinBridge implements AutoCloseable {
         synchronized(tracked){return tracked.computeIfAbsent(session,ignored->new ConcurrentHashMap<>());}
     }
     private void update(GeyserSession session,int id,Tracked state,boolean force){
-        if(closed||!properties.containsKey(state.type))return;
+        List<String> channels=catalog.channels(state.type);
+        if(closed||channels.stream().noneMatch(properties::containsKey))return;
         long now=System.nanoTime();
         if(!force&&now-state.last<1_000_000_000L)return;
         if(!state.pending.compareAndSet(false,true))return;
@@ -105,15 +106,21 @@ public final class MobSkinBridge implements AutoCloseable {
                     var bukkit=Bukkit.getEntity(state.uuid);
                     if(bukkit==null||!bukkit.isValid())return;
                     String variant=variant(bukkit),biome=biome(bukkit);
-                    int chosen=catalog.mobs().get(state.type).select(state.uuid,variant,biome,bukkit.getScoreboardTags());
+                    Map<String,Integer> selected=new TreeMap<>();
+                    Set<String> tags=bukkit.getScoreboardTags();
+                    for(String channel:channels)selected.put(channel,catalog.mobs().get(channel).select(state.uuid,variant,biome,tags));
                     session.executeInEventLoop(()->{
                         if(closed||entities(session).get(id)!=state)return;
                         Entity current=session.getEntityCache().getEntityByJavaId(id);
-                        if(current==null||!current.isValid()||!state.uuid.equals(current.uuid())||state.skin==chosen)return;
-                        GeyserIntEntityProperty property=properties.get(state.type);
-                        if(property==null)return;
-                        try{current.updateProperty(property,chosen);state.skin=chosen;}
-                        catch(RuntimeException|LinkageError failed){warn(failed);}
+                        if(current==null||!current.isValid()||!state.uuid.equals(current.uuid()))return;
+                        for(var entry:selected.entrySet()){
+                            String channel=entry.getKey();int chosen=entry.getValue();
+                            if(state.applied.getOrDefault(channel,-1)==chosen)continue;
+                            GeyserIntEntityProperty property=properties.get(channel);
+                            if(property==null)continue;
+                            try{current.updateProperty(property,chosen);state.applied.put(channel,chosen);}
+                            catch(RuntimeException|LinkageError failed){warn(failed);}
+                        }
                     });
                 }catch(RuntimeException|LinkageError failed){warn(failed);}
                 finally{state.pending.set(false);}

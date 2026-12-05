@@ -24,13 +24,17 @@ public final class DatapackItemCollector {
     private final Map<String, Set<String>> displayCarriers = new TreeMap<>();
     private final Set<BlockModel> blockModels = new LinkedHashSet<>();
     private final Set<String> entityHeads = new TreeSet<>();
+    private static final Pattern MODEL_REFERENCE=Pattern.compile("[\"']?(?:minecraft:)?(?:item_model|model)[\"']?\\s*[:=]\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
+    private final Set<String> referencedModels=new TreeSet<>();
+    private final MacroDisplayDiscovery macroDisplays=new MacroDisplayDiscovery();
     private final ResourceIndex resources;
     private final Map<String, CustomItemDescriptor> items = new TreeMap<>();
     private final Set<String> displayModels = new TreeSet<>(), heads = new TreeSet<>(), displayHeads = new TreeSet<>();
     private final List<String> notices = new ArrayList<>();
 
     public record Result(List<CustomItemDescriptor> items, Set<String> displayModels,
-                         Set<String> heads, Set<String> displayHeads, Set<String> entityHeads, int macroBlockMappings, List<String> notices) {}
+                         Set<String> heads, Set<String> displayHeads, Set<String> entityHeads, int macroBlockMappings,
+                         int macroDisplayMappings, Set<String> referencedModels, List<String> notices) {}
 
     private DatapackItemCollector(ResourceIndex resources) { this.resources = resources; }
 
@@ -57,6 +61,8 @@ public final class DatapackItemCollector {
             if (function) {
                 for (String line : source.split("\\R")) {
                     if (line.stripLeading().startsWith("#")) continue;
+                    macroDisplays.accept(path,line);
+                    references(line);
                     if (line.contains("eyJ") || line.contains("ewo") || line.contains("e3") || line.contains("textures.minecraft.net")) {
                         Set<String> found = HeadSources.literalSkins(line);
                         heads.addAll(found);
@@ -85,6 +91,7 @@ public final class DatapackItemCollector {
             } else {
                 try {
                     JsonElement tree = JsonParser.parseString(source);
+                    references(source);
                     heads.addAll(HeadSources.literalSkins(source));
                     visit(tree, List.of(), path, 0);
                     findBlockModels(tree, path, 0);
@@ -102,8 +109,22 @@ public final class DatapackItemCollector {
                 macroMappings += items.size() - before;
             }
         }
+        int forwarded = 0;
+        for (var mapping : macroDisplays.finish()) {
+            int before=items.size();
+            add(mapping.base(),mapping.model(),null,mapping.source());
+            if(items.containsKey(mapping.base()+"|"+mapping.model()))displayModels.add("model="+mapping.model());
+            forwarded+=items.size()-before;
+        }
         return new Result(List.copyOf(items.values()), Set.copyOf(displayModels), Set.copyOf(heads),
-                Set.copyOf(displayHeads), Set.copyOf(entityHeads), macroMappings, List.copyOf(notices));
+                Set.copyOf(displayHeads), Set.copyOf(entityHeads), macroMappings, forwarded,
+                Set.copyOf(referencedModels), List.copyOf(notices));
+    }
+
+    private void references(String text) {
+        if(!text.contains("model"))return;
+        var matcher=MODEL_REFERENCE.matcher(text);
+        while(matcher.find()&&referencedModels.size()<32768)referencedModels.add(matcher.group(1));
     }
 
     private void findBlockModels(JsonElement element, String path, int depth) {

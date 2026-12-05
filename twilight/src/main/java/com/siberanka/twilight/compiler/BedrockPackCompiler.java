@@ -480,6 +480,7 @@ public final class BedrockPackCompiler {
         var mobVariants = entityTextures && entityTextureVariants
                 ? new MobVariantCompiler(resources,bedrockReference,packFiles,notices).compile()
                 : new MobVariantCompiler.Result(0,0,0,0);
+        int nativeParticles=entityTextures?NativeParticleCompiler.compile(resources,bedrockReference,packFiles,notices):0;
         BitmapFontCompiler.Result fonts;
         // Text layout metrics serve every text surface; only chest titles also need the container layout.
         boolean textLayout = config.javaTextLayout();
@@ -593,6 +594,7 @@ public final class BedrockPackCompiler {
         writeZip(pack, packFiles);
         Files.write(staging.resolve("custom_mappings/geyser_item_mappings.json"), jsonBytes(mappings));
         JsonObject report = new JsonObject();
+        report.addProperty("native_particle_overrides",nativeParticles);
         report.addProperty("entity_variant_mobs", mobVariants.mobs());
         report.addProperty("entity_variant_rules", mobVariants.rules());
         report.addProperty("entity_variant_skins", mobVariants.skins());
@@ -606,6 +608,7 @@ public final class BedrockPackCompiler {
         report.addProperty("datapack_entity_heads", datapack.entityHeads().size());
         report.addProperty("datapack_head_limit", datapackHeadLimit);
         report.addProperty("datapack_macro_block_mappings", datapack.macroBlockMappings());
+        report.addProperty("datapack_macro_display_mappings", datapack.macroDisplayMappings());
         Set<String> selectors = new java.util.HashSet<>();
         for (ItemCandidate item : candidates) selectors.add(item.mappingModel());
         List<String> unmapped = new ArrayList<>();
@@ -618,6 +621,9 @@ public final class BedrockPackCompiler {
         }
         report.addProperty("unmapped_custom_item_definitions", unmapped.size());
         report.add("unmapped_custom_item_models", GSON.toJsonTree(unmapped));
+        List<String> referencedUnmapped=unmapped.stream().filter(datapack.referencedModels()::contains).toList();
+        report.addProperty("unmapped_referenced_custom_models",referencedUnmapped.size());
+        report.add("unmapped_referenced_custom_model_ids",GSON.toJsonTree(referencedUnmapped));
         report.addProperty("candidates", candidates.size());
         report.addProperty("converted", converted);
         report.addProperty("three_dimensional", threeDimensional);

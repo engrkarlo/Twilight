@@ -18,9 +18,14 @@ Twilight is a server-side Java-to-Bedrock custom-content compiler for Geyser. It
 
 **Test server:** `oyna.twilightnw.com` (Java and Bedrock) runs Twilight with real content.
 
-## Datapack-discovery branch
+## Notice on this Development Fork:
 
-This development branch builds on Twilight 1.0.2. It improves support for datapack content such as Stellarity, custom weapons, mobs, blocks, furniture and animated equipment. It works with official Geyser; no separate Geyser fork is required.
+This development fork builds on Twilight 1.0.2. It improves support for datapack content such as Stellarity, Terralith, etc., custom weapons, mobs, blocks, furniture and animated equipment. It works with official Geyser. Changes on this fork are tested mainly for the purpose of bringing Stellarity to Geyser, hence most tests are done with Stellarity, merged its resourcepack to Oraxen  that serves as the provider of the resourcepack to players. Tests to custom animated armor weapons and tools set are also done with Oraxen as the provider, this has not been tested with other provider such as Nexo, Itemsadder etc. AI driven coding was used to implement some changes, but rest assured that it was reviewed and tested on actual live server. 
+
+## Testing Environment:
+- Paper 26.3 running the latest build of Geyser-Spigot.
+- Datapacks; Stellarity, More Heads, Mini-Blocks and Terralith.
+- Resourcepack provider; Oraxen.
 
 - [Setup and settings](docs/DATAPACK_DISCOVERY.md) — install, convert and troubleshoot.
 - [What's supported and how it works](docs/TECHNICAL_IMPLEMENTATION_HISTORY.md) — a short guide to the changes and their limits.

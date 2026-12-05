@@ -477,6 +477,9 @@ public final class BedrockPackCompiler {
         var bedrockReference = new BedrockReference(dataDirectory.resolve("cache/bedrock-reference"), config.downloadVanillaAssets());
         var mobTextures = entityTextures ? new MobTextureCompiler(resources,bedrockReference,vanillaAssets,packFiles,notices).compile()
                 : new MobTextureCompiler.Result(0,List.of(),List.of());
+        var mobVariants = entityTextures && entityTextureVariants
+                ? new MobVariantCompiler(resources,bedrockReference,packFiles,notices).compile()
+                : new MobVariantCompiler.Result(0,0,0,0);
         BitmapFontCompiler.Result fonts;
         // Text layout metrics serve every text surface; only chest titles also need the container layout.
         boolean textLayout = config.javaTextLayout();
@@ -590,6 +593,10 @@ public final class BedrockPackCompiler {
         writeZip(pack, packFiles);
         Files.write(staging.resolve("custom_mappings/geyser_item_mappings.json"), jsonBytes(mappings));
         JsonObject report = new JsonObject();
+        report.addProperty("entity_variant_mobs", mobVariants.mobs());
+        report.addProperty("entity_variant_rules", mobVariants.rules());
+        report.addProperty("entity_variant_skins", mobVariants.skins());
+        report.addProperty("unsupported_entity_variant_rules", mobVariants.unsupported());
         report.addProperty("entity_texture_overrides", mobTextures.overrides());
         report.add("entity_texture_files", GSON.toJsonTree(mobTextures.written()));
         report.add("unsupported_entity_textures", GSON.toJsonTree(mobTextures.unsupported()));

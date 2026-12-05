@@ -74,6 +74,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
     private com.siberanka.twilight.integration.display.GeyserRiderNames riderNames;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
+    private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
     private com.siberanka.twilight.integration.proxy.ProxyPackChannel proxyChannel;
     /** The custom items this server shows in item displays; only they (and model bones) get display models. */
     private com.siberanka.twilight.integration.display.DisplayedItems displayedItems;
@@ -555,6 +556,13 @@ public final class TwilightPlugin extends JavaPlugin {
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Custom elytras on other players are unavailable for this Geyser build.", failure);
             }
+            if (getConfig().getBoolean("geyser.entity-textures", true) && getConfig().getBoolean("geyser.entity-texture-variants", true)) {
+                try {
+                    mobSkins = com.siberanka.twilight.integration.mob.MobSkinBridge.start(this, servedPack());
+                } catch (Exception | LinkageError failure) {
+                    getLogger().log(Level.WARNING, "Native mob skin selection unavailable for this Geyser build.", failure);
+                }
+            }
             if (config.bedrockBiomeMatching()) {
                 try {
                     var resender = new com.siberanka.twilight.integration.world.ChunkResender(this);
@@ -724,6 +732,9 @@ public final class TwilightPlugin extends JavaPlugin {
         if (riderNames != null) {
             try { riderNames.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the rider name rule", failure); }
+        }
+        if (mobSkins != null) {
+            try { mobSkins.close(); } catch (RuntimeException | LinkageError failure) { getLogger().log(Level.WARNING, "Could not close mob skin selection", failure); }
         }
         if (wornElytra != null) {
             try { wornElytra.close(); }

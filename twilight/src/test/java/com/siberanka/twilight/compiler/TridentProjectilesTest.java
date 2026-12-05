@@ -25,7 +25,10 @@ class TridentProjectilesTest {
                 .getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
         assertEquals("twilight:trident_projectile_1",result.get("identifier").getAsString());
         assertTrue(result.getAsJsonObject("scripts").toString().contains("math.atan2(t.dx, t.dz)"));
-        assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_yaw"));
+        assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_world_yaw"));
+        assertTrue(result.getAsJsonObject("scripts").toString().contains("v.twilight_yaw = v.twilight_world_yaw - query.body_y_rotation"));
+        assertTrue(result.getAsJsonObject("scripts").toString().contains("-90.0 - math.atan2(t.dy,t.h)"));
+        assertTrue(result.getAsJsonObject("scripts").toString().contains("t.speed >= v.twilight_speed * 0.25"));
         assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_pitch"));
         assertEquals(1,result.getAsJsonObject("scripts").getAsJsonArray("pre_animation").size(), "temporary variables stay within one Molang expression");
         assertEquals("geometry.twilight.test_flight",result.getAsJsonObject("geometry").get("default").getAsString());

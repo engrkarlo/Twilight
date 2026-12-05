@@ -14,6 +14,7 @@ final class PlayerWeaponAnimations {
     static final String FIRST_PERSON="animations/player_firstperson.animation.json";
     static final String THIRD_PERSON="animations/player.animation.json";
     static final String RENDER="render_controllers/player.render_controllers.json";
+    static final String HUMANOID="animations/humanoid.animation.json";
     private static final String OFFHAND_VISIBLE="query.equipped_item_any_tag('slot.weapon.offhand', 'twilight:visible_offhand')";
     private static String shieldTag(String slot) {
         return "query.equipped_item_any_tag('slot.weapon."+slot+"', 'twilight:shield')";
@@ -75,6 +76,15 @@ final class PlayerWeaponAnimations {
         for(String base:mappings.keySet())if(NativeWeaponRig.spear(base))
             spears.addAll(ids(mappings,base.substring("minecraft:".length())));
         weapons.put("spear",spears);
+        // Only cube-based authored spear attachables need the native texture-mesh
+        // grip offsets removed. Native sprite spears retain the vanilla grip.
+        Set<String> authoredSpears=new TreeSet<>();
+        for(String id:spears) {
+            byte[] attachable=files.get("attachables/"+id.substring("twilight:".length())+".json");
+            if(attachable!=null && new String(attachable,StandardCharsets.UTF_8).contains(".spear_first_delta"))
+                authoredSpears.add(id);
+        }
+        String authoredSpear=any("mainhand",authoredSpears);
         if(weapons.values().stream().allMatch(Set::isEmpty)&&visibleOffhand.isEmpty())return;
         // Do not overwrite a player controller supplied by another compiler stage.
         if(files.containsKey(CONTROLLER)){notices.add("Custom weapon player animation patch skipped: controller already supplied");return;}
@@ -87,12 +97,20 @@ final class PlayerWeaponAnimations {
             // Patch the actual native hand animations rather than simulating
             // a map. Each optional asset fails independently and vanilla is
             // retained when another compiler stage owns the path.
-            if(!visibleOffhand.isEmpty()) {
-                patchAsset(reference,files,notices,FIRST_PERSON,PlayerWeaponAnimations::patchFirstPerson);
+            if(!visibleOffhand.isEmpty() || !authoredSpears.isEmpty())
+                patchAsset(reference,files,notices,FIRST_PERSON,asset -> {
+                    if(!visibleOffhand.isEmpty()) patchFirstPerson(asset);
+                    if(!authoredSpears.isEmpty()) patchFirstPersonSpears(asset,authoredSpear);
+                });
+            if(!visibleOffhand.isEmpty())
                 patchAsset(reference,files,notices,RENDER,PlayerWeaponAnimations::patchRender);
-            }
-            if(!weapons.getOrDefault("shield",Set.of()).isEmpty())
-                patchAsset(reference,files,notices,THIRD_PERSON,PlayerWeaponAnimations::patchThirdPersonShields);
+            if(!weapons.getOrDefault("shield",Set.of()).isEmpty() || !authoredSpears.isEmpty())
+                patchAsset(reference,files,notices,THIRD_PERSON,asset -> {
+                    if(!weapons.getOrDefault("shield",Set.of()).isEmpty()) patchThirdPersonShields(asset);
+                    if(!authoredSpears.isEmpty()) patchThirdPersonSpearAttack(asset,authoredSpear);
+                });
+            if(!authoredSpears.isEmpty())
+                patchAsset(reference,files,notices,HUMANOID,asset -> patchThirdPersonSpears(asset,authoredSpear));
         } catch(IOException | RuntimeException failure) {
             notices.add("Custom weapon player animation patch unavailable: "+failure.getMessage());
         }
@@ -156,8 +174,41 @@ final class PlayerWeaponAnimations {
         for(JsonElement element:parts) {
             JsonObject entry=element.getAsJsonObject();
             for(String part:List.of("leftArm","leftSleeve"))if(entry.has(part))
-                entry.addProperty(part,"("+entry.get(part).getAsString()+") || ("+ordinaryStance()+")");
+                entry.addProperty(part,"("+entry.get(part).getAsString()+") && !("+OFFHAND_VISIBLE+")");
         }
+    }
+
+    // Keep the authored item on its existing hand frame. Vanilla's rightitem
+    // idle pose is calibrated for geometry.spear, not converted Java cubes.
+    // Remove only that static contribution, leaving every native use/attack
+    // delta and the player's arm animations intact.
+    private static void subtractGrip(JsonObject bone,String channel,double[] idle,String custom) {
+        JsonArray original=bone.getAsJsonArray(channel);
+        if(original==null)return;
+        for(int i=0;i<idle.length;i++)if(idle[i]!=0.0)
+            original.set(i,new JsonPrimitive("("+original.get(i).getAsString()+") - (("+custom+") ? "+idle[i]+" : 0.0)"));
+    }
+    static void patchFirstPersonSpears(JsonObject root,String custom) {
+        JsonObject definitions=root.getAsJsonObject("animations");
+        for(String phase:List.of("hold","use","attack")) {
+            JsonObject bone=definitions.getAsJsonObject("animation.player.first_person.melee_spear_"+phase)
+                    .getAsJsonObject("bones").getAsJsonObject("rightitem");
+            subtractGrip(bone,"position",new double[]{-1.5,2.0,3.5},custom);
+            subtractGrip(bone,"rotation",new double[]{45.0,55.0,-12.5},custom);
+        }
+    }
+    static void patchThirdPersonSpears(JsonObject root,String custom) {
+        JsonObject definitions=root.getAsJsonObject("animations");
+        for(String phase:List.of("hold","use")) {
+            JsonObject bone=definitions.getAsJsonObject("animation.humanoid.melee_spear_"+phase)
+                    .getAsJsonObject("bones").getAsJsonObject("rightitem");
+            subtractGrip(bone,"position",new double[]{0.0,-1.5,-1.5},custom);
+        }
+    }
+    static void patchThirdPersonSpearAttack(JsonObject root,String custom) {
+        JsonObject bone=root.getAsJsonObject("animations").getAsJsonObject("animation.player.melee_spear_attack")
+                .getAsJsonObject("bones").getAsJsonObject("rightitem");
+        subtractGrip(bone,"position",new double[]{0.0,-1.5,-1.5},custom);
     }
 
     static void patchThirdPersonShields(JsonObject root) {

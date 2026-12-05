@@ -116,7 +116,7 @@ geyser:
   # that contains custom elytras, like new items, and a Bedrock client that reads entity properties in attachables.
   # With Geyser on a proxy, set this on the backends: twilight-proxy reads each session's wings table from the pack
   # that session loaded (a session keeps it until it rejoins, so switch servers with a transfer).
-  elytra-per-player: false
+  elytra-per-player: true
   # Player heads show their skins on Bedrock (menus, hands, armour stands, holograms) instead of Steve's:
   # Twilight learns the heads this server shows and reads the ones its plugins' configurations name
   # (textures, skin URLs, user names, HeadDatabase ids), and Geyser registers them as custom skulls when it

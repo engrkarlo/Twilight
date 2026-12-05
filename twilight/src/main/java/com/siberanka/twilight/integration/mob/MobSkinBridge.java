@@ -35,6 +35,7 @@ public final class MobSkinBridge implements AutoCloseable {
     private final List<Hook<?>> hooks=new ArrayList<>();
     private final AtomicBoolean logged=new AtomicBoolean();
     private volatile boolean closed;
+    private org.bukkit.scheduler.BukkitTask refreshTask;
 
     private static final class Tracked {
         final UUID uuid;final String type;
@@ -86,11 +87,29 @@ public final class MobSkinBridge implements AutoCloseable {
         GeyserEvents.subscribe(bridge.registrar,GeyserPostInitializeEvent.class,event->bridge.attach());
         GeyserEvents.subscribe(bridge.registrar,GeyserPostReloadEvent.class,event->bridge.attach());
         if(Registries.JAVA_PACKET_TRANSLATORS.get().get(ClientboundAddEntityPacket.class)!=null)bridge.attach();
+        // Metadata need not change when a mob crosses a biome or receives a scoreboard tag.
+        // Revisit a bounded rotating slice of tracked entities on the Paper thread.
+        bridge.refreshTask = Bukkit.getScheduler().runTaskTimer(plugin, bridge::refreshTracked, 20L, 20L);
         plugin.getLogger().info("Loaded native mob skin rules for "+catalog.mobs().size()+" entity types.");
         return bridge;
     }
     private Map<Integer,Tracked> entities(GeyserSession session){
         synchronized(tracked){return tracked.computeIfAbsent(session,ignored->new ConcurrentHashMap<>());}
+    }
+    private void refreshTracked() {
+        if (closed) return;
+        List<Map.Entry<GeyserSession, Map<Integer, Tracked>>> sessions;
+        synchronized (tracked) { sessions = new ArrayList<>(tracked.entrySet()); }
+        int budget = 256;
+        for (var session : sessions) {
+            if (budget <= 0) break;
+            var entries = new ArrayList<>(session.getValue().entrySet());
+            entries.sort(Comparator.comparingLong(e -> e.getValue().last));
+            for (var entry : entries) {
+                if (budget-- <= 0) return;
+                update(session.getKey(), entry.getKey(), entry.getValue(), false);
+            }
+        }
     }
     private void update(GeyserSession session,int id,Tracked state,boolean force){
         List<String> channels=catalog.channels(state.type);
@@ -118,7 +137,7 @@ public final class MobSkinBridge implements AutoCloseable {
                             if(state.applied.getOrDefault(channel,-1)==chosen)continue;
                             GeyserIntEntityProperty property=properties.get(channel);
                             if(property==null)continue;
-                            try{current.updateProperty(property,chosen);state.applied.put(channel,chosen);}
+                            try{current.updateProperty(property,chosen);current.updateBedrockMetadata();state.applied.put(channel,chosen);}
                             catch(RuntimeException|LinkageError failed){warn(failed);}
                         }
                     });
@@ -170,7 +189,10 @@ public final class MobSkinBridge implements AutoCloseable {
             Object loc=call(object,method);
             if(loc!=null){String v=checked(loc.toString());if(v!=null)return v;}
         }
-        return null;
+        // Registry holders on newer Paper can expose their key through a different accessor.
+        Object identifier=call(object,"identifier");
+        if(identifier!=null){String v=checked(identifier.toString());if(v!=null)return v;}
+        return checked(object.toString());
     }
     private static String checked(String value){return value.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")?value:null;}
     private static Object call(Object target,String method){
@@ -192,7 +214,7 @@ public final class MobSkinBridge implements AutoCloseable {
         }
     }
     @Override public synchronized void close(){
-        closed=true;GeyserEvents.unregisterAll(registrar);
+        closed=true;if(refreshTask!=null)refreshTask.cancel();GeyserEvents.unregisterAll(registrar);
         var translators=Registries.JAVA_PACKET_TRANSLATORS.get();
         for(Hook<?> hook:hooks)if(hook.original!=null)translators.replace(hook.type,hook,hook.original);
         tracked.clear();properties.clear();

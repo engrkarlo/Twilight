@@ -885,7 +885,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withPlayerSkins(joinedSkins)
                                 .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
                                 .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
-                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", false))
+                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
@@ -903,7 +903,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withPlayerSkins(joinedSkins)
                                 .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
                                 .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
-                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", false))
+                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
@@ -1003,7 +1003,7 @@ public final class TwilightPlugin extends JavaPlugin {
      * the option is off or the pack has none yet (a pack built later needs a Geyser restart, as for items).
      */
     private com.siberanka.twilight.geyser.ElytraWings ownElytraWings() {
-        if (!getConfig().getBoolean("geyser.elytra-per-player", false)) return com.siberanka.twilight.geyser.ElytraWings.EMPTY;
+        if (!getConfig().getBoolean("geyser.elytra-per-player", true)) return com.siberanka.twilight.geyser.ElytraWings.EMPTY;
         try {
             return com.siberanka.twilight.geyser.ElytraWings.read(servedPack());
         } catch (java.io.IOException unreadable) {

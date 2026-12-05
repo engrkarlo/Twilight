@@ -30,7 +30,7 @@ final class CustomBiomes {
         Map<String, BiomeLook> looks = new TreeMap<>();
         for (String path : resources.pathsStartingWith("data/")) {
             Matcher match = BIOME.matcher(path);
-            if (!match.matches() || "minecraft".equals(match.group(1))) continue;
+            if (!match.matches()) continue;
             var asset = resources.find(path).orElse(null);
             if (asset == null) continue;
             try {
@@ -42,7 +42,7 @@ final class CustomBiomes {
         }
         // The registry is what clients receive: it wins over datapack files and adds plugin biomes.
         serverBiomes.forEach((key, biome) -> {
-            if (!key.startsWith("minecraft:")) looks.put(key, matcher.look(biome));
+            if (!key.startsWith("minecraft:") || looks.containsKey(key)) looks.put(key, matcher.look(biome));
         });
         return looks;
     }

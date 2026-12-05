@@ -313,7 +313,10 @@ public final class BedrockPackCompiler {
                 boolean animatedFlat = !model.isThreeDimensional() && nativeWeapon == null && dynamicWeapon == null
                         && TextureSet.anyAnimated(resources, layers, vanillaAssets);
                 ResolvedJavaModel inventoryModel = model;
-                if (nativeWeapon == null && dynamicWeapon == null && weaponType(candidate.baseItem()) != null
+                if (nativeWeapon == null && dynamicWeapon == null && customSelector
+                        && (model.handheld() || weaponType(candidate.baseItem()) != null
+                            || candidate.baseItem().equals("minecraft:fishing_rod")
+                            || requiresCustomFlat(candidate, model, vanillaItems))
                         && !model.isThreeDimensional() && !animatedFlat) {
                     model = weaponGeometry(model, displayModels, resources, vanillaAssets);
                 }
@@ -855,9 +858,9 @@ public final class BedrockPackCompiler {
 
     private static ResolvedJavaModel weaponGeometry(ResolvedJavaModel model, DisplayModels displays,
                                                     ResourceIndex resources, VanillaAssetCache vanilla) {
-        if (model.isThreeDimensional() || flatLayers(model).isEmpty()
-                || TextureSet.anyAnimated(resources, flatLayers(model), vanilla)) return model;
+        if (model.isThreeDimensional() || flatLayers(model).isEmpty()) return model;
         try {
+            if (TextureSet.anyAnimated(resources, flatLayers(model), vanilla)) return model;
             return displays.extruded(model, Map.of());
         } catch (IOException | RuntimeException unsupported) {
             // The original alpha-tested sheet remains a safe fallback for very complex sprites.
@@ -1714,6 +1717,12 @@ public final class BedrockPackCompiler {
             equippable.addProperty("slot", equipment.slot());
             JsonObject components = new JsonObject();
             components.add("minecraft:equippable", equippable);
+            mapping.add("components", components);
+        }
+        // Bedrock cannot equip stackable wearable items; retain the Java base item's body slot.
+        if (candidate.baseItem().endsWith("_horse_armor")) {
+            JsonObject components = mapping.has("components") ? mapping.getAsJsonObject("components") : new JsonObject();
+            components.addProperty("minecraft:max_stack_size", 1);
             mapping.add("components", components);
         }
         definitions.add(mapping); mappedItems.add(candidate.baseItem(), definitions);

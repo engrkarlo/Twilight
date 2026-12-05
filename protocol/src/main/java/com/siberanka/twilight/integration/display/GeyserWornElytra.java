@@ -157,6 +157,9 @@ public final class GeyserWornElytra implements AutoCloseable {
         ItemData custom = glider ? chest.getItemData(session) : null;
         String identifier = custom == null || custom.getDefinition() == null ? null : custom.getDefinition().getIdentifier();
         wings(session, entity, identifier);
+        // When the pack has a per-wearer controller, keep the native elytra for all viewers.
+        // Replacing it with a custom item bypasses the controller and can break native wing animation.
+        if (property != null && entity instanceof PlayerEntity && !wingsOf.apply(session).isEmpty()) return;
         if (translate == null || !WornElytra.showsCustomItem(entity == session.getPlayerEntity(), glider, identifier)) return;
         MobArmorEquipmentPacket armor = new MobArmorEquipmentPacket();
         armor.setRuntimeEntityId(entity.geyserId());
@@ -184,6 +187,7 @@ public final class GeyserWornElytra implements AutoCloseable {
         ElytraWings wings = wingsOf.apply(session);
         if (wings.isEmpty()) return;
         entity.updateProperty(registered, wings.indexOf(bedrockIdentifier));
+        entity.updateBedrockMetadata();
     }
 
     private ItemData piece(LivingEntity entity, EquipmentSlot slot) throws ReflectiveOperationException {

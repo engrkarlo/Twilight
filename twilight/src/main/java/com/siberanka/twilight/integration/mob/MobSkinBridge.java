@@ -65,6 +65,7 @@ public final class MobSkinBridge implements AutoCloseable {
             for(int id:packet.getEntityIds())map.remove(id);
         }));
     }
+    public MobSkinCatalog catalog() { return catalog; }
     public static MobSkinBridge start(Plugin plugin,Path pack)throws IOException{
         MobSkinCatalog catalog=MobSkinCatalog.read(pack);
         if(catalog.isEmpty())return null;

@@ -43,20 +43,32 @@ public final class TridentProjectileBridge implements AutoCloseable {
         this.registrar = EventRegistrar.of(plugin);
     }
 
-    public static TridentProjectileBridge start(Plugin plugin, Path pack) throws IOException {
+    /** Missing pack or catalog is normal before the first conversion. */
+    public static Map<String,Integer> readSelectors(Path pack) throws IOException {
+        if (java.nio.file.Files.notExists(pack)) return Map.of();
         Map<String, Integer> selectors = new HashMap<>();
         try (ZipFile zip = new ZipFile(pack.toFile())) {
             var entry = zip.getEntry(PATH);
-            if (entry == null || entry.getSize() > 64 * 1024) return null;
+            if (entry == null) return Map.of();
+            if (entry.getSize() > 64 * 1024) throw new IOException("Trident projectile catalog too large");
             try (var reader = new java.io.InputStreamReader(zip.getInputStream(entry), java.nio.charset.StandardCharsets.UTF_8)) {
                 JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
-                if (root.get("format").getAsInt() != 1) return null;
+                if (root.get("format").getAsInt() != 1) throw new IOException("Unsupported trident projectile catalog format");
                 for (var value : root.getAsJsonObject("selectors").entrySet()) {
                     int id = value.getValue().getAsInt();
                     if (id > 0 && id <= 256) selectors.put(value.getKey(), id);
                 }
             }
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid trident projectile catalog", invalid);
         }
+        return Map.copyOf(selectors);
+    }
+
+    public Map<String,Integer> selectors() { return selectors; }
+
+    public static TridentProjectileBridge start(Plugin plugin, Path pack) throws IOException {
+        Map<String,Integer> selectors = readSelectors(pack);
         if (selectors.isEmpty()) return null;
         try {
             Class.forName("io.papermc.paper.threadedregions.RegionizedServer");

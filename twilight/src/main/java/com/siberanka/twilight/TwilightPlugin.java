@@ -564,6 +564,9 @@ public final class TwilightPlugin extends JavaPlugin {
                     getLogger().log(Level.WARNING, "Native mob skin selection unavailable for this Geyser build.", failure);
                 }
             }
+            if (java.nio.file.Files.notExists(servedPack())) {
+                getLogger().info("No deployed Twilight pack yet; custom mob and projectile catalogs will be available after conversion and restart.");
+            }
             try {
                 tridentProjectiles = com.siberanka.twilight.integration.mob.TridentProjectileBridge.start(this, servedPack());
             } catch (Exception | LinkageError failure) {
@@ -884,7 +887,8 @@ public final class TwilightPlugin extends JavaPlugin {
                 }
                 lastReport.set(report);
                 boolean unchanged = buildRequested && skipUnchanged &&
-                        inputFingerprint.equals(lastSuccessfulInputFingerprint.get());
+                        inputFingerprint.equals(lastSuccessfulInputFingerprint.get())
+                        && (!config.deployAfterBuild() || !localGeyser() || java.nio.file.Files.isRegularFile(servedPack()));
                 if (unchanged) operationLog.info("build-skip", "normalized inputs are unchanged");
                 BuildResult build = null;
                 if (buildRequested && !unchanged) {
@@ -1460,8 +1464,8 @@ public final class TwilightPlugin extends JavaPlugin {
 
     private String restartNotice() {
         RestartRequest request = restartRequest;
-        String what = request.items() && request.models() ? "Bedrock custom items and entity models changed"
-                : request.models() ? "Bedrock entity models changed" : "Bedrock custom items changed";
+        String what = request.items() && request.models() ? "Bedrock custom items and entity models or property catalogs changed"
+                : request.models() ? "Bedrock entity models or property catalogs changed" : "Bedrock custom items changed";
         return what + ". Restart the server so Geyser shows them"
                 + (restartWhenEmpty() ? "; it restarts by itself once nobody is online." : ".");
     }
@@ -1507,6 +1511,25 @@ public final class TwilightPlugin extends JavaPlugin {
         }
     }
 
+    /** Pack-local property indices must match the catalog captured before Geyser registration. */
+    private boolean pendingNativeCatalogs() {
+        if (!localGeyser() || com.siberanka.twilight.integration.model.EntityModelRuntime.isFolia()) return false;
+        try {
+            var nextTridents = com.siberanka.twilight.integration.mob.TridentProjectileBridge.readSelectors(servedPack());
+            var activeTridents = tridentProjectiles == null ? java.util.Map.<String,Integer>of() : tridentProjectiles.selectors();
+            if (!nextTridents.equals(activeTridents)) return true;
+            if (getConfig().getBoolean("geyser.entity-textures", true) && getConfig().getBoolean("geyser.entity-texture-variants", true)) {
+                var next = com.siberanka.twilight.integration.mob.MobSkinCatalog.read(servedPack()).mobs();
+                var active = mobSkins == null ? java.util.Map.<String,com.siberanka.twilight.integration.mob.MobSkinCatalog.Mob>of() : mobSkins.catalog().mobs();
+                if (!next.equals(active)) return true;
+            }
+            return false;
+        } catch (java.io.IOException | RuntimeException | LinkageError failure) {
+            getLogger().warning("Could not compare native entity catalogs: " + failure.getMessage());
+            return restartRequest.models();
+        }
+    }
+
     private void reloadGeyser(OperationLog operationLog, DeploymentResult deploymentResult) throws Exception {
         var live = config.sendPackToBedrock() ? livePacks : null;
         if (live != null && deploymentResult.success()) {
@@ -1516,9 +1539,12 @@ public final class TwilightPlugin extends JavaPlugin {
             operationLog.info("live-pack", "Bedrock players get the new pack when they join");
         }
         int models = pendingEntityModels();
-        refreshRestartRequest(deploymentResult.restartRequired(), models > 0);
-        if (deploymentResult.restartRequired() || models > 0) {
+        boolean nativeCatalogs = deploymentResult.success() && pendingNativeCatalogs();
+        if (nativeCatalogs) operationLog.warn("native-catalog-restart", "Mob or projectile property catalog changed; a full restart is required.");
+        refreshRestartRequest(deploymentResult.restartRequired(), models > 0 || nativeCatalogs);
+        if (deploymentResult.restartRequired() || models > 0 || nativeCatalogs) {
             operationLog.warn("geyser-restart-required", deploymentResult.restartRequired() ? deploymentResult.message()
+                    : nativeCatalogs ? "Native mob or projectile catalogs changed; restart the server to register them."
                     : "The new pack has " + models + " entity model(s) Geyser has not registered; a restart registers them.");
             return;
         }

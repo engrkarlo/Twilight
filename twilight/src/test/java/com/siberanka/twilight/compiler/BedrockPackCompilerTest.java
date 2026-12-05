@@ -1878,6 +1878,51 @@ class BedrockPackCompilerTest {
     }
 
     @Test
+    void convertsOffhandCosmeticsWithAuthoredPoseAndSeparateModernContext() throws Exception {
+        Path source=root.resolve("offhand-cosmetics-source");
+        write(source,"assets/demo/items/wings.json","""
+                {"model":{"type":"minecraft:select","property":"minecraft:display_context","cases":[
+                    {"when":"firstperson_lefthand","model":{"type":"minecraft:empty"}},
+                    {"when":"thirdperson_lefthand","model":{"type":"minecraft:model","model":"demo:item/wings_back"}}],
+                    "fallback":{"type":"minecraft:model","model":"demo:item/wings"}}}
+                """);
+        write(source,"assets/demo/models/item/wings.json",cube("demo:item/wings"));
+        JsonObject back=JsonParser.parseString(cube("demo:item/back")).getAsJsonObject();
+        back.add("display",JsonParser.parseString("""
+                {"thirdperson_lefthand":{"rotation":[69.25,0,0],"translation":[-5.5,-10.75,11.25],"scale":[1.6,1.6,1.6]},
+                 "firstperson_lefthand":{"scale":[0,0,0]}}
+                """));
+        write(source,"assets/demo/models/item/wings_back.json",back.toString());
+        png(source.resolve("assets/demo/textures/item/wings.png"),Color.BLUE);
+        Path texture=source.resolve("assets/demo/textures/item/back.png");
+        BufferedImage strip=new BufferedImage(16,32,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<32;y++)for(int x=0;x<16;x++)strip.setRGB(x,y,y<16?Color.RED.getRGB():Color.GREEN.getRGB());
+        ImageIO.write(strip,"PNG",texture.toFile());
+        write(source,"assets/demo/textures/item/back.png.mcmeta","{\"animation\":{\"frametime\":3}}");
+        var result=new BedrockPackCompiler(root.resolve("offhand-cosmetics-data"),config()).build(
+                List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),
+                List.of(new CustomItemDescriptor("test","minecraft:paper",Optional.of("demo:wings"),OptionalInt.empty(),"Wings")));
+        assertEquals(1,result.converted(),result.problems().toString());
+        try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            JsonObject mapping=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items")
+                    .getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
+            assertTrue(mapping.getAsJsonObject("bedrock_options").get("allow_offhand").getAsBoolean());
+            String safe=mapping.get("bedrock_identifier").getAsString().substring("twilight:".length());
+            JsonObject d=read(zip,"attachables/"+safe+".json").getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+            assertTrue(d.getAsJsonObject("geometry").has("offhand_third"));
+            assertFalse(d.getAsJsonObject("geometry").has("offhand_first"));
+            assertTrue(d.getAsJsonArray("render_controllers").toString().contains("context.is_first_person == 1.0"));
+            assertTrue(d.getAsJsonArray("render_controllers").toString().contains("context.is_first_person == 0.0"));
+            var controller=read(zip,"render_controllers/"+safe+"_ot.json").getAsJsonObject("render_controllers")
+                    .getAsJsonObject("controller.render.twilight."+safe+"_ot");
+            assertTrue(controller.getAsJsonArray("textures").get(0).getAsString().contains("Array.offhand_frames"));
+            var anim=read(zip,"animations/"+safe+"_ot.animation.json").getAsJsonObject("animations")
+                    .getAsJsonObject("animation.twilight."+safe+"_ot.third_person_left").getAsJsonObject("bones").getAsJsonObject("bone");
+            assertEquals(1.6,anim.getAsJsonArray("scale").get(0).getAsDouble(),1e-9);
+        }
+    }
+
+    @Test
     void animatesWornEquipmentLayersAndExtrudesAnimatedSword() throws Exception {
         Path source=root.resolve("animated-equipment-source");
         write(source,"assets/demo/items/helmet.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/helmet\"}}");

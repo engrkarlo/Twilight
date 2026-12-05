@@ -65,6 +65,17 @@ final class JavaItemDefinitionResolver {
         return variants.getFirst().visualModels();
     }
 
+    /** An explicitly empty offhand context must not fall back to the main-hand mesh. */
+    boolean contextEmpty(String identifier, String context) throws IOException {
+        String qualified = JavaModelResolver.qualified(identifier, "minecraft");
+        ResourceIndex.Asset asset = resources.find(itemPath(qualified)).orElse(null);
+        if (asset == null) return false;
+        JsonObject node = requiredObject(JsonParser.parseString(asset.readUtf8()).getAsJsonObject(), "model");
+        if (!namespaced(node,"type","").equals("minecraft:select") || !property(node).equals("display_context")) return false;
+        JsonObject branch = contextBranch(node,context);
+        return branch != null && namespaced(branch,"type","").equals("minecraft:empty");
+    }
+
     private static JsonObject contextBranch(JsonObject node, String context) throws IOException {
         for (JsonElement element : node.getAsJsonArray("cases")) {
             JsonObject entry = element.getAsJsonObject();

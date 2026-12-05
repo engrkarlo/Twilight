@@ -352,7 +352,12 @@ class AnimatedTexturesTest {
             JsonObject description = JsonParser.parseString(text(zip, attachables.getFirst())).getAsJsonObject()
                     .getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
             assertEquals(4, description.getAsJsonObject("textures").keySet().stream().filter(key -> key.matches("f\\d")).count());
-            String icon = names(zip, "textures/twilight/").stream().filter(name -> name.endsWith("_icon.png")).findFirst().orElseThrow();
+            // Deduplication may share the inventory icon with the first animation frame.
+            // Resolve its actual atlas reference, not the old filename convention.
+            JsonObject atlas = JsonParser.parseString(text(zip,"textures/item_texture.json")).getAsJsonObject()
+                    .getAsJsonObject("texture_data");
+            assertEquals(1,atlas.size());
+            String icon = atlas.entrySet().iterator().next().getValue().getAsJsonObject().get("textures").getAsString()+".png";
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(zip.getInputStream(zip.getEntry(icon)).readAllBytes()));
             assertEquals(16, image.getWidth());
             assertEquals(color(3), image.getRGB(4, 4), "the inventory icon is the first listed frame");

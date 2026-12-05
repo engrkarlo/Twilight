@@ -27,6 +27,7 @@ class TridentProjectilesTest {
         assertTrue(result.getAsJsonObject("scripts").toString().contains("math.atan2(t.dx, t.dz)"));
         assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_yaw"));
         assertTrue(result.getAsJsonObject("scripts").toString().contains(": v.twilight_pitch"));
+        assertEquals(1,result.getAsJsonObject("scripts").getAsJsonArray("pre_animation").size(), "temporary variables stay within one Molang expression");
         assertEquals("geometry.twilight.test_flight",result.getAsJsonObject("geometry").get("default").getAsString());
         assertFalse(JsonParser.parseString(new String(files.get("models/entity/geometry.test_flight.geo.json"), java.nio.charset.StandardCharsets.UTF_8))
                 .getAsJsonObject().getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject()

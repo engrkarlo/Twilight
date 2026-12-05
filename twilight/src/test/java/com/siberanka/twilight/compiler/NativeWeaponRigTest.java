@@ -39,44 +39,20 @@ class NativeWeaponRigTest {
         JsonObject poses=JsonParser.parseString("{\"animations\":{}}").getAsJsonObject();
         NativeWeaponRig.authoredSpear(attach,poses,"test");
         assertTrue(attach.toString().contains("third_person_right"));
-        assertFalse(attach.toString().contains("controller.animation.spear.held"));
+        var d=attach.getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+        assertEquals("controller.animation.spear.held",d.getAsJsonObject("animations").get("held").getAsString());
         assertTrue(attach.toString().contains("held_third_person"));
         assertTrue(poses.toString().contains("spear_hit_sound"));
         assertFalse(poses.toString().contains("-27.0"));
-        assertTrue(attach.toString().contains("q.item_in_use_duration"));
-        assertTrue(attach.toString().contains("c.owning_entity->v.item_use_normalized"));
-        assertTrue(attach.toString().contains("q.main_hand_item_use_duration"));
-        assertTrue(attach.toString().contains("q.delta_time"));
-        assertTrue(attach.toString().contains("c.owning_entity->v.attack_time"));
-        assertTrue(attach.toString().contains("v.twilight_spear_aim <= 0.0001"));
-        assertFalse(attach.toString().contains("q.kinetic_weapon_"),"1.21.130 queries cannot be used in a 1.21.0 attachable");
-        assertEquals("1.21.0",attach.get("format_version").getAsString());
-        assertTrue(attach.toString().contains("v.twilight_spear_time = 0.0;"));
-        assertTrue(attach.toString().contains("v.twilight_spear_damage + 0.4"));
-        assertTrue(attach.toString().contains("v.twilight_spear_recover"));
-        assertTrue(attach.toString().contains("v.twilight_spear_using ? 0.0"));
+        assertFalse(d.getAsJsonObject("scripts").has("pre_animation"));
+        assertFalse(d.getAsJsonObject("scripts").toString().contains("first_person_right"));
+        assertTrue(d.getAsJsonObject("scripts").toString().contains("first_person_left"));
+        assertEquals("bone_shaft",bones.get(2).getAsJsonObject().get("name").getAsString());
+        assertEquals("bone",bones.get(2).getAsJsonObject().get("parent").getAsString());
+        assertTrue(bones.get(2).getAsJsonObject().has("cubes"));
+        assertFalse(bones.get(1).getAsJsonObject().has("cubes"));
     }
-    @Test void materialStagesRemainOrderedAndUseNativeSignals() {
-        for(String material:java.util.List.of("wooden","stone","copper","iron","golden","diamond","netherite")) {
-            var timing=NativeWeaponRig.spearTiming("minecraft:"+material+"_spear");
-            assertTrue(timing.start()>0);
-            assertTrue(timing.roll()>timing.start());
-            assertTrue(timing.lower()>timing.roll());
-            assertTrue(timing.recover()>timing.lower());
-            var attach=BedrockPackCompiler.attachable("twilight:test","test","textures/test",false,null);
-            var poses=JsonParser.parseString("{\"animations\":{}}").getAsJsonObject();
-            NativeWeaponRig.authoredSpear(attach,poses,"test","minecraft:"+material+"_spear");
-            String scripts=attach.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").getAsJsonObject("scripts").toString();
-            assertTrue(scripts.contains("v.twilight_spear_delay = "+timing.start()+";"));
-            assertTrue(scripts.contains("v.twilight_spear_damage = "+timing.recover()+";"));
-            assertTrue(scripts.contains("v.twilight_spear_using ? math.min("));
-            assertFalse(NativeWeaponRig.spearArmWeight(timing).contains("kinetic_weapon"));
-            assertTrue(NativeWeaponRig.spearArmWeight(timing).contains("variable.item_use_normalized"));
-        }
-        assertEquals(.4,NativeWeaponRig.spearTiming("minecraft:netherite_spear").start(),1e-9);
-        assertEquals(10.5,NativeWeaponRig.spearTiming("minecraft:diamond_spear").recover(),1e-9);
-    }
-    @Test void authoredActionUsesSeparateGripAndThrustPoses() {
+    @Test void authoredNativeHeldPoseKeepsGripAndTwistsOnlyLocalShaft() {
         JsonObject display=JsonParser.parseString("""
             {"firstperson_righthand":{"rotation":[20,30,40],"translation":[2,3,4],"scale":[1,1,1]},
              "thirdperson_righthand":{"rotation":[0,0,30]}}
@@ -87,11 +63,15 @@ class NativeWeaponRigTest {
         assertEquals(normal.get("animation.twilight.test.first_person_right"),posed.get("animation.twilight.test.first_person_right"));
         assertEquals(normal.get("animation.twilight.test.first_person_left"),posed.get("animation.twilight.test.first_person_left"));
         for(String view:java.util.List.of("first","third")) {
-            var motion=posed.getAsJsonObject("animation.twilight.test.spear_"+view+"_delta").getAsJsonObject("bones").getAsJsonObject("bone");
-            assertTrue(motion.get("position").toString().contains("v.twilight_spear_jab"));
-            assertTrue(motion.get("rotation").toString().contains("v.twilight_spear_aim"));
-            assertTrue(motion.get("rotation").toString().contains("v.twilight_spear_roll"));
-            assertTrue(motion.get("rotation").toString().contains("v.twilight_spear_lower"));
+            var idle=posed.getAsJsonObject("animation.twilight.test."+view+"_person_right").getAsJsonObject("bones");
+            var motion=posed.getAsJsonObject("animation.twilight.test.spear_"+view+"_delta").getAsJsonObject("bones");
+            assertEquals(idle.get("bone"),motion.get("bone"));
+            var shaft=motion.getAsJsonObject("bone_shaft").getAsJsonArray("rotation");
+            assertEquals(0,shaft.get(0).getAsInt());assertEquals(0,shaft.get(2).getAsInt());
+            assertTrue(shaft.get(1).getAsString().contains("c.owning_entity->v.item_use_normalized"));
+            assertTrue(shaft.get(1).getAsString().contains("melee_spear_use_attachable_rotation_z"));
+            assertFalse(motion.toString().contains("v.twilight_spear_"));
+
         }
     }
     @Test void spearUsesNativeHeldAndHitControllers() {

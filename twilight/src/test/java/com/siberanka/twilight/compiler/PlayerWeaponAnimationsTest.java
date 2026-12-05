@@ -76,11 +76,37 @@ class PlayerWeaponAnimationsTest {
         PlayerWeaponAnimations.patch(root,types,Set.of());
         var states=root.getAsJsonObject("animation_controllers").getAsJsonObject("controller.animation.player.root").getAsJsonObject("states");
         var first=states.getAsJsonObject("first_person").getAsJsonArray("animations");
-        assertEquals(predicate,first.get(0).getAsJsonObject().get("first_person_melee_spear_controller").getAsString());
+        assertEquals("("+predicate+") || "+PlayerWeaponAnimations.any("mainhand",Set.of("twilight:cube_spear")),first.get(0).getAsJsonObject().get("first_person_melee_spear_controller").getAsString());
         assertTrue(first.get(1).getAsJsonObject().get("first_person_attack_controller").getAsString().contains("&& !("));
         var third=states.getAsJsonObject("third_person").getAsJsonArray("animations");
-        assertEquals(predicate,third.get(0).getAsJsonObject().get("third_person_melee_spear_controller").getAsString());
+        assertEquals("("+predicate+") || "+PlayerWeaponAnimations.any("mainhand",Set.of("twilight:cube_spear")),third.get(0).getAsJsonObject().get("third_person_melee_spear_controller").getAsString());
         assertTrue(third.get(1).getAsJsonObject().get("brandish_spear").getAsString().contains("&& !("));
+    }
+    @Test void nativeSpearStatesKeepDynamicValuesButNoAuthoredIdleOffset() {
+        JsonObject root=new JsonObject(), defs=new JsonObject();root.add("animations",defs);
+        for(String phase:List.of("hold","use","attack")) {
+            defs.add("animation.player.first_person.melee_spear_"+phase,JsonParser.parseString("""
+                {"bones":{"rightitem":{"position":["-1.5 + v.native_motion",2,3.5],"rotation":[45,"55 + v.native_turn",-12.5]}}}
+                """));
+            defs.add("animation.humanoid.melee_spear_"+phase,JsonParser.parseString("""
+                {"bones":{"rightitem":{"position":[0,-1.5,-1.5],"rotation":["v.native_jab",0,0]},"rightarm":{"rotation":["v.native_arm",2,3]}}}
+                """));
+        }
+        defs.add("animation.player.melee_spear_attack",defs.get("animation.humanoid.melee_spear_attack").deepCopy());
+        String custom=PlayerWeaponAnimations.any("mainhand",Set.of("twilight:cube_spear"));
+        PlayerWeaponAnimations.patchNativeSpearFirstPerson(root,custom);
+        PlayerWeaponAnimations.patchNativeSpearThirdPerson(root,custom);
+        PlayerWeaponAnimations.patchNativeSpearAttack(root,custom);
+        var firstHold=defs.getAsJsonObject("animation.player.first_person.melee_spear_hold").getAsJsonObject("bones").getAsJsonObject("rightitem");
+        assertTrue(firstHold.getAsJsonArray("position").get(0).getAsString().contains("? (0.0) : (-1.5 + v.native_motion)"));
+        var firstUse=defs.getAsJsonObject("animation.player.first_person.melee_spear_use").getAsJsonObject("bones").getAsJsonObject("rightitem");
+        assertTrue(firstUse.getAsJsonArray("position").get(0).getAsString().contains("(-1.5 + v.native_motion) - (-1.5)"));
+        assertTrue(firstUse.getAsJsonArray("rotation").get(1).getAsString().contains("(55 + v.native_turn) - (55.0)"));
+        var thirdHold=defs.getAsJsonObject("animation.humanoid.melee_spear_hold").getAsJsonObject("bones");
+        assertTrue(thirdHold.getAsJsonObject("rightarm").getAsJsonArray("rotation").get(0).getAsString().contains("? (0.0) : (v.native_arm)"));
+        var thirdUse=defs.getAsJsonObject("animation.humanoid.melee_spear_use").getAsJsonObject("bones");
+        assertEquals("v.native_arm",thirdUse.getAsJsonObject("rightarm").getAsJsonArray("rotation").get(0).getAsString());
+        assertTrue(thirdUse.getAsJsonObject("rightitem").getAsJsonArray("rotation").get(0).getAsString().contains("v.native_jab"));
     }
     @Test void customShieldSuppressesOnlyNativeItemOffsets() {
         JsonObject root=JsonParser.parseString("""

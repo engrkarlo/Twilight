@@ -87,13 +87,6 @@ final class PlayerWeaponAnimations {
                 authoredSpears.add(id);
         }
         weapons.put("authored_spear",authoredSpears);
-        // Keep material phases aligned with the generated attachable, without
-        // introducing new-version queries into the vanilla 1.10 controller.
-        for(String base:mappings.keySet())if(NativeWeaponRig.spear(base)) {
-            Set<String> group=ids(mappings,base.substring("minecraft:".length()));
-            group.retainAll(authoredSpears);
-            if(!group.isEmpty())weapons.put("authored_spear:"+base,group);
-        }
         if(weapons.values().stream().allMatch(Set::isEmpty)&&visibleOffhand.isEmpty())return;
         // Do not overwrite a player controller supplied by another compiler stage.
         if(files.containsKey(CONTROLLER)){notices.add("Custom weapon player animation patch skipped: controller already supplied");return;}
@@ -106,14 +99,21 @@ final class PlayerWeaponAnimations {
             // Patch the actual native hand animations rather than simulating
             // a map. Each optional asset fails independently and vanilla is
             // retained when another compiler stage owns the path.
-            if(!visibleOffhand.isEmpty()) {
-                patchAsset(reference,files,notices,FIRST_PERSON,PlayerWeaponAnimations::patchFirstPerson);
+            String authored=any("mainhand",authoredSpears);
+            if(!visibleOffhand.isEmpty() || !authoredSpears.isEmpty())
+                patchAsset(reference,files,notices,FIRST_PERSON,asset -> {
+                    if(!visibleOffhand.isEmpty())patchFirstPerson(asset);
+                    if(!authoredSpears.isEmpty())patchNativeSpearFirstPerson(asset,authored);
+                });
+            if(!visibleOffhand.isEmpty())
                 patchAsset(reference,files,notices,RENDER,PlayerWeaponAnimations::patchRender);
-            }
-            if(!weapons.getOrDefault("shield",Set.of()).isEmpty())
-                patchAsset(reference,files,notices,THIRD_PERSON,PlayerWeaponAnimations::patchThirdPersonShields);
+            if(!weapons.getOrDefault("shield",Set.of()).isEmpty() || !authoredSpears.isEmpty())
+                patchAsset(reference,files,notices,THIRD_PERSON,asset -> {
+                    if(!weapons.getOrDefault("shield",Set.of()).isEmpty())patchThirdPersonShields(asset);
+                    if(!authoredSpears.isEmpty())patchNativeSpearAttack(asset,authored);
+                });
             if(!authoredSpears.isEmpty())
-                patchAsset(reference,files,notices,HUMANOID,asset -> patchAuthoredSpearArm(asset,any("mainhand",authoredSpears)));
+                patchAsset(reference,files,notices,HUMANOID,asset -> patchNativeSpearThirdPerson(asset,authored));
         } catch(IOException | RuntimeException failure) {
             notices.add("Custom weapon player animation patch unavailable: "+failure.getMessage());
         }
@@ -181,19 +181,43 @@ final class PlayerWeaponAnimations {
         }
     }
 
-    static void patchAuthoredSpearArm(JsonObject root,String custom) {
-        JsonObject bones=root.getAsJsonObject("animations").getAsJsonObject("animation.humanoid.melee_spear_use")
-                .getAsJsonObject("bones");
-        JsonArray arm=bones.getAsJsonObject("rightarm").getAsJsonArray("rotation");
-        arm.set(0,new JsonPrimitive(custom+" ? (-85.0 + q.target_x_rotation - q.is_sneaking * 27.0 - this) : ("+arm.get(0).getAsString()+")"));
-        arm.set(1,new JsonPrimitive(custom+" ? (math.clamp(q.target_y_rotation,-60.0,45.0) - this) : ("+arm.get(1).getAsString()+")"));
-        arm.set(2,new JsonPrimitive(custom+" ? 0.0 : ("+arm.get(2).getAsString()+")"));
-        JsonObject item=bones.getAsJsonObject("rightitem");
-        for(String channel:List.of("position","rotation")) {
-            JsonArray vector=item.getAsJsonArray(channel);
-            if(vector!=null)for(int i=0;i<vector.size();i++)
-                vector.set(i,new JsonPrimitive(custom+" ? 0.0 : ("+vector.get(i).getAsString()+")"));
+    /** Retain exactly the native phase deltas but remove the vanilla texture
+     * mesh's static grip for authored models. Hold is a strict zero delta,
+     * including the third-person arm (the source of the old floating grip).
+     * Vanilla and texture-based custom spears keep their original values. */
+    private static void nativeDelta(JsonObject bone,String channel,double[] rest,String custom,boolean hold) {
+        if(bone==null || !bone.has(channel))return;
+        JsonArray values=bone.getAsJsonArray(channel);
+        for(int i=0;i<values.size();i++) {
+            String nativeValue=values.get(i).getAsString();
+            String delta=hold?"0.0":"("+nativeValue+") - ("+rest[i]+")";
+            values.set(i,new JsonPrimitive(custom+" ? ("+delta+") : ("+nativeValue+")"));
         }
+    }
+    static void patchNativeSpearFirstPerson(JsonObject root,String custom) {
+        JsonObject definitions=root.getAsJsonObject("animations");
+        for(String phase:List.of("hold","use","attack")) {
+            JsonObject item=definitions.getAsJsonObject("animation.player.first_person.melee_spear_"+phase)
+                    .getAsJsonObject("bones").getAsJsonObject("rightitem");
+            nativeDelta(item,"position",new double[]{-1.5,2.0,3.5},custom,phase.equals("hold"));
+            nativeDelta(item,"rotation",new double[]{45.0,55.0,-12.5},custom,phase.equals("hold"));
+        }
+    }
+    static void patchNativeSpearThirdPerson(JsonObject root,String custom) {
+        JsonObject definitions=root.getAsJsonObject("animations");
+        for(String phase:List.of("hold","use")) {
+            JsonObject bones=definitions.getAsJsonObject("animation.humanoid.melee_spear_"+phase).getAsJsonObject("bones");
+            JsonObject item=bones.getAsJsonObject("rightitem");
+            nativeDelta(item,"position",new double[]{0.0,-1.5,-1.5},custom,phase.equals("hold"));
+            if(phase.equals("hold"))nativeDelta(bones.getAsJsonObject("rightarm"),"rotation",new double[]{0,0,0},custom,true);
+            else nativeDelta(item,"rotation",new double[]{0,0,0},custom,false);
+        }
+    }
+    static void patchNativeSpearAttack(JsonObject root,String custom) {
+        JsonObject item=root.getAsJsonObject("animations").getAsJsonObject("animation.player.melee_spear_attack")
+                .getAsJsonObject("bones").getAsJsonObject("rightitem");
+        nativeDelta(item,"position",new double[]{0.0,-1.5,-1.5},custom,false);
+        nativeDelta(item,"rotation",new double[]{0,0,0},custom,false);
     }
 
     static void patchThirdPersonShields(JsonObject root) {
@@ -233,12 +257,11 @@ final class PlayerWeaponAnimations {
             }
             // Same native arm-raise alias, only while an authored spear is
             // charging/jabbing. Its rightitem offsets are neutralized above.
-            String weight=NativeWeaponRig.spearArmWeight(NativeWeaponRig.spearTiming("minecraft:diamond_spear"));
-            for(var group:new TreeMap<>(weapons).entrySet())if(group.getKey().startsWith("authored_spear:")) {
-                String base=group.getKey().substring("authored_spear:".length());
-                weight=any("mainhand",group.getValue())+" ? "+NativeWeaponRig.spearArmWeight(NativeWeaponRig.spearTiming(base))+" : ("+weight+")";
-            }
-            append(third,"third_person_melee_spear_use",authored+" ? ("+weight+") : 0.0");
+            // Run the exact same vanilla state controller as the sprite
+            // spear. Custom hold channels are neutral and all action channels
+            // are native deltas, so this does not restore the floating grip.
+            extend(first,"first_person_melee_spear_controller",authored);
+            extend(third,"third_person_melee_spear_controller",authored);
         }
         String trident=any("mainhand",weapons.getOrDefault("trident",Set.of()));
         String customTrident="(query.is_using_item && "+trident+")";

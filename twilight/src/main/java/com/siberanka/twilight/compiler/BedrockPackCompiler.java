@@ -476,7 +476,7 @@ public final class BedrockPackCompiler {
                         NativeWeaponRig.spearGeometry(itemGeometry);
                         packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
                         JsonObject poses=authoredSpearPoses(safe,model);
-                        NativeWeaponRig.authoredSpear(itemAttachable,poses,safe,candidate.baseItem());
+                        NativeWeaponRig.authoredSpear(itemAttachable,poses,safe);
                         packFiles.put("animations/" + safe + ".animation.json",jsonBytes(poses));
                     } else if (candidate.baseItem().equals("minecraft:trident") && model.isThreeDimensional() && model.parts().isEmpty()) {
                         // A former sword model now configured as a trident may have no throwing override.
@@ -1860,86 +1860,31 @@ public final class BedrockPackCompiler {
                         .getAsJsonObject("bones").add(bone,mapped);
             }
         }
-        // Separate complete action pose for each view. The idle pose above is
-        // unchanged; its source grip remains the anchor of the charge/jab.
+        // The vanilla held controller always evaluates these complete grip
+        // poses. Apply its native public rotation to the child shaft in model
+        // space, so a twist never moves the authored hand pivot.
         for(String view:List.of("first","third")) {
-            boolean first=view.equals("first");
-            JsonObject action=new JsonObject(), bones=new JsonObject();
-            action.addProperty("loop",true);action.add("bones",bones);
+            JsonObject pose=definitions.getAsJsonObject("animation.twilight."+safe+"."+view+"_person_right").deepCopy();
+            JsonObject bones=pose.getAsJsonObject("bones");
             for(int i=0;i<parts.size();i++) {
-                var display=parts.get(i).display();
                 String name=model.parts().isEmpty()?"bone":"bone_"+i;
-                JsonObject grip=transform(display,view+"person_lefthand",transform(display,view+"person_righthand",null));
-                double[] s=vector(grip.getAsJsonArray("scale"),1,1,1);
-                if(s[0]==0 || s[1]==0 || s[2]==0)
-                    grip=transform(display,view+"person_righthand",null);
-                MappedTransform idle=first?mapFirst(grip):mapThird(grip);
-                JsonObject aim=spearAim(grip);
-                MappedTransform ready=first?mapFirst(aim):mapThird(aim);
-                // Roll around the shaft's own longitudinal axis, then lower
-                // the tip. Never roll the hand or the complete camera frame.
-                JsonObject rolledPose=spearPhase(aim,false);
-                JsonObject loweredPose=spearPhase(aim,true);
-                MappedTransform rolled=first?mapFirst(rolledPose):mapThird(rolledPose);
-                MappedTransform lowered=first?mapFirst(loweredPose):mapThird(loweredPose);
-                double[] forward;
-                if(first) {
-                    double[] local=FIRST_PERSON_VIEW.inverse().rotate(new double[]{0,0,-1});
-                    forward=new double[]{local[0],local[1],-local[2]};
-                } else {
-                    // Third person uses the raised right-arm frame. In that
-                    // frame the ready shaft points along positive local Y.
-                    forward=new double[]{0,1,0};
-                }
-                JsonObject animated=new JsonObject();
-                JsonArray pos=new JsonArray(),rot=new JsonArray();
-                for(int k=0;k<3;k++) {
-                    pos.add(idle.position()[k]+" + ("+(ready.position()[k]-idle.position()[k])+") * v.twilight_spear_aim + ("+(rolled.position()[k]-ready.position()[k])+") * v.twilight_spear_roll + ("+(lowered.position()[k]-rolled.position()[k])+") * v.twilight_spear_lower + ("+forward[k]+") * (5.0 * v.twilight_spear_jab - 2.5 * v.twilight_spear_charge)");
-                    double delta=shortAngle(ready.rotation()[k]-idle.rotation()[k]);
-                    double rollDelta=shortAngle(rolled.rotation()[k]-ready.rotation()[k]);
-                    double lowerDelta=shortAngle(lowered.rotation()[k]-rolled.rotation()[k]);
-                    rot.add(idle.rotation()[k]+" + ("+delta+") * v.twilight_spear_aim + ("+rollDelta+") * v.twilight_spear_roll + ("+lowerDelta+") * v.twilight_spear_lower");
-                }
-                animated.add("position",pos);animated.add("rotation",rot);animated.add("scale",numberArray(idle.scale()));
-                bones.add(name,animated);
+                JsonObject shaft=new JsonObject();
+                String roll=view.equals("first")
+                        ?"c.owning_entity->v.fp_melee_spear_use_attachable_rotation_z + c.owning_entity->v.fp_melee_spear_attack_attachable_rotation_z"
+                        :"-c.owning_entity->v.tp_melee_spear_use_attachable_rotation_z";
+                JsonArray rotation=new JsonArray();rotation.add(0);
+                rotation.add("c.owning_entity->v.item_use_normalized > 0.0 || c.owning_entity->v.attack_time > 0.0 ? ("+roll+") : 0.0");rotation.add(0);
+                shaft.add("rotation",rotation);bones.add(name+"_shaft",shaft);
             }
-            definitions.add("animation.twilight."+safe+".spear_"+view+"_delta",action);
+            if(view.equals("third")) {
+                JsonObject wrapper=new JsonObject();JsonArray motion=new JsonArray();
+                motion.add(0);motion.add(0);
+                motion.add("c.owning_entity->v.attack_time > 0.0 ? c.owning_entity->v.tp_melee_spear_attack_attachable_position_z : 0.0");
+                wrapper.add("position",motion);bones.add("spear",wrapper);
+            }
+            definitions.add("animation.twilight."+safe+".spear_"+view+"_delta",pose);
         }
         return poses;
-    }
-
-    private static double shortAngle(double angle) {
-        return ((angle+180)%360+360)%360-180;
-    }
-
-    static JsonObject spearPhase(JsonObject aim,boolean lower) {
-        double[] r=vector(aim.getAsJsonArray("rotation"),0,0,0);
-        Quaternion rotation=Quaternion.axis(r[0],1,0,0).mul(Quaternion.axis(r[1],0,1,0))
-                .mul(Quaternion.axis(r[2],0,0,1)).mul(Quaternion.axis(90,0,1,0));
-        JsonObject result=aim.deepCopy();
-        if(lower) {
-            rotation=Quaternion.axis(-55,1,0,0).mul(rotation);
-            double[] t=vector(aim.getAsJsonArray("translation"),0,0,0);
-            result.add("translation",numberArray(t[0],t[1]-3.5,t[2]+2.0));
-        }
-        result.add("rotation",numberArray(rotation.eulerJava()));
-        return result;
-    }
-
-    /** Minimal rotation from the authored longitudinal +Y shaft toward the
-     * Java display's forward axis (-Z); retain the grip translation/scale. */
-    static JsonObject spearAim(JsonObject grip) {
-        double[] r=vector(grip.getAsJsonArray("rotation"),0,0,0);
-        Quaternion idle=Quaternion.axis(r[0],1,0,0).mul(Quaternion.axis(r[1],0,1,0)).mul(Quaternion.axis(r[2],0,0,1));
-        double[] v=idle.rotate(new double[]{0,1,0});
-        double dot=Math.max(-1,Math.min(1,-v[2]));
-        double ax=-v[1],ay=v[0],az=0;
-        double length=Math.hypot(ax,ay);
-        Quaternion turn=length<1e-8 ? Quaternion.axis(dot<0?180:0,1,0,0)
-                : Quaternion.axis(Math.toDegrees(Math.acos(dot)),ax/length,ay/length,az);
-        JsonObject aimed=grip.deepCopy();
-        aimed.add("rotation",numberArray(turn.mul(idle).eulerJava()));
-        return aimed;
     }
 
     private static JsonObject animations(String safe, JsonObject display) {

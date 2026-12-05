@@ -148,6 +148,13 @@ public final class BedrockPackCompiler {
     }
     private SkinCache skins;
     private boolean discoverDatapackHeads;
+    private int datapackHeadLimit = 64;
+
+    /** Additional static loot skulls, beyond active/configured and literal entity skulls. */
+    public BedrockPackCompiler withDatapackHeadLimit(int limit) {
+        datapackHeadLimit = Math.clamp(limit, 0, com.siberanka.twilight.geyser.CustomSkulls.MAX);
+        return this;
+    }
 
     /**
      * The player heads the server shows ({@code PlayerHeads}): their skins (hashes) and user names go into the pack
@@ -222,8 +229,10 @@ public final class BedrockPackCompiler {
             displayedItems = merged;
         }
         if (discoverDatapackHeads) {
-            Set<String> merged = new java.util.LinkedHashSet<>(new java.util.TreeSet<>(datapack.heads()));
-            merged.addAll(headSkins);
+            Set<String> merged = new java.util.LinkedHashSet<>(new java.util.TreeSet<>(datapack.entityHeads()));
+            merged.addAll(new java.util.TreeSet<>(headSkins));
+            datapack.heads().stream().sorted().filter(hash -> !merged.contains(hash))
+                    .limit(datapackHeadLimit).forEach(merged::add);
             headSkins = merged;
             // Precompile skull display variants; actual transforms remain runtime-driven.
             Set<String> own = new java.util.TreeSet<>(displayedOwn);
@@ -254,7 +263,8 @@ public final class BedrockPackCompiler {
             flushAnimationNotes(notices);
             try {
                 // A custom selector may show a vanilla model (menu buttons often use a barrier).
-                boolean customSelector = candidate.customModelData().isPresent() || !candidate.predicates().isEmpty();
+                boolean customSelector = candidate.customModelData().isPresent() || !candidate.predicates().isEmpty()
+                        || !candidate.mappingModel().startsWith("minecraft:");
                 ResolvedJavaModel model = resolver.resolveAll(candidate.visualModels(), customSelector);
                 if (!model.isThreeDimensional() && flatLayers(model).isEmpty()
                         && candidate.nativeStateModels().isEmpty()) {
@@ -575,6 +585,21 @@ public final class BedrockPackCompiler {
         report.addProperty("datapack_items", datapack.items().size());
         report.addProperty("datapack_display_models", datapack.displayModels().size());
         report.addProperty("datapack_heads", datapack.heads().size());
+        report.addProperty("datapack_entity_heads", datapack.entityHeads().size());
+        report.addProperty("datapack_head_limit", datapackHeadLimit);
+        report.addProperty("datapack_macro_block_mappings", datapack.macroBlockMappings());
+        Set<String> selectors = new java.util.HashSet<>();
+        for (ItemCandidate item : candidates) selectors.add(item.mappingModel());
+        List<String> unmapped = new ArrayList<>();
+        for (String path : resources.pathsStartingWith("assets/")) {
+            String[] parts = path.split("/", 4);
+            if (parts.length != 4 || parts[1].equals("minecraft") || !parts[2].equals("items")
+                    || !parts[3].endsWith(".json") || parts[3].contains("._")) continue;
+            String model = parts[1] + ":" + parts[3].substring(0, parts[3].length() - 5);
+            if (!selectors.contains(model)) unmapped.add(model);
+        }
+        report.addProperty("unmapped_custom_item_definitions", unmapped.size());
+        report.add("unmapped_custom_item_models", GSON.toJsonTree(unmapped));
         report.addProperty("candidates", candidates.size());
         report.addProperty("converted", converted);
         report.addProperty("three_dimensional", threeDimensional);

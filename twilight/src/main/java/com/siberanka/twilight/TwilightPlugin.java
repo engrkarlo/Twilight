@@ -844,6 +844,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
+                        + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
                         + "|blocks=" + getConfig().getBoolean("geyser.custom-blocks", true)
                         + "|lights=" + Integer.toHexString(new java.util.TreeMap<>(blockLights).hashCode())
                         + "|cell=" + getConfig().getInt("ui.max-glyph-cell", 512);
@@ -869,6 +870,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withNameplatePlugin(world.nameplates()).withItemDisplays(displays).withDisplayedItems(shownItems).withDisplayedOwnModels(shownOwn)
                                 .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
                                 .withPlayerSkins(joinedSkins)
+                                .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", false))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withPocketContainerLayout(pocketContainerLayout())
@@ -885,6 +887,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withNameplatePlugin(world.nameplates()).withItemDisplays(displays).withDisplayedItems(shownItems).withDisplayedOwnModels(shownOwn)
                                 .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
                                 .withPlayerSkins(joinedSkins)
+                                .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", false))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withPocketContainerLayout(pocketContainerLayout())

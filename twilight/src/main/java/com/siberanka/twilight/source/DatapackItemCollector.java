@@ -17,13 +17,20 @@ public final class DatapackItemCollector {
     // Literal serialized ItemStacks, with id and optional count before components.
     private static final Pattern STACK = Pattern.compile("\\{\\s*[\"']?id[\"']?\\s*:\\s*[\"']?((?:minecraft:)?[a-z0-9_]+)[\"']?\\s*,\\s*(?:[\"']?count[\"']?\\s*:\\s*\\d+[bBsS]?\\s*,\\s*)?[\"']?components[\"']?\\s*:\\s*\\{\\s*[\"']?(?:minecraft:)?item_model[\"']?\\s*:\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)[\"']?");
     private static final Pattern COMPONENT_ITEM = Pattern.compile("\\b((?:minecraft:)?[a-z0-9_]+)\\[\\s*(?:minecraft:)?item_model\\s*=\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)[\"']?");
+    // A literal display item carrier with a macro model argument. Bind only in the same namespace
+    // to structured block definitions; never assign every model to every vanilla item.
+    private static final Pattern DISPLAY_MACRO = Pattern.compile("\\{\\s*[\"']?id[\"']?\\s*:\\s*[\"']?((?:minecraft:)?[a-z0-9_]+)[\"']?\\s*,\\s*(?:[\"']?count[\"']?\\s*:\\s*\\d+[bBsS]?\\s*,\\s*)?[\"']?components[\"']?\\s*:\\s*\\{\\s*[\"']?(?:minecraft:)?item_model[\"']?\\s*:\\s*[\"']?\\$\\(model\\)");
+    private record BlockModel(String path, String model) {}
+    private final Map<String, Set<String>> displayCarriers = new TreeMap<>();
+    private final Set<BlockModel> blockModels = new LinkedHashSet<>();
+    private final Set<String> entityHeads = new TreeSet<>();
     private final ResourceIndex resources;
     private final Map<String, CustomItemDescriptor> items = new TreeMap<>();
     private final Set<String> displayModels = new TreeSet<>(), heads = new TreeSet<>(), displayHeads = new TreeSet<>();
     private final List<String> notices = new ArrayList<>();
 
     public record Result(List<CustomItemDescriptor> items, Set<String> displayModels,
-                         Set<String> heads, Set<String> displayHeads, List<String> notices) {}
+                         Set<String> heads, Set<String> displayHeads, Set<String> entityHeads, int macroBlockMappings, List<String> notices) {}
 
     private DatapackItemCollector(ResourceIndex resources) { this.resources = resources; }
 
@@ -34,6 +41,7 @@ public final class DatapackItemCollector {
     private Result collect() throws IOException {
         long total = 0;
         for (String path : resources.pathsStartingWith("data/")) {
+            if (Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith("._") || part.equals("__MACOSX"))) continue;
             boolean function = path.endsWith(".mcfunction");
             boolean json = path.endsWith(".json") && (path.contains("/loot_table/") || path.contains("/loot_tables/")
                     || path.contains("/recipe/") || path.contains("/recipes/")
@@ -53,8 +61,18 @@ public final class DatapackItemCollector {
                         Set<String> found = HeadSources.literalSkins(line);
                         heads.addAll(found);
                         if (line.contains("item_display")) displayHeads.addAll(found);
+                        if (line.contains("summon ") || line.contains("armor_stand") || line.contains("item_display"))
+                            entityHeads.addAll(found);
                     }
                     if (!line.contains("item_model")) continue;
+                    if (line.contains("summon ") && line.contains("item_display") && line.contains("$(model)")) {
+                        var macro = DISPLAY_MACRO.matcher(line);
+                        while (macro.find()) {
+                            String base = qualify(macro.group(1));
+                            if (base != null && base.startsWith("minecraft:"))
+                                displayCarriers.computeIfAbsent(path.split("/")[1], ignored -> new TreeSet<>()).add(base);
+                        }
+                    }
                     for (Pattern pattern : List.of(STACK, COMPONENT_ITEM)) {
                         var matcher = pattern.matcher(line);
                         while (matcher.find()) {
@@ -69,12 +87,37 @@ public final class DatapackItemCollector {
                     JsonElement tree = JsonParser.parseString(source);
                     heads.addAll(HeadSources.literalSkins(source));
                     visit(tree, List.of(), path, 0);
+                    findBlockModels(tree, path, 0);
                 } catch (RuntimeException invalid) {
                     note("datapack discovery: could not parse " + path);
                 }
             }
         }
-        return new Result(List.copyOf(items.values()), Set.copyOf(displayModels), Set.copyOf(heads), Set.copyOf(displayHeads), List.copyOf(notices));
+        int macroMappings = 0;
+        for (BlockModel block : blockModels) {
+            for (String carrier : displayCarriers.getOrDefault(block.path().split("/")[1], Set.of())) {
+                int before = items.size();
+                add(carrier, block.model(), null, block.path());
+                if (items.containsKey(carrier + "|" + block.model())) displayModels.add("model=" + block.model());
+                macroMappings += items.size() - before;
+            }
+        }
+        return new Result(List.copyOf(items.values()), Set.copyOf(displayModels), Set.copyOf(heads),
+                Set.copyOf(displayHeads), Set.copyOf(entityHeads), macroMappings, List.copyOf(notices));
+    }
+
+    private void findBlockModels(JsonElement element, String path, int depth) {
+        if (depth > 64 || element == null || element.isJsonNull()) return;
+        if (element.isJsonArray()) {
+            for (JsonElement child : element.getAsJsonArray()) findBlockModels(child, path, depth + 1);
+        } else if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            String model = qualify(string(object, "model")), block = qualify(string(object, "block"));
+            if (model != null && block != null && block.startsWith("minecraft:")
+                    && qualify(string(object, "loot_table")) != null && blockModels.size() < MAX_ITEMS)
+                blockModels.add(new BlockModel(path, model));
+            for (JsonElement child : object.asMap().values()) findBlockModels(child, path, depth + 1);
+        }
     }
 
     private void visit(JsonElement element, List<JsonObject> inherited, String path, int depth) throws IOException {

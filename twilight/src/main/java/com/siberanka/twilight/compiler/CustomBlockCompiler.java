@@ -297,7 +297,7 @@ final class CustomBlockCompiler {
             return null;
         }
         try {
-            if (!custom(model)) return null;
+            if (!custom(model, block.equals("chorus_plant") || block.equals("chorus_flower"))) return null;
             ResolvedJavaModel untinted = model;
             if (TINTS.containsKey(block)) model = DisplayModels.tinted(model, TINTS.get(block));
             if (model.elements() == null || model.elements().isEmpty() || !drawsAnything(model.elements())) {
@@ -370,7 +370,10 @@ final class CustomBlockCompiler {
             int alpha = alphaKind(image);
             if (plan != null) for (BufferedImage state : plan.states()) alpha = Math.max(alpha, alphaKind(state));
             boolean[] clamped = new boolean[1];
-            JsonObject geometry = geometry(model, atlas, clamped);
+            ResolvedJavaModel fitted = block.equals("chorus_flower") ? fitFlower(model) : model;
+            JsonObject geometry = geometry(fitted, atlas, clamped);
+            if (fitted != model) notices.add("custom block model " + variant.model()
+                    + " uniformly scaled to fit Bedrock block geometry limits");
             if (clamped[0]) {
                 notices.add("custom block model " + variant.model() + " reaches past the space Bedrock allows a block (2 pixels"
                         + " less than Java on each side); its outermost pixels are pulled in");
@@ -530,14 +533,20 @@ final class CustomBlockCompiler {
      * Whether the model draws content-plugin art: a texture outside the minecraft namespace, or one a pack adds
      * or replaces (replacing vanilla textures needs vanilla-override, as for items).
      */
-    private boolean custom(ResolvedJavaModel model) throws IOException {
+    private boolean custom(ResolvedJavaModel model, boolean explicitChorusState) throws IOException {
         for (String sprite : model.textures().values()) {
             if (sprite.equals(TextureSet.MISSING)) continue;
             String texture = TextureSet.spriteTexture(resources, sprite);
             if (!JavaModelResolver.namespace(texture).equals("minecraft")) return true;
             String path = JavaModelResolver.texturePath(texture);
-            if (resources.find(path).isEmpty()) continue;
-            if (vanillaOverride || vanilla == null || vanilla.readTexture(path).isEmpty()) return true;
+            var asset = resources.find(path);
+            if (asset.isEmpty()) continue;
+            if (vanillaOverride || vanilla == null) return true;
+            var original = vanilla.readTexture(path);
+            if (original.isEmpty()) return true;
+            // Chorus has explicit blockstate definitions whose models reuse changed vanilla texture IDs.
+            // Convert only actually changed textures here, without enabling all vanilla texture overrides.
+            if (explicitChorusState && !java.util.Arrays.equals(asset.get().readBytes(), original.get())) return true;
         }
         return false;
     }
@@ -615,6 +624,69 @@ final class CustomBlockCompiler {
      * A block geometry of the model's elements in one bone. Bedrock mirrors a block geometry's x axis against the
      * world (as Geyser's collision boxes do), so Java's east is geometry -x and its east and west faces swap.
      */
+    /**
+     * Preserve flower proportions instead of discarding petals outside the 30-pixel box.
+     * Fit around the block center, including the element pivots; retain original UVs.
+     */
+    static ResolvedJavaModel fitFlower(ResolvedJavaModel model) throws IOException {
+        double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
+        double[] max = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+        for (JsonElement value : model.elements()) {
+            JsonObject element = InvertedElements.normalized(value.getAsJsonObject());
+            double[] from = vector(element.getAsJsonArray("from")), to = vector(element.getAsJsonArray("to"));
+            JsonObject rot = element.has("rotation") ? element.getAsJsonObject("rotation") : null;
+            double[] pivot = rot != null && rot.has("origin") ? vector(rot.getAsJsonArray("origin")) : new double[]{8,8,8};
+            double radians = rot != null && rot.has("angle") ? Math.toRadians(rot.get("angle").getAsDouble()) : 0;
+            String axis = rot != null && rot.has("axis") ? rot.get("axis").getAsString() : "y";
+            for (int bits=0;bits<8;bits++) {
+                double[] p = {(bits&1)==0?from[0]:to[0],(bits&2)==0?from[1]:to[1],(bits&4)==0?from[2]:to[2]};
+                include(min,max,p);
+                if (radians != 0) {
+                    double x=p[0]-pivot[0],y=p[1]-pivot[1],z=p[2]-pivot[2],co=Math.cos(radians),si=Math.sin(radians);
+                    double[] rotated=switch(axis) {
+                        case "x" -> new double[]{x,y*co-z*si,y*si+z*co};
+                        case "z" -> new double[]{x*co-y*si,x*si+y*co,z};
+                        default -> new double[]{x*co+z*si,y,-x*si+z*co};
+                    };
+                    for(int i=0;i<3;i++)rotated[i]+=pivot[i];
+                    include(min,max,rotated);
+                }
+            }
+        }
+        double scale=1;
+        for(int i=0;i<3;i++) {
+            double span=max[i]-min[i];
+            if(span>29.9)scale=Math.min(scale,29.9/span);
+            double distance=Math.max(Math.abs(min[i]-8),Math.abs(max[i]-8));
+            if(distance>21.9)scale=Math.min(scale,21.9/distance);
+        }
+        if(scale>=1)return model;
+        JsonArray elements=new JsonArray();
+        for(JsonElement value:model.elements()) {
+            JsonObject element=InvertedElements.normalized(value.getAsJsonObject()).deepCopy();
+            double[] from=vector(element.getAsJsonArray("from")),to=vector(element.getAsJsonArray("to"));
+            JsonObject faces=element.getAsJsonObject("faces");
+            if(faces!=null)for(var entry:faces.entrySet()){
+                JsonObject face=entry.getValue().getAsJsonObject();
+                if(!face.has("uv"))face.add("uv",BedrockPackCompiler.numberArray(BedrockPackCompiler.defaultFaceUv(entry.getKey(),from,to)));
+            }
+            element.add("from",scaled(from,scale));element.add("to",scaled(to,scale));
+            if(element.has("rotation")) {
+                JsonObject rotation=element.getAsJsonObject("rotation");
+                if(rotation.has("origin"))rotation.add("origin",scaled(vector(rotation.getAsJsonArray("origin")),scale));
+            }
+            elements.add(element);
+        }
+        return new ResolvedJavaModel(model.identifier(),elements,model.textures(),model.display(),model.handheld(),
+                model.frontLight(),List.of(),model.ambientOcclusion());
+    }
+    private static void include(double[] min,double[] max,double[] p){
+        for(int i=0;i<3;i++){min[i]=Math.min(min[i],p[i]);max[i]=Math.max(max[i],p[i]);}
+    }
+    private static JsonArray scaled(double[] p,double scale) {
+        return BedrockPackCompiler.numberArray(8+(p[0]-8)*scale,8+(p[1]-8)*scale,8+(p[2]-8)*scale);
+    }
+
     /** Most pixels all parts of a Bedrock block geometry may span on one axis. */
     private static final double MAX_SPAN = 30;
 

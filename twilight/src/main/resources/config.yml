@@ -123,6 +123,9 @@ geyser:
   # starts, so new heads need a restart, like new items. Heads in displays get a model with their skin,
   # downloaded from Mojang's texture server.
   player-heads: true
+  # Extra static datapack loot heads, after active/configured and entity heads.
+  # 0 = only active/configured and entity heads; 4096 = eager discovery (slow Geyser startup).
+  datapack-head-limit: 64
   # Also the skins of this many most recent players (0: none): menus often show a player's own head or other
   # players' heads (head-%player_name%, top lists), which no configuration names. New players never start a
   # build or ask for a restart; their skins come with the next build and Geyser's next start.

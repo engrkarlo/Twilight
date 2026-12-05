@@ -179,6 +179,20 @@ final class TextureSet {
         String identifier = spriteTexture(resources, sprite);
         String path = JavaModelResolver.texturePath(identifier);
         var custom = resources.find(path);
+        // GUI atlas directory aliases can collide with actual block/item sprites. Prefer a real
+        // original vanilla sprite over an alias that has no physical texture or generated palette.
+        if (custom.isEmpty() && !identifier.equals(sprite)) {
+            String original = JavaModelResolver.texturePath(sprite);
+            if (vanillaAssets != null && original.startsWith("assets/minecraft/textures/")
+                    && vanillaAssets.readTexture(original).isPresent()) {
+                identifier = sprite;
+                path = original;
+                custom = resources.find(path);
+            } else {
+                var generated = PalettedSprites.sprite(resources, vanillaAssets, sprite);
+                if (generated.isPresent()) return new Loaded(generated.get(), null);
+            }
+        }
         byte[] bytes;
         if (custom.isPresent()) bytes = custom.get().readBytes();
         else if (path.startsWith("assets/minecraft/textures/") && vanillaAssets != null

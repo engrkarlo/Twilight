@@ -470,12 +470,14 @@ public final class BedrockPackCompiler {
                             var plan=TextureAnimation.plan(spriteMotion,false,TextureAnimation.MAX_ENTITY_STATES);
                             if(plan!=null) animateAttachable(itemAttachable,safe,EquipmentAnimation.write(plan,packFiles).paths(),plan,packFiles);
                         }
-                    } else if (NativeWeaponRig.spear(candidate.baseItem()) && model.isThreeDimensional() && model.parts().isEmpty()) {
-                        // Native spear controller moves the rig parent; retain the original cubes and UVs.
+                    } else if (NativeWeaponRig.spear(candidate.baseItem()) && model.isThreeDimensional()) {
+                        // The authored grip is already mapped. Only apply native
+                        // charge/jab deltas, not the texture-mesh's idle offset.
                         NativeWeaponRig.spearGeometry(itemGeometry);
                         packFiles.put("models/entity/geometry." + safe + ".geo.json", jsonBytes(itemGeometry));
-                        itemAttachable = NativeWeaponRig.spear(identifier, "geometry.twilight." + safe, texturePath);
-                        if (motion != null) animateAttachable(itemAttachable, safe, statePaths, motion, packFiles);
+                        JsonObject poses=animations(safe,model,false);
+                        NativeWeaponRig.authoredSpear(itemAttachable,poses,safe);
+                        packFiles.put("animations/" + safe + ".animation.json",jsonBytes(poses));
                     } else if (candidate.baseItem().equals("minecraft:trident") && model.isThreeDimensional() && model.parts().isEmpty()) {
                         // A former sword model now configured as a trident may have no throwing override.
                         NativeWeaponRig.tridentGeometry(itemGeometry);
@@ -2116,7 +2118,8 @@ public final class BedrockPackCompiler {
         // Java permits arbitrary items in the offhand. Geyser v2 translates this to allow_off_hand.
         options.addProperty("allow_offhand", true);
         List<String> nativeTags = NativeWeaponRig.nativeTags(candidate.baseItem());
-        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()) || candidate.baseItem().equals("minecraft:shield"))
+        if (displayHandheld || NativeWeaponRig.spear(candidate.baseItem()) || candidate.baseItem().equals("minecraft:shield")
+                || candidate.baseItem().equals("minecraft:fishing_rod"))
             options.addProperty("display_handheld", true);
         if (!nativeTags.isEmpty()) {
             JsonArray tags = new JsonArray(); nativeTags.forEach(tags::add); options.add("tags", tags);

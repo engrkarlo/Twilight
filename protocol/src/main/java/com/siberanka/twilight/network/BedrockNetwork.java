@@ -57,6 +57,9 @@ public final class BedrockNetwork implements AutoCloseable {
     private final AtomicInteger warnings = new AtomicInteger();
     private volatile boolean closed;
     private volatile Set<String> horseArmor = Set.of();
+    private volatile Map<String,String> fishingRods = Map.of();
+
+    public void fishingRods(Map<String,String> rods) { fishingRods=Map.copyOf(rods); }
 
     public void horseArmor(Set<String> identifiers) { horseArmor = Set.copyOf(identifiers); }
 
@@ -159,6 +162,7 @@ public final class BedrockNetwork implements AutoCloseable {
             }
 
             @Override public Set<String> horseArmor() { return horseArmor; }
+            @Override public Map<String,String> fishingRods() { return fishingRods; }
 
             @Override public int ping() {
                 try {

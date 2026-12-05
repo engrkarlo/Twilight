@@ -24,6 +24,23 @@ class NativeWeaponRigTest {
         assertTrue(NativeWeaponRig.nativeTags("minecraft:crossbow").isEmpty());
         assertTrue(NativeWeaponRig.nativeTags("minecraft:paper").isEmpty());
     }
+    @Test void authoredSpearDoesNotApplyTextureMeshIdleOffsets() {
+        JsonObject geometry=JsonParser.parseString("""
+            {"minecraft:geometry":[{"bones":[{"name":"bone","binding":"q.item_slot_to_bone_name(c.item_slot)","pivot":[0,8,0],"cubes":[]}]}]}
+            """).getAsJsonObject();
+        NativeWeaponRig.spearGeometry(geometry);
+        JsonArray bones=geometry.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+        assertEquals("spear",bones.get(0).getAsJsonObject().get("parent").getAsString());
+        assertFalse(bones.get(0).getAsJsonObject().has("rotation"));
+        assertEquals(8,bones.get(1).getAsJsonObject().getAsJsonArray("pivot").get(1).getAsInt());
+        JsonObject attach=BedrockPackCompiler.attachable("twilight:test","test","textures/test",false,null);
+        JsonObject poses=JsonParser.parseString("{\"animations\":{}}").getAsJsonObject();
+        NativeWeaponRig.authoredSpear(attach,poses,"test");
+        assertTrue(attach.toString().contains("third_person_right"));
+        assertTrue(attach.toString().contains("controller.animation.spear.held"));
+        assertTrue(poses.toString().contains("tp_melee_spear_attack_attachable_position_z"));
+        assertFalse(poses.toString().contains("-27.0"));
+    }
     @Test void spearUsesNativeHeldAndHitControllers() {
         assertTrue(NativeWeaponRig.spear("minecraft:netherite_spear"));
         assertFalse(NativeWeaponRig.spear("minecraft:trident"));

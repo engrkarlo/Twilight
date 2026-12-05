@@ -57,15 +57,42 @@ final class NativeWeaponRig {
     }
     static void spearGeometry(JsonObject geometry) {
         JsonArray bones=geometry.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
-        JsonObject mesh=bones.get(0).getAsJsonObject();
+        // Keep the existing authored hand pose on the mesh. The native
+        // texture-mesh translation (0,24,-27) does not apply to these cubes.
         JsonObject parent=new JsonObject();
         parent.addProperty("name","spear");
-        parent.addProperty("binding",mesh.remove("binding").getAsString());
-        parent.add("pivot",BedrockPackCompiler.numberArray(0,0,0));
-        mesh.addProperty("parent","spear");
-        // Match the native texture mesh local orientation. Arbitrary authored grips need client validation.
-        mesh.add("rotation",BedrockPackCompiler.numberArray(0,-45,90));
+        parent.add("pivot",BedrockPackCompiler.numberArray(0,8,0));
+        for(JsonElement element:bones) {
+            JsonObject mesh=element.getAsJsonObject();
+            if(mesh.has("binding")) {
+                parent.add("binding",mesh.remove("binding"));
+                mesh.addProperty("parent","spear");
+            }
+        }
+        if(!parent.has("binding"))throw new IllegalArgumentException("Spear geometry has no hand binding");
         bones.add(parent);
+    }
+
+    /** Retain authored grip animations, applying only the native charge/jab delta to their wrapper. */
+    static void authoredSpear(JsonObject attachable,JsonObject poses,String safe) {
+        JsonObject d=desc(attachable);
+        JsonObject aliases=d.getAsJsonObject("animations");
+        JsonArray active=d.getAsJsonObject("scripts").getAsJsonArray("animate");
+        aliases.addProperty("held","controller.animation.spear.held");
+        aliases.addProperty("held_first_person","animation.twilight."+safe+".spear_first_delta");
+        aliases.addProperty("held_third_person","animation.twilight."+safe+".spear_third_delta");
+        aliases.addProperty("hit_controller","controller.animation.spear.hit");
+        aliases.addProperty("hit","animation.spear.hit");
+        JsonObject held=new JsonObject();held.addProperty("held","c.item_slot == 'main_hand'");active.add(held);
+        JsonObject hit=new JsonObject();hit.addProperty("hit_controller","c.item_slot == 'main_hand'");active.add(hit);
+        JsonObject sounds=new JsonObject();sounds.addProperty("hit","item.spear.hit");d.add("sound_effects",sounds);
+        JsonObject definitions=poses.getAsJsonObject("animations");
+        definitions.add("animation.twilight."+safe+".spear_first_delta",JsonParser.parseString("""
+            {"loop":true,"bones":{"spear":{"rotation":[0,0,"c.owning_entity->v.fp_melee_spear_use_attachable_rotation_z + c.owning_entity->v.fp_melee_spear_attack_attachable_rotation_z"]}}}
+            """));
+        definitions.add("animation.twilight."+safe+".spear_third_delta",JsonParser.parseString("""
+            {"loop":true,"bones":{"spear":{"position":[0,0,"c.owning_entity->v.tp_melee_spear_attack_attachable_position_z"],"rotation":[0,0,"-c.owning_entity->v.tp_melee_spear_use_attachable_rotation_z"]}}}
+            """));
     }
     static JsonObject spear(String identifier, String geometry, String texture) {
         JsonObject root = base(identifier, geometry, texture);

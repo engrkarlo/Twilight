@@ -1324,6 +1324,7 @@ public final class TwilightPlugin extends JavaPlugin {
             bedrockNetwork = com.siberanka.twilight.network.BedrockNetwork.start(this, () -> networkSettings, threads,
                     getLogger()::info, (message, failure) -> getLogger().log(Level.WARNING, message, failure));
             bedrockNetwork.horseArmor(com.siberanka.twilight.network.HorseArmorSlots.read(servedPack(), getLogger()));
+            bedrockNetwork.fishingRods(com.siberanka.twilight.network.FishingRodButtons.read(servedPack(),getLogger()));
             getLogger().info("Bedrock network layer active: updates of entities a Bedrock player cannot see are held back"
                     + " and limits follow each connection (" + threads + " line-of-sight thread(s)).");
         } catch (RuntimeException | LinkageError failure) {

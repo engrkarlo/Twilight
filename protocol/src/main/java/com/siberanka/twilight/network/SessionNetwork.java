@@ -72,6 +72,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         NetworkSettings settings();
 
         default java.util.Set<String> horseArmor() { return java.util.Set.of(); }
+        default java.util.Map<String,String> fishingRods() { return java.util.Map.of(); }
 
         /** Round trip in milliseconds. */
         int ping();
@@ -180,6 +181,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
             boolean hold;
             try {
                 HorseArmorSlots.patch(wrapper.getPacket(), host.horseArmor());
+                FishingRodButtons.patch(wrapper.getPacket(),host.fishingRods());
                 hold = outbound(ctx, wrapper);
             } catch (Throwable failure) {
                 fail(ctx, failure);

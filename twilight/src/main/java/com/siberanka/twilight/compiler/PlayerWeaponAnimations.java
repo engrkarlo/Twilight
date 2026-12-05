@@ -50,12 +50,21 @@ final class PlayerWeaponAnimations {
         if(!bow.equals("0.0"))output=new StringBuffer(output.toString().replace(
                 "query.is_item_name_any('slot.weapon.mainhand', 'minecraft:bow')",
                 "(query.is_item_name_any('slot.weapon.mainhand', 'minecraft:bow') || "+bow+")"));
+        String spear=any("mainhand",weapons.getOrDefault("spear",Set.of()));
+        // Preserve native spear detection and extend only the equipped-item
+        // predicate. All vanilla swimming/attack exclusions follow it.
+        if(!spear.equals("0.0"))return output.toString().replace("variable.melee_spear_equipped",
+                "(variable.melee_spear_equipped || "+spear+")");
         return output.toString();
     }
     static void write(BedrockReference reference,JsonObject mappings,Set<String> visibleOffhand,
                       Map<String,byte[]> files,List<String> notices) {
         Map<String,Set<String>> weapons=new TreeMap<>();
         for(String type:List.of("bow","crossbow","shield","trident"))weapons.put(type,ids(mappings,type));
+        Set<String> spears=new TreeSet<>();
+        for(String base:mappings.keySet())if(NativeWeaponRig.spear(base))
+            spears.addAll(ids(mappings,base.substring("minecraft:".length())));
+        weapons.put("spear",spears);
         if(weapons.values().stream().allMatch(Set::isEmpty)&&visibleOffhand.isEmpty())return;
         // Do not overwrite a player controller supplied by another compiler stage.
         if(files.containsKey(CONTROLLER)){notices.add("Custom weapon player animation patch skipped: controller already supplied");return;}

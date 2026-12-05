@@ -56,7 +56,12 @@ final class TridentProjectiles {
             JsonObject flight=new JsonObject();flight.addProperty("name","twilight_flight");
             flight.add("pivot",BedrockPackCompiler.numberArray(0,8,0));
             for(JsonElement e:bones)if(!e.getAsJsonObject().has("parent"))e.getAsJsonObject().addProperty("parent","twilight_flight");
-            bones.add(flight);
+            flight.addProperty("parent","twilight_yaw");
+            JsonObject yaw=new JsonObject();yaw.addProperty("name","twilight_yaw");
+            yaw.add("pivot",BedrockPackCompiler.numberArray(0,8,0));
+            JsonArray ordered=new JsonArray();ordered.add(yaw);ordered.add(flight);
+            for(JsonElement bone:bones)ordered.add(bone);
+            mesh.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().add("bones",ordered);
             result.put("models/entity/geometry."+v.safe()+"_flight.geo.json",BedrockPackCompiler.jsonBytes(mesh));
             result.put(texturePath+".png",v.texture());
             JsonObject d=new JsonObject();d.addProperty("identifier",actor);
@@ -71,11 +76,12 @@ final class TridentProjectiles {
             result.put("entity/"+safe+".entity.json",BedrockPackCompiler.jsonBytes(root));
             selectors.addProperty(v.selector(),index);
         }
-        // The source resting model points up. Rotate it along the projectile pitch;
-        // the actor's native body yaw supplies the horizontal direction.
+        // Unlike the hardcoded thrown-trident renderer, an ordinary client actor
+        // needs both target yaw and pitch, as in the vanilla arrow animation.
+        // Separate bones keep yaw world-aligned while pitch tilts the mesh.
         JsonObject animation=JsonParser.parseString("""
             {"format_version":"1.8.0","animations":{"animation.twilight.trident_projectile.flight":{
-            "loop":true,"bones":{"twilight_flight":{"rotation":["90.0 - query.target_x_rotation",0,0]}}}}}
+            "loop":true,"bones":{"twilight_yaw":{"rotation":[0,"-query.target_y_rotation",0]},"twilight_flight":{"rotation":["90.0 - query.target_x_rotation",0,0]}}}}}
             """).getAsJsonObject();
         result.put("animations/twilight_trident_projectile.animation.json",BedrockPackCompiler.jsonBytes(animation));
         JsonObject catalog=new JsonObject();catalog.addProperty("format",2);catalog.add("selectors",selectors);

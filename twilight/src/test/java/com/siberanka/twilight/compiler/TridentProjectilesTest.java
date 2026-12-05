@@ -18,6 +18,9 @@ class TridentProjectilesTest {
         assertEquals(2,catalog.get("format").getAsInt());
         assertEquals(1,catalog.getAsJsonObject("selectors").get("model=demo:sandstorm").getAsInt());
         assertFalse(files.containsKey("entity/thrown_trident.entity.json"),"vanilla renderer must remain unchanged");
+        var flight=JsonParser.parseString(new String(files.get("animations/twilight_trident_projectile.animation.json"),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        assertTrue(flight.toString().contains("-query.target_y_rotation"));
+        assertTrue(flight.toString().contains("90.0 - query.target_x_rotation"));
         JsonObject result=JsonParser.parseString(new String(files.get("entity/trident_projectile_1.entity.json"),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject()
                 .getAsJsonObject("minecraft:client_entity").getAsJsonObject("description");
         assertEquals("twilight:trident_projectile_1",result.get("identifier").getAsString());

@@ -1339,6 +1339,12 @@ public final class BedrockPackCompiler {
     /** The condition that starts the first person draw pose of bows and crossbows. */
     static final String USING = "q.is_using_item && q.item_remaining_use_duration(c.item_slot) > 0.0";
     static final String DRAW_CONDITION = "context.is_first_person == 1.0 && context.item_slot == 'main_hand' && " + USING;
+    private static String drawUse(String draw) {
+        return USING + ("crossbow".equals(draw) ? " && !q.item_is_charged" : "");
+    }
+    private static String drawCondition(String draw) {
+        return "context.is_first_person == 1.0 && context.item_slot == 'main_hand' && " + drawUse(draw);
+    }
 
     /**
      * @param draw "bow" or "crossbow" adds Java's first person draw pose (see {@link #drawn}): the pose replaces the
@@ -1355,10 +1361,10 @@ public final class BedrockPackCompiler {
         description.add("animations", animationNames);
         JsonArray animate = new JsonArray();
         animate.add(condition("first_person_right", "context.is_first_person == 1.0 && context.item_slot == 'main_hand'"
-                + (draw == null ? "" : " && !(" + USING + ")")));
+                + (draw == null ? "" : " && !(" + drawUse(draw) + ")")));
         if (draw != null) {
             animationNames.addProperty("first_person_pull", "animation.twilight." + safe + ".first_person_pull");
-            animate.add(condition("first_person_pull", DRAW_CONDITION));
+            animate.add(condition("first_person_pull", drawCondition(draw)));
         }
         animate.add(condition("first_person_left", "context.is_first_person == 1.0 && context.item_slot == 'off_hand'"));
         animate.add(condition("third_person_right", "context.is_first_person == 0.0 && context.item_slot == 'main_hand'"));
@@ -1683,8 +1689,8 @@ public final class BedrockPackCompiler {
             String selected = "v.twilight_model_index == " + state;
             animate.add(condition("state_" + state + "_first_person_right",
                     selected + " && context.is_first_person == 1.0 && context.item_slot == 'main_hand'"
-                            + (draw ? " && !(" + USING + ")" : "")));
-            if (draw) animate.add(condition("state_" + state + "_first_person_pull", selected + " && " + DRAW_CONDITION));
+                            + (draw ? " && !(" + drawUse(type) + ")" : "")));
+            if (draw) animate.add(condition("state_" + state + "_first_person_pull", selected + " && " + drawCondition(type)));
             animate.add(condition("state_" + state + "_first_person_left",
                     selected + " && context.is_first_person == 1.0 && context.item_slot == 'off_hand'"));
             animate.add(condition("state_" + state + "_third_person_right",
@@ -1745,7 +1751,7 @@ public final class BedrockPackCompiler {
     }
 
     private static String dynamicStateExpression(String type) {
-        if (type.equals("shield")) return "q.blocking ? 1 : 0";
+        if (type.equals("shield")) return "(q.blocking && (c.item_slot == 'main_hand' || c.item_slot == 'off_hand')) ? 1 : 0";
         if (type.equals("trident")) return "(q.can_damage_nearby_mobs || (" + USING
                 + ") || (c.item_slot == 'main_hand' && q.main_hand_item_use_duration > 0.0)) ? 1 : 0";
         String progress = type.equals("crossbow")
@@ -1753,7 +1759,8 @@ public final class BedrockPackCompiler {
                 : "math.clamp(q.item_in_use_duration, 0.0, 1.0)";
         String secondThreshold = type.equals("crossbow") ? "0.58" : "0.65";
         String finalThreshold = type.equals("crossbow") ? "1.0" : "0.9";
-        return "(q.is_using_item && q.item_remaining_use_duration(c.item_slot) > 0.0) ? (" + progress +
+        return "(c.item_slot == 'main_hand' && q.is_using_item && q.item_remaining_use_duration(c.item_slot) > 0.0"
+                + (type.equals("crossbow") ? " && !q.item_is_charged" : "") + ") ? (" + progress +
                 " >= " + finalThreshold + " ? 3 : (" + progress + " >= " + secondThreshold + " ? 2 : 1)) : 0";
     }
 
@@ -1773,8 +1780,8 @@ public final class BedrockPackCompiler {
                 JsonObject start = transform(idle.display(), context, transform(idle.display(), view + "person_righthand", null));
                 JsonObject end = transform(use.display(), context, transform(use.display(), view + "person_righthand", null));
                 if (left) { start = mirror(start); end = mirror(end); }
-                MappedTransform from = view.equals("first") ? mapFirst(start) : mapThird(start);
-                MappedTransform to = view.equals("first") ? mapFirst(end) : mapThird(end);
+                MappedTransform from = view.equals("first") ? mapFirst(start, left) : mapThird(start);
+                MappedTransform to = view.equals("first") ? mapFirst(end, left) : mapThird(end);
                 JsonObject bone = definitions.getAsJsonObject("animation.twilight." + safe + "." + view + "_person_" + hand)
                         .getAsJsonObject("bones").getAsJsonObject("bone");
                 // Only blend geometry-compatible authored poses. Use the final scale
@@ -1838,8 +1845,7 @@ public final class BedrockPackCompiler {
         JsonObject thirdRight = transform(display, "thirdperson_righthand", null);
         JsonObject thirdLeft = transform(display, "thirdperson_lefthand", thirdRight);
         definitions.add("animation.twilight." + safe + ".first_person_right", animation(mapFirst(firstRight)));
-        definitions.add("animation.twilight." + safe + ".first_person_left", animation(mapFirst(
-                mirror(firstLeft))));
+        definitions.add("animation.twilight." + safe + ".first_person_left", animation(mapFirst(mirror(firstLeft), true)));
         definitions.add("animation.twilight." + safe + ".third_person_right", animation(mapThird(thirdRight)));
         definitions.add("animation.twilight." + safe + ".third_person_left", animation(mapThird(
                 mirror(thirdLeft))));
@@ -1959,8 +1965,18 @@ public final class BedrockPackCompiler {
         for (var entry : animations.getAsJsonObject("animations").entrySet()) {
             if (!entry.getKey().endsWith(".first_person_right") && !entry.getKey().endsWith(".first_person_left")) continue;
             JsonObject view = new JsonObject();
-            view.add("rotation", numberArray(viewRotation(correction[1])));
-            view.add("position", numberArray(viewShift(correction[3], correction[2])));
+            // Tall item correction is calibrated for the right-hand camera.
+            // Reflect its local frame for the left hand, keeping the item
+            // away from the centre of the screen.
+            boolean left = entry.getKey().endsWith(".first_person_left");
+            double[] rotation = viewRotation(correction[1]);
+            double[] position = viewShift(correction[3], correction[2]);
+            if (left) {
+                rotation[1] = -rotation[1]; rotation[2] = -rotation[2];
+                position[0] = -position[0];
+            }
+            view.add("rotation", numberArray(rotation));
+            view.add("position", numberArray(position));
             view.add("scale", numberArray(correction[0], correction[0], correction[0]));
             entry.getValue().getAsJsonObject().getAsJsonObject("bones").add("bone_view", view);
         }
@@ -1988,13 +2004,19 @@ public final class BedrockPackCompiler {
     }
 
     private static MappedTransform mapFirst(JsonObject transform) {
+        return mapFirst(transform, false);
+    }
+
+    private static MappedTransform mapFirst(JsonObject transform, boolean left) {
         double[] t = vector(transform.getAsJsonArray("translation"), 0, 0, 0), r = vector(transform.getAsJsonArray("rotation"), 0, 0, 0), s = vector(transform.getAsJsonArray("scale"), 1, 1, 1);
         // Java applies translation, then rotation in its view frame. The bone frame is that frame turned by
         // FIRST_PERSON_VIEW with x mirrored, so the rotation is conjugated by the mirror (y and z signs flip).
-        Quaternion view = FIRST_PERSON_VIEW;
+        // The offhand has its own reflected hand frame, not the main-hand
+        // frame with an authored X sign change alone.
+        Quaternion view = left ? FIRST_PERSON_VIEW.mirrorX() : FIRST_PERSON_VIEW;
         Quaternion q = view.mirrorX().inverse().mul(Quaternion.axis(r[0], 1, 0, 0)).mul(Quaternion.axis(-r[1], 0, 1, 0))
                 .mul(Quaternion.axis(-r[2], 0, 0, 1));
-        double[] offset = view.inverse().rotate(new double[]{t[0] + FIRST_PERSON_OFFSET[0], t[1] + FIRST_PERSON_OFFSET[1],
+        double[] offset = view.inverse().rotate(new double[]{t[0] + (left ? -FIRST_PERSON_OFFSET[0] : FIRST_PERSON_OFFSET[0]), t[1] + FIRST_PERSON_OFFSET[1],
                 t[2] + FIRST_PERSON_OFFSET[2]});
         return new MappedTransform(new double[]{offset[0], 12.5 + offset[1], -offset[2]}, q.eulerXYZ(), s);
     }

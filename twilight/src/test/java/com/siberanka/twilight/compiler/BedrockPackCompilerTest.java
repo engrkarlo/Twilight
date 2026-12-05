@@ -1203,10 +1203,12 @@ class BedrockPackCompilerTest {
                 """);
         // Java applies the left-hand X-translation/YZ-rotation sign change
         // even when a pack explicitly supplies a left-hand display context.
-        for (String perspective : List.of("first_person", "third_person")) {
-            assertEquals(poseBone(animations, perspective + "_right"),
-                    poseBone(animations, perspective + "_left"), perspective);
-        }
+        assertEquals(poseBone(animations, "third_person_right"),
+                poseBone(animations, "third_person_left"));
+        // First-person left and right camera frames are distinct even for
+        // mirrored authored Java transforms.
+        assertNotEquals(poseBone(animations, "first_person_right"),
+                poseBone(animations, "first_person_left"));
     }
 
     @Test
@@ -2716,7 +2718,10 @@ class BedrockPackCompilerTest {
         assertEquals("bone_view", boneOf(tall[0], "bone").get("parent").getAsString());
         JsonObject right = animatedBone(tall[1], "first_person_right", "bone_view");
         assertEquals(1 + BedrockPackCompiler.TALL_SCALE_GAIN, right.getAsJsonArray("scale").get(0).getAsDouble(), 1.0e-9);
-        assertEquals(right, animatedBone(tall[1], "first_person_left", "bone_view"), "both hands share the correction");
+        JsonObject left = animatedBone(tall[1], "first_person_left", "bone_view");
+        assertEquals(right.get("scale"), left.get("scale"), "both hands share the correction scale");
+        assertEquals(-right.getAsJsonArray("position").get(0).getAsDouble(),
+                left.getAsJsonArray("position").get(0).getAsDouble(),1e-9);
         assertEquals(null, animatedBone(tall[1], "third_person_right", "bone_view"));
         assertVector(animatedBone(tall[1], "first_person_right", "bone").getAsJsonArray("scale"), 1, 1, 1);
     }

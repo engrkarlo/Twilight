@@ -37,6 +37,9 @@ final class PlayerWeaponAnimations {
     static String rewrite(String expression,Map<String,Set<String>> weapons) {
         Matcher matcher=NAME.matcher(expression);StringBuffer output=new StringBuffer();
         while(matcher.find()) {
+            // The native crossbow FSM assumes native item identity and charge
+            // lifecycle. Never enroll custom identifiers in its transitions.
+            if (matcher.group(3).equals("crossbow")) continue;
             Set<String> ids=weapons.getOrDefault(matcher.group(3),Set.of());
             if(ids.isEmpty())continue;
             String vanilla=matcher.group().replace("!=","==");
@@ -94,16 +97,20 @@ final class PlayerWeaponAnimations {
             }
         }
         if(!weapons.getOrDefault("bow",Set.of()).isEmpty())extend(third,"third_person_bow_equipped",customBow);
-        // Raise the left arm only for custom items whose authored first-person
-        // offhand model is visible; zero-scale wings/capes are never included.
-        Set<String> ordinary=new TreeSet<>(visibleOffhand);
-        ordinary.removeAll(weapons.getOrDefault("shield",Set.of()));
-        if(!ordinary.isEmpty()){
-            JsonObject arm=new JsonObject();
-            arm.addProperty("first_person_map_hold_off_hand",any("offhand",ordinary)
-                    +" && !query.blocking && !query.is_using_item && !query.is_item_name_any('slot.weapon.mainhand', 'minecraft:filled_map')");
-            first.add(arm);
+        String crossbow=any("mainhand",weapons.getOrDefault("crossbow",Set.of()));
+        if (!crossbow.equals("0.0")) {
+            String charging="("+crossbow+" && query.is_using_item && query.item_remaining_use_duration > 0.0 && !query.item_is_charged)";
+            String charged="("+crossbow+" && !query.is_using_item && query.item_is_charged)";
+            extend(first,"first_person_crossbow_equipped",charging);
+            append(third,"third_person_crossbow_equipped",charging);
+            append(third,"crossbow_hold",charged);
         }
+        // A map pose is not a generic offhand pose. It moves the hand across
+        // the camera and interferes with shield/bow/crossbow animation.
+        // Ordinary custom offhand attachables use their own hand binding.
+    }
+    private static void append(JsonArray animations,String name,String condition) {
+        JsonObject entry=new JsonObject(); entry.addProperty(name,condition); animations.add(entry);
     }
     private static void extend(JsonArray animations,String name,String condition) {
         for(JsonElement e:animations)if(e.isJsonObject()&&e.getAsJsonObject().has(name)){

@@ -70,7 +70,10 @@ final class NativeWeaponRig {
             }
         }
         if(!parent.has("binding"))throw new IllegalArgumentException("Spear geometry has no hand binding");
-        bones.add(parent);
+        JsonArray ordered = new JsonArray();
+        ordered.add(parent);
+        for (JsonElement element : bones) ordered.add(element);
+        geometry.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().add("bones", ordered);
     }
 
     /** Retain authored grip animations, applying only the native charge/jab delta to their wrapper. */
@@ -78,12 +81,14 @@ final class NativeWeaponRig {
         JsonObject d=desc(attachable);
         JsonObject aliases=d.getAsJsonObject("animations");
         JsonArray active=d.getAsJsonObject("scripts").getAsJsonArray("animate");
-        aliases.addProperty("held","controller.animation.spear.held");
+        // Use direct view-specific deltas; the native controller can keep an
+        // outdated view state when the player switches cameras or slots.
         aliases.addProperty("held_first_person","animation.twilight."+safe+".spear_first_delta");
         aliases.addProperty("held_third_person","animation.twilight."+safe+".spear_third_delta");
         aliases.addProperty("hit_controller","controller.animation.spear.hit");
         aliases.addProperty("hit","animation.spear.hit");
-        JsonObject held=new JsonObject();held.addProperty("held","c.item_slot == 'main_hand'");active.add(held);
+        JsonObject first=new JsonObject();first.addProperty("held_first_person","c.item_slot == 'main_hand' && c.is_first_person");active.add(first);
+        JsonObject third=new JsonObject();third.addProperty("held_third_person","c.item_slot == 'main_hand' && !c.is_first_person");active.add(third);
         JsonObject hit=new JsonObject();hit.addProperty("hit_controller","c.item_slot == 'main_hand'");active.add(hit);
         JsonObject sounds=new JsonObject();sounds.addProperty("hit","item.spear.hit");d.add("sound_effects",sounds);
         JsonObject definitions=poses.getAsJsonObject("animations");

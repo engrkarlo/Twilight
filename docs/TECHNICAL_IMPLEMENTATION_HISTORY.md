@@ -37,7 +37,7 @@ The compiler now resolves supported inventory, hand and fixed-display models sep
 
 Texture-based spears such as Stellarity's Shulker Spear use Bedrock's built-in spear mesh and held/hit controllers. Fully authored 3D spears now use those same native state controllers, but retain the source model and calibrated grip. Their static native texture-mesh offsets are removed only for authored custom spears. A child shaft bone receives native roll motion without moving the grip.
 
-The spear component bridge fills missing sustained-use and kinetic conditions in Twilight's Geyser item definitions, allowing long presses and cooldowns to use the native spear behavior. It keeps custom item identities and does not swap inventory packets to vanilla spears. It uses a standard Java Map across Geyser's relocated registry boundary. SMC-Spear was inspected as a reference for behavior; its implementation and assets are not included.
+The spear component bridge fills missing sustained-use and kinetic conditions in Twilight's Geyser item definitions, allowing long presses and cooldowns to use the native spear behavior. It keeps custom item identities and does not swap inventory packets to vanilla spears. It uses a standard Java Map across Geyser's relocated registry boundary.
 
 Earlier custom timers and guessed action poses were replaced by native state progression. The final 3D spear fix was confirmed working by the server owner after Build #46.
 
@@ -47,11 +47,8 @@ Compatible meshes use the native held/raise/Riptide controller; models with dist
 
 The final direction correction was confirmed working in live testing. Unusual geometry, Loyalty rope and projectile glint still need separate checks.
 
-### Fishing rods
 
-Custom rods retain their cast mapping and get explicit Cast/Reel touch buttons using the existing network layer. Native line drawing for custom item identifiers and the custom bow touch crosshair are not fully resolved.
-
-Main files: `BedrockPackCompiler`, `NativeWeaponRig`, `PlayerWeaponAnimations`, `SpearComponentsBridge`, `TridentProjectiles`, `TridentProjectileBridge`, `FishingRodButtons`.
+Main files: `BedrockPackCompiler`, `NativeWeaponRig`, `PlayerWeaponAnimations`, `SpearComponentsBridge`, `TridentProjectiles`, `TridentProjectileBridge`,
 
 ## Equipment and offhand cosmetics
 
@@ -84,8 +81,6 @@ Main files: `PackTextureOptimizer`, `TextureSet`, `EquipmentAnimation`, `Emissiv
 The startup process now tolerates an absent first-start pack and rebuilds when the deployed pack is missing. Mob and projectile catalogs are compared with the registered startup catalogs; changes require a full Geyser restart rather than late registration. Existing strict validation and deployment rules still apply.
 
 Use the [setup guide](DATAPACK_DISCOVERY.md) for settings and instructions. The PR's build workflow runs on pushes, executes the test suite, creates checksums and uploads artifacts.
-
-Build #46 completed successfully. The server owner confirmed the custom trident direction and spear animation fixes, and earlier reported working custom blocks and mob variants. Other weapon cases, mounted equipment, frame interaction, animated armor, emissive rendering and specific client/proxy configurations require individual verification. Automated tests check generated models, mappings, poses, state selection, packet compatibility and config migration; they cannot replace live rendering tests.
 
 Known limits include dynamic macros and arbitrary Animated Java rigs, exact multipart UV/random variation, unsupported mob UV layouts, the 25 biome appearance slots, native fishing line and touch HUD restrictions, and local-Paper-only mob variant/projectile lookup. See the [changelog](../CHANGELOG.md#unreleased--datapack-discovery-pr-1) for all development commits, including superseded fixes.
 

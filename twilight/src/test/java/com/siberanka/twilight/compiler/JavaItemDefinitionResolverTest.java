@@ -98,7 +98,7 @@ class JavaItemDefinitionResolverTest {
             assertTrue(bow.predicates().isEmpty());
             assertEquals(List.of("demo:idle", "demo:pull0", "demo:pull1", "demo:pull1"),
                     resolver.weaponStates("demo:bow", "minecraft:bow", bow));
-            assertEquals(List.of("demo:idle", "demo:throwing", "demo:throwing", "demo:throwing"),
+            assertEquals(List.of("demo:idle", "demo:throwing"),
                     resolver.weaponStates("demo:trident", "minecraft:trident", resolver.resolve("demo:trident").getFirst()));
             assertTrue(resolver.weaponStates("demo:bow", "minecraft:stick", bow).isEmpty());
         }

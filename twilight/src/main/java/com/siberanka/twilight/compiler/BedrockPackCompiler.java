@@ -264,6 +264,7 @@ public final class BedrockPackCompiler {
         Set<String> emitted = new HashSet<>();
         // Wings texture path -> the elytra items that wear it (items Geyser sends to Bedrock as the vanilla elytra).
         Map<String, List<String>> gliderWings = new java.util.TreeMap<>();
+        TridentProjectiles projectiles = new TridentProjectiles();
         for (ItemCandidate candidate : candidates) {
             TextureSet.MISSING_FILES.get().clear();
             flushAnimationNotes(notices);
@@ -352,7 +353,9 @@ public final class BedrockPackCompiler {
                         packFiles.put("models/entity/geometry." + stateSafe + ".geo.json",
                                 jsonBytes(geometry(stateSafe, stateModel, atlas, bounds)));
                         packFiles.put("animations/" + stateSafe + ".animation.json",
-                                jsonBytes(animations(stateSafe, stateModel, false, drawKind(candidate.baseItem()))));
+                                jsonBytes(dynamicWeapon.type().equals("trident") && state > 0
+                                        ? tridentUseAnimations(stateSafe, dynamicWeapon.states().getFirst(), stateModel)
+                                        : animations(stateSafe, stateModel, false, drawKind(candidate.baseItem()))));
                     }
                     packFiles.put("render_controllers/" + safe + ".render_controllers.json",
                             jsonBytes(dynamicRenderController(safe, dynamicWeapon.states().size())));
@@ -457,6 +460,18 @@ public final class BedrockPackCompiler {
                     // Providers often give the item another model file than the block, with the same shape and art.
                     itemModels.putIfAbsent(CustomBlockCompiler.signature(resources, model), identifier);
                 }
+                if (candidate.baseItem().equals("minecraft:trident") && customSelector && candidate.predicates().isEmpty()) {
+                    try {
+                        ResolvedJavaModel flight = dynamicWeapon != null ? dynamicWeapon.states().getFirst() : model;
+                        if (flight.isThreeDimensional()) {
+                            TextureSet flightAtlas = TextureSet.atlas(resources, List.copyOf(usedTextures(flight)), vanillaAssets);
+                            projectiles.add(candidate, safe, geometry(safe + "_flight", flight, flightAtlas, geometryBounds(flight)),
+                                    flightAtlas.png());
+                        }
+                    } catch (IOException | RuntimeException unavailable) {
+                        notices.add("trident projectile " + candidate.mappingModel() + ": " + unavailable.getMessage());
+                    }
+                }
                 converted++;
                 if (!TextureSet.MISSING_FILES.get().isEmpty()) {
                     notices.add(candidate.baseItem() + " -> " + candidate.visualModels() + ": textures that exist in no pack "
@@ -529,6 +544,7 @@ public final class BedrockPackCompiler {
             }
         }
         var bedrockReference = new BedrockReference(dataDirectory.resolve("cache/bedrock-reference"), config.downloadVanillaAssets());
+        projectiles.write(bedrockReference, packFiles, notices);
         var mobTextures = entityTextures ? new MobTextureCompiler(resources,bedrockReference,vanillaAssets,packFiles,notices).compile()
                 : new MobTextureCompiler.Result(0,List.of(),List.of());
         var mobVariants = entityTextures && entityTextureVariants
@@ -919,7 +935,8 @@ public final class BedrockPackCompiler {
         String type = weaponType(candidate.baseItem());
         if (type == null || candidate.nativeStateModels().size() < 2) return null;
         List<ResolvedJavaModel> states = new ArrayList<>(4);
-        for (String stateModel : candidate.nativeStateModels().stream().limit(4).toList()) {
+        int stateCount = type.equals("trident") ? 2 : 4;
+        for (String stateModel : candidate.nativeStateModels().stream().limit(stateCount).toList()) {
             ResolvedJavaModel state;
             try { state = resolver.resolve(stateModel); }
             catch (JavaModelResolver.MissingModelException missing) {
@@ -932,7 +949,7 @@ public final class BedrockPackCompiler {
             }
             states.add(weaponGeometry(state, displays, resources, vanilla));
         }
-        while (states.size() < 4) states.add(states.getLast());
+        while (states.size() < stateCount) states.add(states.getLast());
         return new DynamicWeapon(type, List.copyOf(states));
     }
 
@@ -1097,7 +1114,14 @@ public final class BedrockPackCompiler {
                 double angle = rotation.has("angle") ? rotation.get("angle").getAsDouble() : 0;
                 String axis = rotation.has("axis") ? rotation.get("axis").getAsString() : "y";
                 cube.add("pivot", numberArray(pivot[0] - 8, pivot[1], 8 - pivot[2]));
-                cube.add("rotation", switch (axis) {
+                if (modernElementRotation(rotation)) {
+                    // Java rotationXYZ, conjugated by the Z reflection of the cube coordinates.
+                    // Bedrock cube Euler order applies X, then Y, then Z.
+                    double[] r = modernAngles(rotation);
+                    Quaternion converted = Quaternion.axis(-r[0], 1, 0, 0)
+                            .mul(Quaternion.axis(-r[1], 0, 1, 0)).mul(Quaternion.axis(r[2], 0, 0, 1));
+                    cube.add("rotation", numberArray(converted.eulerXYZ()));
+                } else cube.add("rotation", switch (axis) {
                     case "x" -> numberArray(angle, 0, 0);
                     case "z" -> numberArray(0, 0, -angle);
                     default -> numberArray(0, -angle, 0);
@@ -1404,6 +1428,8 @@ public final class BedrockPackCompiler {
         JsonObject scripts = new JsonObject();
         JsonArray preAnimation = new JsonArray();
         preAnimation.add("v.twilight_model_index = " + dynamicStateExpression(type) + ";");
+        if (type.equals("trident")) preAnimation.add("v.twilight_trident_charge = q.can_damage_nearby_mobs ? 1.0 : "
+                + "math.clamp(q.item_in_use_duration * 2.0, 0.0, 1.0);");
         scripts.add("pre_animation", preAnimation);
         JsonArray animate = new JsonArray();
         for (int state = 0; state < stateCount; state++) {
@@ -1456,7 +1482,8 @@ public final class BedrockPackCompiler {
     }
 
     private static String dynamicStateExpression(String type) {
-        if (type.equals("trident")) return "(" + USING + ") ? 1 : 0";
+        if (type.equals("trident")) return "(q.can_damage_nearby_mobs || (" + USING
+                + ") || (c.item_slot == 'main_hand' && q.main_hand_item_use_duration > 0.0)) ? 1 : 0";
         String progress = type.equals("crossbow")
                 ? "math.clamp((q.main_hand_item_max_duration - q.main_hand_item_use_duration) / math.max(1.0, q.main_hand_item_max_duration), 0.0, 1.0)"
                 : "math.clamp(q.item_in_use_duration, 0.0, 1.0)";
@@ -1464,6 +1491,50 @@ public final class BedrockPackCompiler {
         String finalThreshold = type.equals("crossbow") ? "1.0" : "0.9";
         return "(q.is_using_item && q.item_remaining_use_duration(c.item_slot) > 0.0) ? (" + progress +
                 " >= " + finalThreshold + " ? 3 : (" + progress + " >= " + secondThreshold + " ? 2 : 1)) : 0";
+    }
+
+    /**
+     * Trident use raises the authored held pose towards the authored throwing pose.
+     * Use shortest-arc Euler interpolation and a small fully charged shake; the
+     * item remains driven by the real client use duration, not a server timer.
+     */
+    static JsonObject tridentUseAnimations(String safe, ResolvedJavaModel idle, ResolvedJavaModel use) {
+        JsonObject result = animations(safe, use, false);
+        if (!idle.parts().isEmpty() || !use.parts().isEmpty()) return result;
+        JsonObject definitions = result.getAsJsonObject("animations");
+        for (String hand : List.of("right", "left")) {
+            boolean left = hand.equals("left");
+            for (String view : List.of("first", "third")) {
+                String context = view + "person_" + hand + "hand";
+                JsonObject start = transform(idle.display(), context, transform(idle.display(), view + "person_righthand", null));
+                JsonObject end = transform(use.display(), context, transform(use.display(), view + "person_righthand", null));
+                if (left) { start = mirror(start); end = mirror(end); }
+                MappedTransform from = view.equals("first") ? mapFirst(start) : mapThird(start);
+                MappedTransform to = view.equals("first") ? mapFirst(end) : mapThird(end);
+                JsonObject bone = definitions.getAsJsonObject("animation.twilight." + safe + "." + view + "_person_" + hand)
+                        .getAsJsonObject("bones").getAsJsonObject("bone");
+                // Only blend geometry-compatible authored poses. Use the final scale
+                // immediately if the source has different meshes.
+                if (java.util.Objects.equals(idle.elements(), use.elements())) {
+                    bone.add("position", chargeVector(from.position(), to.position(), false, view.equals("first")));
+                    bone.add("rotation", chargeVector(from.rotation(), to.rotation(), true, false));
+                    bone.add("scale", chargeVector(from.scale(), to.scale(), false, false));
+                }
+            }
+        }
+        return result;
+    }
+
+    static JsonArray chargeVector(double[] from, double[] to, boolean angle, boolean shake) {
+        JsonArray result = new JsonArray();
+        for (int i = 0; i < 3; i++) {
+            double delta = to[i] - from[i];
+            if (angle) delta = ((delta + 180) % 360 + 360) % 360 - 180;
+            String value = "(" + from[i] + " + (" + delta + ") * v.twilight_trident_charge)";
+            if (shake && i == 1) value += " + (v.twilight_trident_charge >= 1.0 ? math.sin(q.life_time * 468.0) * 0.08 : 0.0)";
+            result.add(value);
+        }
+        return result;
     }
 
     private static JsonObject animations(String safe, ResolvedJavaModel model, boolean tallView) {
@@ -1705,6 +1776,15 @@ public final class BedrockPackCompiler {
         result.add("rotation", numberArray(r[0], -r[1], -r[2])); result.add("translation", numberArray(-t[0], t[1], t[2])); return result;
     }
 
+    static boolean modernElementRotation(JsonObject rotation) {
+        return rotation != null && !rotation.has("axis") && (rotation.has("x") || rotation.has("y") || rotation.has("z"));
+    }
+    static double[] modernAngles(JsonObject rotation) {
+        return new double[]{rotation.has("x") ? rotation.get("x").getAsDouble() : 0,
+                rotation.has("y") ? rotation.get("y").getAsDouble() : 0,
+                rotation.has("z") ? rotation.get("z").getAsDouble() : 0};
+    }
+
     private static GeometryBounds geometryBounds(ResolvedJavaModel model) throws IOException {
         GeometryBounds bounds = GeometryBounds.empty();
         for (JsonElement elementValue : geometryElements(model)) {
@@ -1719,12 +1799,21 @@ public final class BedrockPackCompiler {
             String axis = rotation != null && rotation.has("axis")
                     ? rotation.get("axis").getAsString() : "y";
             double cosine = Math.cos(angle), sine = Math.sin(angle);
+            Quaternion modern = null;
+            if (modernElementRotation(rotation)) {
+                double[] r = modernAngles(rotation);
+                modern = Quaternion.axis(r[0], 1, 0, 0).mul(Quaternion.axis(r[1], 0, 1, 0))
+                        .mul(Quaternion.axis(r[2], 0, 0, 1));
+            }
             for (int mask = 0; mask < 8; mask++) {
                 double x = ((mask & 1) == 0 ? from[0] : to[0]) - pivot[0];
                 double y = ((mask & 2) == 0 ? from[1] : to[1]) - pivot[1];
                 double z = ((mask & 4) == 0 ? from[2] : to[2]) - pivot[2];
                 double rotatedX = x, rotatedY = y, rotatedZ = z;
-                switch (axis) {
+                if (modern != null) {
+                    double[] r = modern.rotate(new double[]{x, y, z});
+                    rotatedX = r[0]; rotatedY = r[1]; rotatedZ = r[2];
+                } else switch (axis) {
                     case "x" -> {
                         rotatedY = y * cosine - z * sine;
                         rotatedZ = y * sine + z * cosine;

@@ -75,6 +75,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.display.GeyserRiderNames riderNames;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
     private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
+    private com.siberanka.twilight.integration.mob.TridentProjectileBridge tridentProjectiles;
     private com.siberanka.twilight.integration.proxy.ProxyPackChannel proxyChannel;
     /** The custom items this server shows in item displays; only they (and model bones) get display models. */
     private com.siberanka.twilight.integration.display.DisplayedItems displayedItems;
@@ -563,6 +564,11 @@ public final class TwilightPlugin extends JavaPlugin {
                     getLogger().log(Level.WARNING, "Native mob skin selection unavailable for this Geyser build.", failure);
                 }
             }
+            try {
+                tridentProjectiles = com.siberanka.twilight.integration.mob.TridentProjectileBridge.start(this, servedPack());
+            } catch (Exception | LinkageError failure) {
+                getLogger().log(Level.WARNING, "Custom trident projectile rendering unavailable.", failure);
+            }
             if (config.bedrockBiomeMatching()) {
                 try {
                     var resender = new com.siberanka.twilight.integration.world.ChunkResender(this);
@@ -732,6 +738,10 @@ public final class TwilightPlugin extends JavaPlugin {
         if (riderNames != null) {
             try { riderNames.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the rider name rule", failure); }
+        }
+        if (tridentProjectiles != null) {
+            try { tridentProjectiles.close(); }
+            catch (RuntimeException | LinkageError failure) { getLogger().log(Level.WARNING, "Could not close trident projectile bridge", failure); }
         }
         if (mobSkins != null) {
             try { mobSkins.close(); } catch (RuntimeException | LinkageError failure) { getLogger().log(Level.WARNING, "Could not close mob skin selection", failure); }

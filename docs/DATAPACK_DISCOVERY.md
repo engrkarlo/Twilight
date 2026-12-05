@@ -41,3 +41,7 @@ The live server jar (dad26db) removed `VanillaEntityType.Builder.build(boolean)`
 ### Held-context rendering
 
 Root display-context selects now resolve the first-person hand model independently of the inventory and fixed display model. This preserves authored volumetric weapons such as the Fluffy Hammer instead of extruding their inventory icons. Dynamic bow/crossbow states now include their first-person draw pose; tridents retain the authored use-state transform and GUI artwork. The thrown projectile entity, different geometry for individual hand/view contexts, and Bedrock HUD aiming behavior still require separate validation or implementation.
+
+### Trident pipeline
+
+Tridents preserve GUI/fixed art, authored held/throwing models, modern XYZ element rotation, and a two-state client attachable with use-progress pose blending for identical meshes. The optional projectile catalog is generated from the actual trident selectors and resting geometry, uses the pinned native thrown-trident client definition, and selects per projectile from its real Paper item stack (not the shooter's currently held item). No server combat, Loyalty, pickup, Riptide or datapack behavior is replaced. The native thrown-trident special renderer, rope/glint, perspective alignment and touch HUD must still be validated in a live Bedrock client; Folia and proxy-only projectile selection are not implemented.

@@ -105,8 +105,8 @@ final class JavaItemDefinitionResolver {
         String rest = resting.stream().filter(v -> v.predicates().isEmpty() && v.visualModels().size() == 1)
                 .map(Variant::visualModel).findFirst().orElse(idle.visualModel());
         states.add(rest);
-        double[] samples = baseItem.equals("minecraft:crossbow") ? new double[]{0, .58, 1}
-                : new double[]{0, .65, .9};
+        double[] samples = baseItem.equals("minecraft:trident") ? new double[]{0}
+                : baseItem.equals("minecraft:crossbow") ? new double[]{0, .58, 1} : new double[]{0, .65, .9};
         for (double sample : samples) {
             JsonObject chosen = active;
             if (namespaced(active, "type", "").equals("minecraft:range_dispatch")) {

@@ -346,6 +346,18 @@ public final class BedrockPackCompiler {
                     packFiles.put("attachables/" + safe + ".json",
                             jsonBytes(dynamicWeaponAttachable(identifier, safe, texturePath, dynamicWeapon.type(),
                                     dynamicWeapon.states().size())));
+                    // Runtime weapon states are for hands. Frames, dropped items and
+                    // item displays still need the resting model under the same item identifier.
+                    ResolvedJavaModel resting = dynamicWeapon.states().getFirst();
+                    if (itemDisplays && (displayed(candidate, displayedItems) || displayedFlat(candidate, displayedItems))) {
+                        if (resting.isThreeDimensional()) {
+                            displays.add(identifier, geometry(safe, resting, atlas, geometryBounds(resting)), atlas.png(),
+                                    resting.renderParts().stream().map(ResolvedJavaModel::display).toList(),
+                                    oneSided(resting), atlas.animation());
+                        } else {
+                            flatDisplay(displayModels, identifier, resting, displays, candidate, notices);
+                        }
+                    }
                     if (dynamicWeapon.states().stream().anyMatch(ResolvedJavaModel::isThreeDimensional)) threeDimensional++;
                 } else if (model.isThreeDimensional() || customFlat) {
                     Set<String> usedTextures = usedTextures(model);

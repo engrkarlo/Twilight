@@ -1276,6 +1276,9 @@ class BedrockPackCompilerTest {
                     .getAsJsonObject("description").getAsJsonObject("scripts");
             assertTrue(scripts.getAsJsonArray("pre_animation").get(0).getAsString().contains("twilight_model_index"));
             assertTrue(scripts.getAsJsonArray("animate").size() >= 20);
+            JsonObject index = read(zip, "twilight/display-index-v3.json");
+            assertEquals(1, index.getAsJsonObject("variants").size(),
+                    "a weapon with dynamic states must retain its resting display model");
         }
     }
 

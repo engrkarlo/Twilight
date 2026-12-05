@@ -72,7 +72,22 @@ public final class HorseArmorSlots {
                         }
                         if (template != null) break;
                     }
-                    if (template != null) {
+                    // b1318 wraps each item in {slotItem:{Name:..., Aux:32767}}.
+                    // Only extend a slot with an actual vanilla horse armor entry.
+                    NbtMap nested = all.stream().filter(item -> item.get("slotItem") instanceof NbtMap inner
+                            && VANILLA.contains(inner.get("Name"))).findFirst().orElse(null);
+                    if (nested != null) {
+                        NbtMap inner = nested.getCompound("slotItem");
+                        for (String id : new TreeSet<>(custom)) {
+                            if (all.stream().noneMatch(item -> item.get("slotItem") instanceof NbtMap slot
+                                    && id.equals(slot.get("Name")))) {
+                                all.add(nested.toBuilder().putCompound("slotItem",
+                                        inner.toBuilder().putString("Name", id).build()).build());
+                                changed = true;
+                            }
+                        }
+                        if (changed) builder.putList(entry.getKey(), NbtType.COMPOUND, all);
+                    } else if (template != null) {
                         final String name = field;
                         for (String id : new TreeSet<>(custom)) {
                             if (all.stream().noneMatch(item -> id.equals(item.get(name)))) {

@@ -70,6 +70,7 @@ public final class TwilightPlugin extends JavaPlugin {
     /** Sends Bedrock players the pack deployed when they join; null when Geyser's start-up pack is all there is. */
     private com.siberanka.twilight.integration.pack.LivePacks livePacks;
     private com.siberanka.twilight.integration.text.GeyserTextLayoutBridge textBridge;
+    private com.siberanka.twilight.dialog.GeyserDialogBridge dialogBridge;
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
     private com.siberanka.twilight.integration.display.GeyserRiderNames riderNames;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
@@ -595,6 +596,10 @@ public final class TwilightPlugin extends JavaPlugin {
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Loading protection is unavailable for this Geyser build.", failure);
             }
+            if (getConfig().getBoolean("dialogs.enabled", false) && livePacks != null) {
+                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this,livePacks::dialogs,getLogger()); }
+                catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Graphical dialogs unavailable; using native Geyser forms.",failure);}
+            }
             if (config.javaTextLayout()) {
                 try {
                     textBridge = livePacks == null
@@ -763,6 +768,7 @@ public final class TwilightPlugin extends JavaPlugin {
             try { biomeBridge.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close biome matching", failure); }
         }
+        if(dialogBridge!=null)dialogBridge.close();
         if (textBridge != null) {
             try { textBridge.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close text layout", failure); }
@@ -874,6 +880,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
+                        + "|graphical-dialogs=" + getConfig().getBoolean("dialogs.enabled",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
@@ -909,6 +916,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
+                                .withGraphicalDialogs(getConfig().getBoolean("dialogs.enabled",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -928,6 +936,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
+                                .withGraphicalDialogs(getConfig().getBoolean("dialogs.enabled",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);

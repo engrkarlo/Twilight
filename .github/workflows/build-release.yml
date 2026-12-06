@@ -3,7 +3,7 @@ name: Build and Release
 on:
   workflow_dispatch:
   push:
-    branches: [datapack-discovery]
+    branches: [datapack-discovery, 'feat/dialog-support']
 
 permissions:
   contents: read

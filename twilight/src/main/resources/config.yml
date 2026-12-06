@@ -26,6 +26,11 @@ generation:
   # Inventory sprite icons and glyphs are not resized. Rebuild after changing.
   max-animated-texture-frame: 0
 
+# Experimental graphical Java dialogs. Rebuild, restart and reconnect after enabling.
+# Ordinary dialogs and unsupported layouts keep Geyser's native forms.
+dialogs:
+  enabled: false
+
 models:
   # How ModelEngine and BetterModel models reach Bedrock players.
   #   auto:    every model that converts fully is one Bedrock custom entity (animations run on the player's device,

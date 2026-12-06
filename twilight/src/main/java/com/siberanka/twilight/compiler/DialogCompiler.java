@@ -1,0 +1,99 @@
+/* Copyright (c) 2026 siberanka. Twilight License, see LICENSE. */
+package com.siberanka.twilight.compiler;
+
+import com.google.gson.*;
+import com.siberanka.twilight.dialog.DialogCatalog;
+import com.siberanka.twilight.source.ResourceIndex;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.util.*;
+import javax.imageio.ImageIO;
+
+/** Extract the source bitmap cells directly, so large and offset Java glyphs are not constrained by Bedrock font pages. */
+final class DialogCompiler {
+    private static final int MAX_GLYPHS=4096;
+    private static final long MAX_PIXELS=16_777_216;
+    private static final String PREFIX="textures/twilight/dialog/";
+    private DialogCompiler(){}
+    static int compile(ResourceIndex resources,Map<String,byte[]> files,List<String> notices) {
+        if(files.containsKey("ui/server_form.json")){notices.add("graphical dialogs: existing server_form override; native fallback");return 0;}
+        Map<String,byte[]> staged=new LinkedHashMap<>();
+        JsonObject fonts=new JsonObject();
+        int count=0;long pixels=0;
+        try {
+            for(String path:new TreeSet<>(resources.paths())){
+                if(!path.matches("assets/[^/]+/font/.+\\.json")||path.startsWith("assets/minecraft/font/"))continue;
+                var asset=resources.find(path).orElseThrow();
+                if(asset.size()>2_000_000)continue;
+                JsonObject root=JsonParser.parseString(asset.readUtf8()).getAsJsonObject();
+                if(!root.has("providers"))continue;
+                JsonObject font=new JsonObject();
+                String id=path.substring(7,path.indexOf('/',7))+":"+path.substring(path.indexOf("/font/")+6,path.length()-5);
+                for(JsonElement entry:root.getAsJsonArray("providers")){
+                    if(!entry.isJsonObject())continue;
+                    JsonObject p=entry.getAsJsonObject();
+                    if(!p.has("type"))continue;
+                    String type=p.get("type").getAsString().replace("minecraft:","");
+                    if(type.equals("space")){
+                        for(var a:p.getAsJsonObject("advances").entrySet()){
+                            if(a.getKey().codePointCount(0,a.getKey().length())!=1)continue;
+                            float advance=a.getValue().getAsFloat();
+                            if(!Float.isFinite(advance)||Math.abs(advance)>2048)continue;
+                            String key=Integer.toString(a.getKey().codePointAt(0));
+                            if(!font.has(key)){JsonObject g=new JsonObject();g.addProperty("advance",advance);font.add(key,g);}
+                        }
+                        continue;
+                    }
+                    if(!type.equals("bitmap")||!p.has("chars")||!p.has("file"))continue;
+                    String[] ref=p.get("file").getAsString().split(":",2);
+                    String texture=ref.length==2?"assets/"+ref[0]+"/textures/"+ref[1]:"assets/minecraft/textures/"+ref[0];
+                    var imageAsset=resources.find(texture).orElse(null);
+                    if(imageAsset==null||imageAsset.size()>4_000_000)continue;
+                    byte[] png=imageAsset.readBytes();
+                    if(png.length<24||png[0]!=(byte)137||png[1]!=80||png[2]!=78||png[3]!=71)continue;
+                    int iw=ByteBuffer.wrap(png).getInt(16),ih=ByteBuffer.wrap(png).getInt(20);
+                    if(iw<1||ih<1||iw>2048||ih>2048)continue;
+                    JsonArray rows=p.getAsJsonArray("chars");if(rows.isEmpty())continue;
+                    int[] first=rows.get(0).getAsString().codePoints().toArray();
+                    int columns=first.length;
+                    if(columns<1||iw%columns!=0||ih%rows.size()!=0)continue;
+                    int cw=iw/columns,ch=ih/rows.size(),h=p.has("height")?p.get("height").getAsInt():8;
+                    int ascent=p.has("ascent")?p.get("ascent").getAsInt():h;
+                    if(h<1||h>256||Math.abs((long)ascent)>512||Math.round(cw*(float)h/ch)>256)continue;
+                    BufferedImage image=ImageIO.read(new ByteArrayInputStream(png));if(image==null)continue;
+                    for(int row=0;row<rows.size();row++){
+                        int[] cps=rows.get(row).getAsString().codePoints().toArray();if(cps.length!=columns)continue;
+                        for(int col=0;col<columns;col++){
+                            int cp=cps[col];String key=Integer.toString(cp);if(cp==0||font.has(key))continue;
+                            int ink=0;
+                            for(int x=0;x<cw;x++)for(int yy=0;yy<ch;yy++)
+                                if((image.getRGB(col*cw+x,row*ch+yy)>>>24)!=0)ink=Math.max(ink,x+1);
+                            if(++count>MAX_GLYPHS||(pixels+=(long)cw*ch)>MAX_PIXELS)throw new IOException("dialog glyph budget exceeded");
+                            JsonObject g=new JsonObject();
+                            g.addProperty("advance",Math.round(ink*(float)h/ch)+1);
+                            if(ink>0){
+                                String out=PREFIX+String.format(Locale.ROOT,"g%04d",count);
+                                g.addProperty("texture",out);g.addProperty("width",Math.max(1,Math.round(cw*(float)h/ch)));
+                                g.addProperty("height",h);g.addProperty("ascent",ascent);
+                                staged.put(out+".png",TextureSet.png(image.getSubimage(col*cw,row*ch,cw,ch)));
+                            }
+                            font.add(key,g);
+                        }
+                    }
+                }
+                if(!font.isEmpty())fonts.add(id,font);
+            }
+            if(staged.isEmpty())return 0;
+            JsonObject catalog=new JsonObject();catalog.addProperty("format",1);catalog.add("fonts",fonts);
+            staged.put(DialogCatalog.PATH,BedrockPackCompiler.jsonBytes(catalog));
+            staged.put("ui/server_form.json",BedrockPackCompiler.jsonBytes(DialogJsonUi.build()));
+            files.putAll(staged);
+            notices.add("graphical dialog glyphs: "+count+" (experimental JSON UI)");
+            return count;
+        }catch(IOException|RuntimeException failure){
+            notices.add("graphical dialogs unavailable: "+failure.getMessage()+"; keeping native forms");
+            return 0;
+        }
+    }
+}

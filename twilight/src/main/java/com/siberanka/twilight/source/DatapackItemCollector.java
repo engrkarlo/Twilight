@@ -24,11 +24,16 @@ public final class DatapackItemCollector {
     private final Map<String, Set<String>> displayCarriers = new TreeMap<>();
     private final Map<String,Set<String>> familyCarriers=new TreeMap<>(), familyModels=new TreeMap<>();
     private final Map<String,JsonObject> useComponents=new TreeMap<>();
-    private static final Pattern STORAGE_MODEL=Pattern.compile("\\bdata modify storage [a-z0-9_.:/-]+ model set value [\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
+    private static final Pattern STORAGE_MODEL=Pattern.compile("\\bdata modify storage [a-z0-9_.:/-]+ (?:[a-zA-Z0-9_-]+\\.)*model set value [\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
     private final Set<BlockModel> blockModels = new LinkedHashSet<>();
     private final Set<String> entityHeads = new TreeSet<>();
     private static final Pattern MODEL_REFERENCE=Pattern.compile("[\"']?(?:minecraft:)?(?:item_model|model)[\"']?\\s*[:=]\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
     private final Set<String> referencedModels=new TreeSet<>();
+    private final Map<String,Optional<JsonElement>> lootCache=new HashMap<>();
+    private final Set<String> activeLoot=new HashSet<>();
+    private int lootExpansions;
+    private long lootBytes;
+    private static final int MAX_LOOT_EXPANSIONS=16384;
     private final MacroDisplayDiscovery macroDisplays=new MacroDisplayDiscovery();
     private final ResourceIndex resources;
     private final Map<String, CustomItemDescriptor> items = new TreeMap<>();
@@ -185,8 +190,19 @@ public final class DatapackItemCollector {
         for (String key : List.of("functions", "modifier", "modifiers"))
             components(object.get(key), modifiers, new HashSet<>(), depth + 1);
         modifiers.addAll(inherited); // entry modifiers run before pool/table modifiers
+        String kind=qualify(string(object,"type"));
+        if("minecraft:loot_table".equals(kind)){
+            JsonElement target=object.get("value");
+            if(target==null)target=object.get("name");
+            if(target!=null&&target.isJsonObject()){
+                visit(target,modifiers,path,depth+1);
+            }else if(target!=null&&target.isJsonPrimitive()&&target.getAsJsonPrimitive().isString()){
+                visitLoot(target.getAsString(),modifiers,path,depth+1);
+            }
+            return;
+        }
         String base = null;
-        if ("minecraft:item".equals(qualify(string(object, "type")))) base = string(object, "name");
+        if ("minecraft:item".equals(kind)) base = string(object, "name");
         if (base == null && object.has("components")) {
             base = string(object, "id");
             if (base == null) base = string(object, "item");
@@ -206,13 +222,51 @@ public final class DatapackItemCollector {
                 String qualifiedBase=qualify(base), qualifiedModel=qualify(model);
                 add(qualifiedBase, qualifiedModel, equipment, path);
                 if(items.containsKey(qualifiedBase+"|"+qualifiedModel))
-                    rememberUse(qualifiedBase,qualifiedModel,all);
+                    {
+                        List<JsonObject> variantComponents=new ArrayList<>();
+                        variantComponents.add(component);
+                        // The outermost loot modifiers run after inner loot tables.
+                        for(int i=all.size()-1;i>=0;i--)if(all.get(i)!=component)variantComponents.add(all.get(i));
+                        rememberUse(qualifiedBase,qualifiedModel,variantComponents);
+                    }
             }
         }
         for (var entry : object.entrySet()) {
             if (Set.of("components", "functions", "modifier", "modifiers").contains(entry.getKey())) continue;
             visit(entry.getValue(), modifiers, path, depth + 1);
         }
+    }
+
+    /** Follow literal nested loot references; never evaluate conditions or execute loot generation. */
+    private void visitLoot(String name,List<JsonObject> inherited,String path,int depth) throws IOException {
+        String id=qualify(name);
+        if(id==null||depth>64||activeLoot.contains(id))return;
+        if(lootExpansions>=MAX_LOOT_EXPANSIONS){
+            note("datapack discovery: nested loot reference expansion limit reached");
+            return;
+        }
+        lootExpansions++;
+        if(!activeLoot.add(id))return;
+        try {
+            Optional<JsonElement> cached=lootCache.get(id);
+            if(cached==null){
+                cached=Optional.empty();
+                String[] parts=id.split(":",2);
+                for(String folder:List.of("loot_table","loot_tables")){
+                    var file=resources.find("data/"+parts[0]+"/"+folder+"/"+parts[1]+".json");
+                    if(file.isEmpty())continue;
+                    if(file.get().size()>MAX_FILE||lootBytes+file.get().size()>MAX_TOTAL){
+                        note("datapack discovery: nested loot size limit skipped "+id);break;
+                    }
+                    lootBytes+=file.get().size();
+                    try{cached=Optional.of(JsonParser.parseString(file.get().readUtf8()));}
+                    catch(RuntimeException invalid){note("datapack discovery: invalid nested loot "+id);}
+                    break;
+                }
+                lootCache.put(id,cached);
+            }
+            if(cached.isPresent())visit(cached.get(),inherited,path,depth+1);
+        }finally{activeLoot.remove(id);}
     }
 
     private void components(JsonElement element, List<JsonObject> out, Set<String> active, int depth) throws IOException {

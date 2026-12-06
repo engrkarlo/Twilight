@@ -126,4 +126,43 @@ class DatapackItemCollectorTest {
             assertTrue(result.notices().stream().anyMatch(n->n.contains("future_animation")));
         }
     }
+
+    @Test void nestedLootTablesAndDottedStorageDiscoverActualCarriers() throws Exception {
+        for(String model:List.of("base","colored","outer","inline","lectern"))
+            write("assets/demo/items/"+model+".json","{}");
+        write("data/demo/loot_table/base.json","""
+            {"pools":[{"entries":[{"type":"item","name":"cookie","functions":[
+              {"function":"set_components","components":{"item_model":"demo:base","food":{"nutrition":3}}}
+            ]}]}]}
+            """);
+        write("data/demo/loot_table/color.json","""
+            {"pools":[{"entries":[{"type":"loot_table","value":"demo:base","modifier":[
+              {"type":"set_components","components":{"item_model":"demo:colored","food":{"nutrition":5}}}
+            ]}]}]}
+            """);
+        write("data/demo/loot_table/outer.json","""
+            {"pools":[{"entries":[{"type":"minecraft:loot_table","value":"demo:color","functions":[
+              {"function":"set_components","components":{"item_model":"demo:outer"}}
+            ]},{"type":"loot_table","value":{"pools":[{"entries":[{"type":"item","name":"bread"}]}]},
+              "functions":[{"function":"set_components","components":{"item_model":"demo:inline"}}]
+            }]}]}
+            """);
+        write("data/demo/loot_table/cycle.json","""
+            {"pools":[{"entries":[{"type":"loot_table","value":"demo:cycle"}]}]}
+            """);
+        write("data/demo/function/lectern/choose.mcfunction",
+            "data modify storage demo:temp lectern.model set value \"demo:lectern\"");
+        write("data/demo/function/lectern/place.mcfunction",
+            "$summon item_display ~ ~ ~ {item:{id:\"minecraft:barrier\",components:{\"minecraft:item_model\":\"$(model)\"}}}");
+        var config=new TwilightConfig(false,true,false,false,40,100,10_000_000,1000,false,true,List.of(),"auto",false,false,3);
+        try(var index=ResourceIndex.build(List.of(new ContentSource("fixture",ContentSource.Kind.DATAPACK,root,100)),config)){
+            var result=DatapackItemCollector.collect(index);
+            for(String model:List.of("base","colored","outer"))
+                assertTrue(result.items().stream().anyMatch(i->i.baseItem().equals("minecraft:cookie")&&i.itemModel().orElse("").equals("demo:"+model)),model);
+            assertEquals(5,result.useComponents().get("minecraft:cookie|demo:colored").getAsJsonObject("minecraft:food").get("nutrition").getAsInt());
+            assertTrue(result.items().stream().anyMatch(i->i.baseItem().equals("minecraft:bread")&&i.itemModel().orElse("").equals("demo:inline")));
+            assertTrue(result.items().stream().anyMatch(i->i.baseItem().equals("minecraft:barrier")&&i.itemModel().orElse("").equals("demo:lectern")));
+            assertTrue(result.displayModels().contains("model=demo:lectern"));
+        }
+    }
 }

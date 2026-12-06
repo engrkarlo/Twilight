@@ -621,6 +621,23 @@ public final class BedrockPackCompiler {
             if(candidate.customModelData().isEmpty()&&datapack.displayModels().contains("model="+candidate.mappingModel()))
                 displays.datapackSelector(candidate,bedrockIdentifier(candidate));
         }
+        Set<String> knownSelectors=new HashSet<>();
+        for(ItemCandidate candidate:candidates)knownSelectors.add(candidate.mappingModel());
+        Set<String> defaultDisplayFallbacks=new java.util.TreeSet<>();
+        if(itemDisplays){
+            for(String id:new java.util.TreeSet<>(datapack.referencedModels())){
+                if(knownSelectors.contains(id)||id.startsWith("minecraft:"))continue;
+                if(defaultDisplayFallbacks.size()>=512){
+                    notices.add("Referenced display fallback limit reached (512)");break;
+                }
+                if(resources.find(JavaItemDefinitionResolver.itemPath(id)).isEmpty())continue;
+                try{
+                    if(displayModels.addReferencedModel(id,displays,notices))defaultDisplayFallbacks.add(id);
+                }catch(IOException|RuntimeException failure){
+                    notices.add("referenced display fallback "+id+": "+failure.getMessage());
+                }
+            }
+        }
         displays.finish(packFiles);
         notices.addAll(displays.notes());
         flushAnimationNotes(notices);
@@ -817,6 +834,8 @@ public final class BedrockPackCompiler {
         report.addProperty("unmapped_custom_item_definitions", unmapped.size());
         report.add("unmapped_custom_item_models", GSON.toJsonTree(unmapped));
         List<String> referencedUnmapped=unmapped.stream().filter(datapack.referencedModels()::contains).toList();
+        report.addProperty("referenced_default_display_fallbacks",defaultDisplayFallbacks.size());
+        report.add("referenced_default_display_fallback_ids",GSON.toJsonTree(defaultDisplayFallbacks));
         report.addProperty("unmapped_referenced_custom_models",referencedUnmapped.size());
         report.add("unmapped_referenced_custom_model_ids",GSON.toJsonTree(referencedUnmapped));
         report.addProperty("candidates", candidates.size());

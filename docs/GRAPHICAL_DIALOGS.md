@@ -1,0 +1,24 @@
+# Graphical Java dialogs (experimental)
+
+Twilight can compile bitmap fonts into separate Bedrock UI textures and render supported inline Java dialogs using a graphical server Form. This is the first prototype of the dialog engine, intended for the Crop & Kettle Cookbook and similar graphical datapacks.
+
+## Try it
+
+1. Keep the Crop & Kettle datapack installed in the world and include its Java resource pack in Twilight's sources.
+2. Set `dialogs.enabled: true` in Twilight's config (it is off by default during this prototype).
+3. Run `/twilight convert`, check the report for `graphical_dialog_glyphs`, and restart/reconnect with the rebuilt pack. The feature currently needs local Geyser and Twilight's per-session live pack tracking.
+4. Open the Cookbook on Java and Bedrock. Check backgrounds, glyph placement, bookmarks, arrow navigation, recipe links, locked pages, and the Done action.
+
+## How it works
+
+- The compiler extracts original bitmap cells, their dimensions, ascent and advances, including negative spaces. It prioritizes fonts referenced by datapack dialogs and bounds the total texture budget.
+- Runtime receives the resolved inline dialog after Java has run its macros. Nested translated components are expanded using the locale resources in the actual offered pack. Each line is centered by its final advance, preserving overlapping artwork. Ordinary labels use approximate Bedrock text metrics/colors.
+- The pack uses a marked long Form and a reusable button collection factory. Each cell carries dimensions, position, artwork and a real response slot. Ordinary long Forms and custom Forms keep the original routing.
+- Click actions and explicit buttons go through Geyser's existing dialog manager and player command checks. Hover-only text opens a native Details form on touch; the Back button returns to the same valid dialog. Java controls progression. The bridge never executes datapack commands as console.
+- Graphical mode activates only for sessions known to have been offered a matching Twilight pack. Unsupported inputs, dialog types or unknown fonts retain the original Geyser translator.
+
+## Still to verify
+
+This is not yet a claim of visual parity. The dynamic JSON UI position/size bindings must be tested on the actual Bedrock versions and devices. Native text wrapping and colors are approximate, the canvas is bounded, and hover details currently use a separate native screen rather than a mouse hover overlay. Static registry dialogs, item bodies, dialogs with inputs, full font reference/filter support, proxy-only Geyser, external `server_form.json` conflicts (including OrionParity) and full Crop & Kettle content conversion still need follow-up. The prototype does not copy KaizerHUD-Studio code or package Crop & Kettle assets in the repository; it converts the administrator's own supplied assets.
+
+The original Twilight license and attribution are unchanged.

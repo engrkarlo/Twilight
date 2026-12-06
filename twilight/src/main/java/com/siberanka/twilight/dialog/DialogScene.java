@@ -34,7 +34,7 @@ public final class DialogScene {
     private final List<Run> runs=new ArrayList<>();
     private int chars, visits;
     private float pen;
-    private int y;
+    private int y,lineStart;
     private boolean graphical;
 
     public DialogScene(Map<String,Map<Integer,Glyph>> fonts,TextLayoutTable metrics,Function<String,String> translations) {
@@ -54,7 +54,7 @@ public final class DialogScene {
             int width=Math.clamp(integer(b,"width",200),1,320);
             runs.clear();expand(b.get("contents"),plain,0);
             for(Run run:runs)draw(run,width);
-            pen=0;y+=12;
+            finishLine(width);y+=12;
         }
         if(!graphical||elements.isEmpty())return null;
         List<JsonObject> actions=new ArrayList<>();
@@ -67,14 +67,16 @@ public final class DialogScene {
         int minY=elements.stream().mapToInt(Element::y).min().orElse(0);
         int maxY=elements.stream().mapToInt(e->e.y()+e.height()).max().orElse(0);
         int contentW=maxX-minX,contentH=maxY-minY;
-        if(contentW>264||contentH>234)return null;
-        int dx=(CANVAS-contentW)/2-minX,dy=20-minY;
+        if(contentW>512||contentH>512||contentW<1||contentH<1)return null;
+        double scale=Math.min(1,Math.min(264.0/contentW,234.0/contentH));
+        int dx=(CANVAS-(int)Math.ceil(contentW*scale))/2,dy=20;
         List<Cell> cells=new ArrayList<>();
         String title=plainText(dialog.get("title"),0);
         if(!title.isBlank())cells.add(new Cell(8,3,264,12,null,title,null,null,-1));
-        for(Element e:elements)cells.add(new Cell(Math.round(e.x())+dx,e.y()+dy,e.width(),e.height(),
-                e.texture(),e.text(),e.style().action(),e.style().tooltip(),-1));
-        int top=Math.min(CANVAS-20,20+contentH+5);
+        for(Element e:elements)cells.add(new Cell(dx+(int)Math.round((e.x()-minX)*scale),
+                dy+(int)Math.round((e.y()-minY)*scale),Math.max(1,(int)Math.round(e.width()*scale)),
+                Math.max(1,(int)Math.round(e.height()*scale)),e.texture(),e.text(),e.style().action(),e.style().tooltip(),-1));
+        int top=Math.min(CANVAS-20,20+(int)Math.ceil(contentH*scale)+5);
         int w=Math.min(120,260/Math.max(1,actions.size()));
         for(int i=0;i<actions.size();i++){
             String label=plainText(actions.get(i).get("label"),0);
@@ -90,7 +92,7 @@ public final class DialogScene {
         float start=pen;
         for(int cp:run.text().codePoints().toArray()) {
             if(cp=='\n') {
-                flush(text,start,style);pen=0;y+=9;start=0;continue;
+                flush(text,start,style);finishLine(width);y+=9;start=0;continue;
             }
             Glyph g=fonts.getOrDefault(style.font(),Map.of()).get(cp);
             if(g!=null){
@@ -106,13 +108,24 @@ public final class DialogScene {
                 float advance=metrics==null?Float.NaN:metrics.textAdvance(cp);
                 if(!Float.isFinite(advance))advance=cp==' '?4:6;
                 if(pen+advance>width && pen>0 && text.length()>0){
-                    flush(text,start,style);pen=0;y+=9;start=0;
+                    flush(text,start,style);finishLine(width);y+=9;start=0;
                 }
                 text.appendCodePoint(cp);pen+=advance;
             }
             if(!Float.isFinite(pen)||Math.abs(pen)>2048||y>512)throw new IllegalArgumentException("dialog layout exceeds bounds");
         }
         flush(text,start,style);
+    }
+    // Java's dialog message widget centers each line by its final advance,
+    // not by the ink bounds of a huge background glyph. Negative spacing
+    // makes these two values very different in graphical books.
+    private void finishLine(int width) {
+        float offset=(width-Math.round(pen))/2;
+        for(int i=lineStart;i<elements.size();i++){
+            Element e=elements.get(i);
+            elements.set(i,new Element(e.x()+offset,e.y(),e.width(),e.height(),e.texture(),e.text(),e.style()));
+        }
+        lineStart=elements.size();pen=0;
     }
     private void flush(StringBuilder text,float start,Style style) {
         if(text.length()==0)return;
@@ -186,6 +199,14 @@ public final class DialogScene {
                     String replacement=m.group().equals("%%")?"%":i>=0&&i<a.size()?plainText(a.get(i),depth+1):"";
                     m.appendReplacement(b,java.util.regex.Matcher.quoteReplacement(replacement));}
                 m.appendTail(b);s=b.toString();}}
+        // Tooltip details are native text, not a second glyph canvas.
+        String font=str(c,"font","");
+        if(!font.isEmpty()&&!font.equals("minecraft:default")){
+            Map<Integer,Glyph> glyphs=fonts.getOrDefault(font,Map.of());
+            StringBuilder clean=new StringBuilder();
+            s.codePoints().filter(cp->!glyphs.containsKey(cp)||cp==' ').forEach(clean::appendCodePoint);
+            s=clean.toString();
+        }
         if(c.has("extra"))s+=plainText(c.get("extra"),depth+1);
         if(s.length()>1024)throw new IllegalArgumentException("dialog label too long");
         return s;

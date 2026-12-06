@@ -1,0 +1,93 @@
+/* Copyright (c) 2026 siberanka. Twilight License, see LICENSE. */
+package com.siberanka.twilight.compiler;
+
+import com.google.gson.*;
+import com.siberanka.twilight.config.TwilightConfig;
+import com.siberanka.twilight.dialog.DialogCatalog;
+import com.siberanka.twilight.dialog.DialogScene;
+import com.siberanka.twilight.source.ContentSource;
+import com.siberanka.twilight.source.ResourceIndex;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.*;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GraphicalDialogTest {
+    @TempDir Path root;
+    @Test void centersNegativeAdvancesAndRetainsNestedActions(){
+        var glyphs=Map.of((int)'R',new DialogScene.Glyph("right",112,221,11,113),
+                (int)'L',new DialogScene.Glyph("left",112,221,11,113),
+                (int)'X',new DialogScene.Glyph(null,0,0,0,-225),
+                (int)'Y',new DialogScene.Glyph(null,0,0,0,-112),
+                (int)'N',new DialogScene.Glyph("arrow",16,16,10,17));
+        Map<String,String> lang=Map.of("page","RXL Y\n%1$s","next","N","details","Next page");
+        // The space in this fixture has a one-unit advance like the book font.
+        var actual=new HashMap<>(glyphs);actual.put(32,new DialogScene.Glyph(null,0,0,0,1));
+        var scene=new DialogScene(Map.of("demo:book",actual),null,lang::get);
+        var raw=JsonParser.parseString("""
+            {"type":"minecraft:multi_action","title":{"text":"Book"},"body":{"type":"minecraft:plain_message","width":211,
+              "contents":{"translate":"page","font":"demo:book","with":[{"translate":"next",
+               "click_event":{"action":"run_command","command":"trigger book.page set 2"},
+               "hover_event":{"action":"show_text","value":{"translate":"details"}}}]}},
+             "actions":[{"label":{"text":"Done"},"action":{"type":"run_command","command":"trigger book.close"}}]}
+            """).getAsJsonObject();
+        var page=scene.layout(raw);assertNotNull(page);
+        var right=page.cells().stream().filter(x->"right".equals(x.texture())).findFirst().orElseThrow();
+        var left=page.cells().stream().filter(x->"left".equals(x.texture())).findFirst().orElseThrow();
+        var arrow=page.cells().stream().filter(x->"arrow".equals(x.texture())).findFirst().orElseThrow();
+        assertEquals(112,right.x()-left.x());assertEquals(left.y(),right.y());
+        assertTrue(arrow.x()>=left.x()&&arrow.x()+arrow.width()<=right.x()+right.width());
+        assertEquals("trigger book.page set 2",arrow.action().get("command").getAsString());
+        assertEquals("Next page",arrow.tooltip());assertTrue(arrow.clickable());
+        assertEquals('b',arrow.wire().charAt(14));assertEquals('|',arrow.wire().charAt(15));
+        assertFalse(left.clickable());
+        assertEquals(0,page.cells().getLast().originalButton());
+    }
+    @Test void glyphsAndVanillaFormFallbackArePackResources() throws Exception {
+        Path source=root.resolve("source"),font=source.resolve("assets/demo/font/book.json"),
+                texture=source.resolve("assets/demo/textures/book.png");
+        Files.createDirectories(font.getParent());Files.createDirectories(texture.getParent());
+        Files.writeString(font,"""
+            {"providers":[{"type":"bitmap","file":"demo:book.png","height":16,"ascent":-2,"chars":["A"]},
+             {"type":"space","advances":{"B":-17}}]}
+            """);
+        BufferedImage image=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(15,15,0xffff0000);ImageIO.write(image,"png",texture.toFile());
+        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        Map<String,byte[]> files=new LinkedHashMap<>();List<String> notices=new ArrayList<>();
+        try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
+            assertEquals(1,DialogCompiler.compile(index,files,notices));
+        }
+        assertTrue(files.containsKey("textures/twilight/dialog/g0001.png"));
+        String ui=new String(files.get("ui/server_form.json"),java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(ui.contains("@server_form.long_form"));assertTrue(ui.contains("@server_form.custom_form"));
+        assertTrue(ui.contains("button.form_button_click"));assertTrue(ui.contains("#anchored_offset_value_x"));
+        assertTrue(ui.contains("#form_button_texture"));assertTrue(ui.contains("form_buttons"));
+        Path pack=root.resolve("pack.zip");
+        try(var zip=new ZipOutputStream(Files.newOutputStream(pack))){
+            for(var entry:files.entrySet()){
+                zip.putNextEntry(new ZipEntry(entry.getKey()));zip.write(entry.getValue());zip.closeEntry();
+            }
+        }
+        var catalog=DialogCatalog.read(pack);assertNotNull(catalog);
+        var raw=JsonParser.parseString("""
+            {"type":"notice","title":"Book","body":{"type":"plain_message","contents":{"font":"demo:book","text":"ABA"}},"action":{"label":"Done"}}
+            """).getAsJsonObject();
+        var page=catalog.scene("en_us",k->k).layout(raw);assertNotNull(page);
+        assertEquals(2,page.cells().stream().filter(x->x.texture()!=null).count());
+    }
+    @Test void inputAndUnknownFontsKeepNativeForms(){
+        var scene=new DialogScene(Map.of(),null,k->k);
+        assertNull(scene.layout(JsonParser.parseString("""
+            {"type":"multi_action","title":"Settings","inputs":[{"type":"text"}]}
+            """).getAsJsonObject()));
+        var unknown=new DialogScene(Map.of(),null,k->k);
+        assertThrows(IllegalArgumentException.class,()->unknown.layout(JsonParser.parseString("""
+            {"type":"notice","body":{"type":"plain_message","contents":{"font":"missing:font","text":"X"}}}
+            """).getAsJsonObject()));
+    }
+}

@@ -22,11 +22,17 @@ final class DialogCompiler {
         JsonObject fonts=new JsonObject();
         int count=0;long pixels=0;
         try {
-            for(String path:new TreeSet<>(resources.paths())){
+            Set<String> preferred=dialogNamespaces(resources);
+            List<String> paths=resources.paths().stream().filter(path->path.matches("assets/[^/]+/font/.+\\.json"))
+                    .sorted(Comparator.<String>comparingInt(path->preferred.contains(path.split("/")[1])?0:1)
+                            .thenComparing(Comparator.naturalOrder())).toList();
+            outer: for(String path:paths){
                 if(!path.matches("assets/[^/]+/font/.+\\.json")||path.startsWith("assets/minecraft/font/"))continue;
                 var asset=resources.find(path).orElseThrow();
                 if(asset.size()>2_000_000)continue;
-                JsonObject root=JsonParser.parseString(asset.readUtf8()).getAsJsonObject();
+                JsonObject root;
+                try {root=JsonParser.parseString(asset.readUtf8()).getAsJsonObject();}
+                catch(RuntimeException | IOException invalid){notices.add("dialog font ignored: "+path);continue;}
                 if(!root.has("providers"))continue;
                 JsonObject font=new JsonObject();
                 String id=path.substring(7,path.indexOf('/',7))+":"+path.substring(path.indexOf("/font/")+6,path.length()-5);
@@ -69,7 +75,12 @@ final class DialogCompiler {
                             int ink=0;
                             for(int x=0;x<cw;x++)for(int yy=0;yy<ch;yy++)
                                 if((image.getRGB(col*cw+x,row*ch+yy)>>>24)!=0)ink=Math.max(ink,x+1);
-                            if(++count>MAX_GLYPHS||(pixels+=(long)cw*ch)>MAX_PIXELS)throw new IOException("dialog glyph budget exceeded");
+                            if(count>=MAX_GLYPHS||pixels+(long)cw*ch>MAX_PIXELS){
+                                if(!font.isEmpty())fonts.add(id,font);
+                                notices.add("graphical dialog glyph budget reached; remaining fonts use native fallback");
+                                break outer;
+                            }
+                            count++;pixels+=(long)cw*ch;
                             JsonObject g=new JsonObject();
                             g.addProperty("advance",Math.round(ink*(float)h/ch)+1);
                             if(ink>0){
@@ -95,5 +106,25 @@ final class DialogCompiler {
             notices.add("graphical dialogs unavailable: "+failure.getMessage()+"; keeping native forms");
             return 0;
         }
+    }
+    // Prioritize fonts actually referenced by datapack dialogs. Plugin-defined
+    // dialogs can still use any other compiled font within the same budget.
+    private static Set<String> dialogNamespaces(ResourceIndex resources) {
+        Set<String> result=new HashSet<>();
+        var font=java.util.regex.Pattern.compile("['\"]?font['\"]?\\s*:\\s*['\"]([a-z0-9_.-]+):");
+        int files=0;long bytes=0;
+        for(String path:new TreeSet<>(resources.paths())){
+            if(!path.startsWith("data/")||!(path.endsWith(".mcfunction")||path.contains("/dialog/")&&path.endsWith(".json")))continue;
+            if(++files>20_000||bytes>32_000_000)break;
+            try{
+                var asset=resources.find(path).orElseThrow();
+                if(asset.size()>128_000)continue;
+                bytes+=asset.size();
+                String text=asset.readUtf8();
+                if(!path.contains("/dialog/")&&!text.contains("dialog show"))continue;
+                var m=font.matcher(text);while(m.find())result.add(m.group(1));
+            }catch(IOException|RuntimeException ignored){}
+        }
+        return result;
     }
 }

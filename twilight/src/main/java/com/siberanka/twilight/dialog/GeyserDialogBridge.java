@@ -52,7 +52,7 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
             DialogCatalog catalog=catalogs.apply(session);
             if(catalog!=null&&!packet.getDialog().isId()){
                 NbtMap tag=packet.getDialog().custom();
-                JsonObject json=new Gson().toJsonTree(tag).getAsJsonObject();
+                JsonObject json=componentTree(tag,0,new int[]{0}).getAsJsonObject();
                 var page=catalog.scene(session.locale(),k->MinecraftLocale.getLocaleString(k,session.locale())).layout(json);
                 if(page!=null)replacement=new Graphical(session,tag,page);
             }
@@ -61,6 +61,28 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
         }
         if(replacement==null){original.translate(session,packet);return;}
         session.getDialogManager().openDialog(replacement);
+    }
+    // Avoid Gson's unconstrained recursive traversal on a server-provided NBT tree.
+    private static JsonElement componentTree(Object value,int depth,int[] budget){
+        if(depth>40||++budget[0]>20_000)throw new IllegalArgumentException("dialog NBT exceeds budget");
+        if(value==null)return JsonNull.INSTANCE;
+        if(value instanceof Map<?,?> map){
+            JsonObject result=new JsonObject();
+            for(var e:map.entrySet())result.add(String.valueOf(e.getKey()),componentTree(e.getValue(),depth+1,budget));
+            return result;
+        }
+        if(value instanceof List<?> list){
+            JsonArray result=new JsonArray();
+            for(Object child:list)result.add(componentTree(child,depth+1,budget));
+            return result;
+        }
+        if(value instanceof String text){
+            if(text.length()>16384)throw new IllegalArgumentException("dialog string exceeds budget");
+            return new JsonPrimitive(text);
+        }
+        if(value instanceof Number number)return new JsonPrimitive(number);
+        if(value instanceof Boolean flag)return new JsonPrimitive(flag);
+        throw new IllegalArgumentException("unsupported graphical dialog NBT");
     }
     @Override public boolean shouldExecuteInEventLoop(){return true;}
     @Override public Object next(){return original;}

@@ -306,8 +306,16 @@ public final class DatapackItemCollector {
                             if(!Double.isFinite(duration)||duration<=0)continue;
                             out.addProperty("consume_seconds",Math.min(duration,3600));
                             String animation=string(in,"animation");
-                            if(animation!=null&&Set.of("none","eat","drink","block","bow","spear","crossbow","spyglass","toot_horn","brush").contains(animation))
-                                out.addProperty("animation",animation);
+                            // Geyser v2 accepts a narrower animation enum than Java.
+                            // Explicit NONE preserves use without inventing an eat animation.
+                            if(animation!=null){
+                                if(Set.of("none","eat","drink","block","bow","spear","crossbow","spyglass","brush").contains(animation)){
+                                    out.addProperty("animation",animation);
+                                }else{
+                                    out.addProperty("animation","none");
+                                    note("unsupported Geyser consumable animation "+animation+" for "+model+"; using none");
+                                }
+                            }
                         }
                         case "food" -> {
                             if(in.has("nutrition"))out.addProperty("nutrition",Math.clamp(in.get("nutrition").getAsInt(),0,100));

@@ -98,4 +98,32 @@ class DatapackItemCollectorTest {
             assertEquals(Set.of("model=demo:bone"), result.displayModels());
         }
     }
+
+    @Test void mapsOnlyGeyserSupportedConsumableAnimations() throws Exception {
+        var supported=List.of("none","eat","drink","block","bow","spear","crossbow","spyglass","brush");
+        var animations=new ArrayList<>(supported);
+        animations.add("toot_horn");
+        animations.add("future_animation");
+        for(String animation:animations){
+            write("assets/demo/items/"+animation+".json","{}");
+            write("data/demo/loot_table/"+animation+".json","""
+                {"pools":[{"entries":[{"type":"item","name":"poisonous_potato","functions":[
+                  {"function":"set_components","components":{"item_model":"demo:%s",
+                   "consumable":{"consume_seconds":7,"animation":"%s"}}}]}]}]}
+                """.formatted(animation,animation));
+        }
+        var config=new TwilightConfig(false,true,false,false,40,100,10_000_000,1000,false,true,List.of(),"auto",false,false,3);
+        try(var index=ResourceIndex.build(List.of(new ContentSource("fixture",ContentSource.Kind.DATAPACK,root,100)),config)){
+            var result=DatapackItemCollector.collect(index);
+            for(String animation:animations){
+                var components=result.useComponents().get("minecraft:poisonous_potato|demo:"+animation);
+                assertNotNull(components,animation);
+                var consumable=components.getAsJsonObject("minecraft:consumable");
+                assertEquals(supported.contains(animation)?animation:"none",consumable.get("animation").getAsString(),animation);
+                assertEquals(7,consumable.get("consume_seconds").getAsInt());
+            }
+            assertTrue(result.notices().stream().anyMatch(n->n.contains("toot_horn")));
+            assertTrue(result.notices().stream().anyMatch(n->n.contains("future_animation")));
+        }
+    }
 }

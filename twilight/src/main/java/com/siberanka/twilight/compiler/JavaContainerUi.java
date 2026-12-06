@@ -5,6 +5,7 @@
 package com.siberanka.twilight.compiler;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.siberanka.twilight.text.LayerEncoding;
 import com.siberanka.twilight.text.TextLayoutTable;
@@ -35,6 +36,7 @@ import com.siberanka.twilight.text.TextLayoutTable;
 final class JavaContainerUi {
     static final String PATH = "ui/chest_screen.json";
     static final String COMMON_PATH = "ui/ui_common.json";
+    static final String REDSTONE_PATH = "ui/redstone_screen.json";
     static final int JAVA_TITLE_RIGHT_OF_SLOT_FRAME = 1;
     static final int JAVA_TITLE_ABOVE_SLOT_FRAME = 11;
     /** Gap between the last chest-row frame and the player inventory frame on Java. */
@@ -210,6 +212,28 @@ final class JavaContainerUi {
      * {@code pocket_containers.*} for {@code $pocket_screen}; touch input works on the desktop panels
      * as it does with Bedrock's Classic UI profile.
      */
+    /** Vanilla's real five-slot desktop hopper, including its inventory bindings.
+     * No fake inventory or changes to other redstone screens. */
+    static JsonObject hopperScreen() {
+        JsonObject root=new JsonObject();root.addProperty("namespace","redstone");
+        JsonObject screen=desktopOnPocket("redstone.panel");
+        for(JsonElement raw:screen.getAsJsonArray("variables")){
+            JsonObject entry=raw.getAsJsonObject();
+            entry.addProperty("$screen_label","redstone.hopper_label");
+            entry.add("$screen_dimensions",array(176,133));
+            entry.add("$grid_dimensions",array(5,1));
+            entry.add("$grid_offset",array(0,-7));
+        }
+        root.add("hopper_screen",screen);
+        JsonObject label=new JsonObject();
+        label.add("size",array("default","default"));
+        label.addProperty("layer",30);
+        // Java's hopper title begins one pixel right of the inventory frame.
+        label.add("offset",array(8,6));
+        root.add("hopper_label",label);
+        return root;
+    }
+
     static JsonObject desktopOnPocket(String panel) {
         JsonArray variables = new JsonArray();
         for (String profile : new String[]{"$desktop_screen", "$pocket_screen"}) {

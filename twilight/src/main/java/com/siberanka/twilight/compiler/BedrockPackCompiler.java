@@ -553,7 +553,8 @@ public final class BedrockPackCompiler {
                 boolean offhandVisible = packFiles.containsKey("attachables/" + safe + ".json")
                         && !firstOffhand.hidden() && !hiddenOffhand(
                             firstOffhand.model() == null ? model : firstOffhand.model(), "firstperson_lefthand");
-                addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment, offhandVisible);
+                addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment, offhandVisible,
+                        datapack.useComponents().get(candidate.baseItem()+"|"+candidate.mappingModel()));
                 if (offhandVisible) visibleOffhand.add(identifier);
                 if (providerLook != null && providerLook.sprite() != null) {
                     wearProvider(resources, vanillaAssets, safe, identifier, equipment, providerLook.sprite(), packFiles, notices);
@@ -728,6 +729,7 @@ public final class BedrockPackCompiler {
             packFiles.put(JavaContainerUi.PATH, jsonBytes(JavaContainerUi.chestScreen(fonts.layout() != null,
                     layerSurfaces.contains(TextLayoutTable.CHEST_LAYERS), pocketJavaLayout)));
             packFiles.put(JavaContainerUi.COMMON_PATH, jsonBytes(JavaContainerUi.commonScreen()));
+            if(pocketJavaLayout)packFiles.put(JavaContainerUi.REDSTONE_PATH,jsonBytes(JavaContainerUi.hopperScreen()));
         }
         if (layerSurfaces.contains(TextLayoutTable.BOSS_LAYERS)) {
             packFiles.put(JavaHudUi.PATH, jsonBytes(JavaHudUi.hudScreen(styledBars, barSprites)));
@@ -2176,7 +2178,7 @@ public final class BedrockPackCompiler {
     }
 
     private static void addMapping(JsonObject mappedItems, ItemCandidate candidate, String identifier, String iconKey,
-                                   boolean displayHandheld, CustomItemDescriptor.Equipment equipment, boolean offhandVisible) {
+                                   boolean displayHandheld, CustomItemDescriptor.Equipment equipment, boolean offhandVisible,JsonObject explicitUse) {
         JsonArray definitions = mappedItems.has(candidate.baseItem()) ? mappedItems.getAsJsonArray(candidate.baseItem()) : new JsonArray();
         JsonObject mapping = new JsonObject();
         if (candidate.customModelData().isPresent()) { mapping.addProperty("type", "legacy"); mapping.addProperty("custom_model_data", candidate.customModelData().getAsInt()); }
@@ -2215,6 +2217,11 @@ public final class BedrockPackCompiler {
             JsonObject components = mapping.has("components") ? mapping.getAsJsonObject("components") : new JsonObject();
             components.addProperty("minecraft:max_stack_size", 1);
             mapping.add("components", components);
+        }
+        if(explicitUse!=null&&!explicitUse.isEmpty()){
+            JsonObject components=mapping.has("components")?mapping.getAsJsonObject("components"):new JsonObject();
+            explicitUse.entrySet().forEach(e->components.add(e.getKey(),e.getValue().deepCopy()));
+            mapping.add("components",components);
         }
         definitions.add(mapping); mappedItems.add(candidate.baseItem(), definitions);
     }

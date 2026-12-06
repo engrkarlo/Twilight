@@ -232,7 +232,12 @@ final class TwilightItemDisplay extends Entity implements DisplayFlushQueue.Targ
         if (index.isEmpty()) return null;
         // Model bones have no Bedrock item: their item_model names them.
         String model = DisplayItems.itemModel(stack);
-        DisplayIndex.Variant selected = model == null ? null : index.models().get(model);
+        boolean bone=DisplayItems.modelBone(model);
+        DisplayIndex.Variant selected = null;
+        if(!bone&&!index.items().isEmpty()){
+            var item=ItemTranslator.translateToBedrock(session,stack);
+            selected=index.items().get(item.getDefinition().getIdentifier());
+        }
         if (selected == null && model != null && !index.models().isEmpty()) {
             // One item model for every bone (BetterModel 3.3): the bone is the custom model data.
             for (String key : DisplayItems.boneKeys(stack)) {
@@ -240,7 +245,8 @@ final class TwilightItemDisplay extends Entity implements DisplayFlushQueue.Targ
                 if (selected != null) break;
             }
         }
-        if (selected == null && !index.items().isEmpty()) {
+        if(selected==null&&model!=null)selected=index.models().get(model);
+        if (selected == null && bone && !index.items().isEmpty()) {
             var item = ItemTranslator.translateToBedrock(session, stack);
             selected = index.items().get(item.getDefinition().getIdentifier());
         }

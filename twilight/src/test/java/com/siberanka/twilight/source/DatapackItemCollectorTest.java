@@ -38,6 +38,32 @@ class DatapackItemCollectorTest {
         }
     }
 
+    @Test void discoversNamedDisplayComponentsStorageModelsAndExplicitLongUse() throws Exception {
+        for(String model:List.of("crop","pot","stove","seed"))write("assets/demo/items/"+model+".json","{}");
+        write("data/demo/function/crops/place.mcfunction",
+            "summon item_display ~ ~ ~ {item:{id:\"minecraft:barrier\",count:1,components:{\"minecraft:item_name\":{text:\"{Crop}\"},\"minecraft:custom_data\":{nested:{item_model:\"demo:wrong\"}},\"minecraft:item_model\":\"demo:crop\"}}}");
+        write("data/demo/function/pot/macro.mcfunction",
+            "$summon item_display ~ ~ ~ {item:{id:\"minecraft:barrier\",count:1,components:{\"minecraft:item_name\":$(name),\"minecraft:item_model\":\"$(model)\"}}}");
+        write("data/demo/function/pot/variants/main.mcfunction","data modify storage demo:temp model set value \"demo:pot\"");
+        write("data/demo/function/pot/variants/stove.mcfunction","data modify storage demo:temp model set value \"demo:stove\"");
+        write("data/demo/loot_table/seed.json","""
+            {"pools":[{"entries":[{"type":"minecraft:item","name":"minecraft:poisonous_potato","modifier":[
+              {"type":"minecraft:set_components","components":{"minecraft:item_model":"demo:seed",
+               "minecraft:consumable":{"consume_seconds":2147483648,"animation":"none"},
+               "minecraft:food":{"nutrition":0,"saturation":0,"can_always_eat":true},
+               "minecraft:use_effects":{"speed_multiplier":1}}}]}]}]}
+            """);
+        var config=new TwilightConfig(false,true,false,false,40,100,10_000_000,1000,false,true,List.of(),"auto",false,false,3);
+        try(var index=ResourceIndex.build(List.of(new ContentSource("fixture",ContentSource.Kind.DATAPACK,root,100)),config)){
+            var r=DatapackItemCollector.collect(index);
+            assertEquals(Set.of("model=demo:crop","model=demo:pot","model=demo:stove"),r.displayModels());
+            assertEquals(4,r.items().size());
+            var use=r.useComponents().get("minecraft:poisonous_potato|demo:seed");
+            assertNotNull(use);assertEquals(3600,use.getAsJsonObject("minecraft:consumable").get("consume_seconds").getAsInt());
+            assertTrue(use.getAsJsonObject("minecraft:food").get("can_always_eat").getAsBoolean());
+        }
+    }
+
     @Test void discoversModernLootAndLiteralDisplaysWithoutRuntimeItems() throws Exception {
         write("assets/demo/items/wings.json", "{}");
         write("assets/demo/items/bone.json", "{}");

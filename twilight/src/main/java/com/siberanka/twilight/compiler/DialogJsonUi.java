@@ -13,10 +13,10 @@ final class DialogJsonUi {
              "main_screen_content":{"modifications":[{"array_name":"controls","operation":"insert_back","value":[
                {"twilight_dialog_factory":{"type":"panel","size":[0,0],"factory":{"name":"server_form_factory","control_ids":{"long_form":"@server_form.twilight_dialog_route"}}}}]}]},
              "long_form":{"modifications":[{"array_name":"bindings","operation":"insert_back","value":[
-               {"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"((#title_text - 'twilight:dialog:v1') = #title_text)","target_property_name":"#visible"}]}]},
-             "twilight_dialog_route":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","layer":10,"bindings":[
-               {"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"(not ((#title_text - 'twilight:dialog:v1') = #title_text))","target_property_name":"#visible"}],"controls":[
-                 {"slots":{"type":"stack_panel","orientation":"vertical","size":[280,280],"anchor_from":"top_left","anchor_to":"top_left","collection_name":"form_buttons",
+               {"binding_name":"#title_text","binding_type":"global"},{"binding_type":"view","source_property_name":"((#title_text - 'twilight:dialog:v1') = #title_text)","target_property_name":"#visible"}]}]},
+             "twilight_dialog_route":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","clips_children":false,"layer":10,"bindings":[
+               {"binding_name":"#title_text","binding_type":"global"},{"binding_type":"view","source_property_name":"(not ((#title_text - 'twilight:dialog:v1') = #title_text))","target_property_name":"#visible"}],"controls":[
+                 {"slots":{"type":"stack_panel","orientation":"horizontal","size":[280,0],"clips_children":false,"anchor_from":"top_left","anchor_to":"top_left","collection_name":"form_buttons",
                    "factory":{"name":"buttons","control_ids":{"button":"server_form.twilight_dialog_slot","label":"server_form.twilight_dialog_slot","header":"server_form.twilight_dialog_slot","divider":"@settings_common.option_group_section_divider"}},
                    "bindings":[{"binding_name":"#form_button_contents","binding_name_override":"#collection_length"}]}}]},
              "twilight_dialog_slot":{"type":"panel","size":[0,0],"anchor_from":"top_left","anchor_to":"top_left","clips_children":false,"controls":[]}}
@@ -31,10 +31,10 @@ final class DialogJsonUi {
             JsonArray bindings=box.getAsJsonArray("bindings");
             bindings.add(collection("#form_button_text"));
             bindings.add(view("(("+slice(14,15)+") = '"+kind+"')","#visible"));
-            bindings.add(view(slice(2,5),"#anchored_offset_value_x"));
-            bindings.add(view(slice(5,8),"#anchored_offset_value_y"));
-            bindings.add(view(slice(8,11),"#size_binding_x_absolute"));
-            bindings.add(view(slice(11,14),"#size_binding_y_absolute"));
+            bindings.add(view("("+slice(2,5)+" - 0)","#anchored_offset_value_x"));
+            bindings.add(view("("+slice(5,8)+" - 0)","#anchored_offset_value_y"));
+            bindings.add(view("("+slice(8,11)+" - 0)","#size_binding_x_absolute"));
+            bindings.add(view("("+slice(11,14)+" - 0)","#size_binding_y_absolute"));
             JsonArray children=box.getAsJsonArray("controls");
             boolean image=kind=='i'||kind=='b',click=kind=='b'||kind=='c'||kind=='a';
             if(image){

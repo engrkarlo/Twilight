@@ -12,6 +12,8 @@ import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundShowDialogGamePacket;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
+import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundRegistryDataPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundStartConfigurationPacket;
 import java.util.*;
 import java.util.function.Function;
 import java.util.logging.Logger;
@@ -29,6 +31,51 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     }
     private PacketTranslator<ClientboundShowDialogGamePacket> original;
     private final BookGate books=new BookGate();
+    private final RegistryGate registryGate=new RegistryGate();
+    private final ConfigurationGate configurationGate=new ConfigurationGate();
+    // Raw registered dialog definitions are otherwise discarded by Geyser after parsing.
+    // Weak session keys prevent disconnected players from retaining registry snapshots.
+    private final Map<GeyserSession,Map<String,NbtMap>> registered=Collections.synchronizedMap(new WeakHashMap<>());
+    private NbtMap dialogTag(GeyserSession session,Holder<NbtMap> holder){
+        if(!holder.isId())return holder.custom();
+        var key=org.geysermc.geyser.registry.java.JavaRegistries.DIALOG.getKey(session.javaRegistries(),holder.id());
+        return key.map(k->registered.getOrDefault(session,Map.of()).get(k.asString())).orElse(null);
+    }
+    private final class RegistryGate extends PacketTranslator<ClientboundRegistryDataPacket>
+            implements com.siberanka.twilight.geyser.TranslatorChain.Link {
+        private PacketTranslator<ClientboundRegistryDataPacket> downstream;
+        @Override public void translate(GeyserSession session,ClientboundRegistryDataPacket packet){
+            try{
+                if("minecraft:dialog".equals(packet.getRegistry().asString())){
+                    Map<String,NbtMap> raw=new HashMap<>();
+                    int[] budget={0};
+                    for(var entry:packet.getEntries()){
+                        if(raw.size()>=512||budget[0]>=20000)break;
+                        Object data=entry.getData();
+                        if(data instanceof NbtMap tag){
+                            try{componentTree(tag,0,budget);raw.put(entry.getId().asString(),tag);}
+                            catch(RuntimeException oversized){/* Keep only bounded, supported raw entries. */}
+                        }
+                    }
+                    registered.put(session,Map.copyOf(raw));
+                    diagnostic("captured "+raw.size()+" registered dialog definitions");
+                }
+            }catch(RuntimeException|LinkageError failure){registered.remove(session);diagnostic("registered dialog capture unavailable");}
+            downstream.translate(session,packet);
+        }
+        @Override public boolean shouldExecuteInEventLoop(){return true;}
+        @Override public Object next(){return downstream;}
+    }
+    private final class ConfigurationGate extends PacketTranslator<ClientboundStartConfigurationPacket>
+            implements com.siberanka.twilight.geyser.TranslatorChain.Link {
+        private PacketTranslator<ClientboundStartConfigurationPacket> downstream;
+        @Override public void translate(GeyserSession session,ClientboundStartConfigurationPacket packet){
+            registered.remove(session);
+            downstream.translate(session,packet);
+        }
+        @Override public boolean shouldExecuteInEventLoop(){return true;}
+        @Override public Object next(){return downstream;}
+    }
     private boolean dialogBook(GeyserSession session){
         DialogCatalog catalog=catalogs.apply(session);
         if(catalog==null)return false;
@@ -80,6 +127,19 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
             books.downstream=(PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket>)bookTranslator;
             translators.put(bookType,books);
         }
+        var configTranslator=translators.get(ClientboundStartConfigurationPacket.class);
+        var registryTranslator=translators.get(ClientboundRegistryDataPacket.class);
+        // Only capture a registry when we can also clear it on backend reconfiguration.
+        if(configTranslator!=null&&registryTranslator!=null){
+            if(!com.siberanka.twilight.geyser.TranslatorChain.installed(configTranslator,configurationGate)){
+                configurationGate.downstream=(PacketTranslator<ClientboundStartConfigurationPacket>)configTranslator;
+                translators.put(ClientboundStartConfigurationPacket.class,configurationGate);
+            }
+            if(!com.siberanka.twilight.geyser.TranslatorChain.installed(registryTranslator,registryGate)){
+                registryGate.downstream=(PacketTranslator<ClientboundRegistryDataPacket>)registryTranslator;
+                translators.put(ClientboundRegistryDataPacket.class,registryGate);
+            }
+        }
         var current=translators.get(ClientboundShowDialogGamePacket.class);
         if(current==null||com.siberanka.twilight.geyser.TranslatorChain.installed(current,this))return;
         original=(PacketTranslator<ClientboundShowDialogGamePacket>)current;
@@ -90,8 +150,8 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
         try{
             DialogCatalog catalog=catalogs.apply(session);
             if(catalog!=null&&dialogBook(session))closeVirtualBook(session);
-            if(catalog!=null&&!packet.getDialog().isId()){
-                NbtMap tag=packet.getDialog().custom();
+            NbtMap tag=catalog==null?null:dialogTag(session,packet.getDialog());
+            if(catalog!=null&&tag!=null){
                 JsonObject json=componentTree(tag,0,new int[]{0}).getAsJsonObject();
                 var page=catalog.scene(session.locale(),k->MinecraftLocale.getLocaleString(k,session.locale())).layout(json);
                 if(page!=null){
@@ -99,6 +159,7 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
                     diagnostic("encoded "+page.cells().size()+" cells with native action routing");
                 }else diagnostic("unsupported or non-graphical body; native form");
             }else if(catalog==null)diagnostic("no matching graphical catalog for session; native form");
+            else diagnostic("registered dialog has no captured raw definition; native form");
         }catch(RuntimeException|LinkageError failure){
             if(!warned){warned=true;logger.warning("Graphical dialog fallback: "+failure.getMessage());}
         }
@@ -138,6 +199,9 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     @Override public synchronized void close(){
         com.siberanka.twilight.geyser.GeyserEvents.unregisterAll(registrar);
         if(original!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(ClientboundShowDialogGamePacket.class,this,original);
+        registered.clear();
+        if(registryGate.downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(ClientboundRegistryDataPacket.class,registryGate,registryGate.downstream);
+        if(configurationGate.downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(ClientboundStartConfigurationPacket.class,configurationGate,configurationGate.downstream);
         if(books.downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(
                 org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket.class,books,books.downstream);
     }

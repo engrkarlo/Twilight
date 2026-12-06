@@ -104,7 +104,7 @@ public final class DialogScene {
                 pen+=g.advance();start=pen;
             } else {
                 if(!style.font().equals("minecraft:default") && cp!=' ')
-                    throw new IllegalArgumentException("unknown custom dialog glyph");
+                    throw new IllegalArgumentException("unknown custom dialog glyph U+"+Integer.toHexString(cp)+" in "+style.font());
                 float advance=metrics==null?Float.NaN:metrics.textAdvance(cp);
                 if(!Float.isFinite(advance))advance=cp==' '?4:6;
                 if(pen+advance>width && pen>0 && text.length()>0){

@@ -240,6 +240,20 @@ class SessionNetworkTest {
         }
     }
 
+    @Test void customDisplayUpdatesAreNotDelayedWhenBehindPlayer(){
+        Rig rig=new Rig();rig.look(0,65.62f,0,0,0);
+        AddEntityPacket add=new AddEntityPacket();add.setRuntimeEntityId(80);add.setUniqueEntityId(80);
+        add.setIdentifier("twilight:item_display_v3");add.setPosition(Vector3f.from(0,65,-40));
+        add.setMotion(Vector3f.ZERO);add.setRotation(Vector2f.ZERO);rig.send(add);
+        int before=rig.received;
+        for(int i=0;i<12;i++){
+            SetEntityDataPacket data=new SetEntityDataPacket();data.setRuntimeEntityId(80);
+            data.getProperties().getIntProperties().add(new IntEntityProperty(0,i));
+            rig.send(data);
+        }
+        assertEquals(before+12,rig.received);assertEquals(11,rig.clientProperties.get(80L).get(0));
+    }
+
     @Test void passesEverythingUntilThePlayerIsKnown() {
         Rig rig = new Rig();
         rig.spawn(10, 0, 65, -30);

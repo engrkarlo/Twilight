@@ -43,6 +43,25 @@ final class DisplayEntityResources {
 
     private final List<Variant> variants = new ArrayList<>();
     private final Map<Section, Set<String>> keys = new EnumMap<>(Section.class);
+    private final Map<String,JsonArray> datapackSelectors=new java.util.TreeMap<>();
+    private final Set<String> invalidSelectors=new HashSet<>();
+
+    void datapackSelector(ItemCandidate candidate,String identifier){
+        String key=candidate.baseItem()+"|"+candidate.mappingModel();
+        if(invalidSelectors.contains(key))return;
+        if(!contains(Section.ITEM,identifier)||candidate.predicates().size()>32){
+            invalidSelectors.add(key);datapackSelectors.remove(key);return;
+        }
+        for(JsonElement raw:candidate.predicates()){
+            JsonObject predicate=raw.getAsJsonObject();
+            if(!"custom_model_data".equals(predicate.get("property").getAsString())){
+                invalidSelectors.add(key);datapackSelectors.remove(key);return;
+            }
+        }
+        JsonObject rule=new JsonObject();rule.addProperty("item",identifier);
+        rule.addProperty("priority",candidate.priority());rule.add("predicates",candidate.predicates().deepCopy());
+        datapackSelectors.computeIfAbsent(key,k->new JsonArray()).add(rule);
+    }
 
     /** Where the server looks a variant up (see the index sections). */
     enum Section {
@@ -289,6 +308,17 @@ final class DisplayEntityResources {
             if (section.ordinal() < 2 || !sections.get(section).isEmpty()) index.add(section.json, sections.get(section));
         }
         if (!flat.isEmpty()) index.add("flat", flat);
+        if(!datapackSelectors.isEmpty()){
+            JsonObject selectors=new JsonObject();
+            for(var entry:datapackSelectors.entrySet()){
+                // Sheet budgeting may omit a variant. Never select from an
+                // incomplete group; preserve the native translator fallback.
+                boolean complete=true;
+                for(JsonElement raw:entry.getValue())if(!sections.get(Section.ITEM).has(raw.getAsJsonObject().get("item").getAsString())){complete=false;break;}
+                if(complete)selectors.add(entry.getKey(),entry.getValue());
+            }
+            if(!selectors.isEmpty())index.add("datapack_selectors",selectors);
+        }
         index.add("transforms", transforms);
         files.put(INDEX, jsonBytes(index));
         writeEntity(files, sheets, geometries, textures, animations, animate);

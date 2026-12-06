@@ -234,6 +234,17 @@ final class TwilightItemDisplay extends Entity implements DisplayFlushQueue.Targ
         String model = DisplayItems.itemModel(stack);
         boolean bone=DisplayItems.modelBone(model);
         DisplayIndex.Variant selected = null;
+        if(!customOnly&&!bone&&model!=null&&!index.datapackSelectors().isEmpty()){
+            String base=DisplayItems.baseItem(stack.getId());
+            var rules=index.datapackSelectors().get(base+"|"+model);
+            if(rules!=null){
+                var patch=stack.getDataComponentsPatch();
+                var data=patch==null?null:patch.get(org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes.CUSTOM_MODEL_DATA);
+                selected=DatapackDisplaySelector.select(rules,data==null?java.util.List.of():data.flags(),
+                        data==null?java.util.List.of():data.floats(),data==null?java.util.List.of():data.strings());
+                if(selected!=null)return selected;
+            }
+        }
         if(!bone&&!index.items().isEmpty()){
             var item=ItemTranslator.translateToBedrock(session,stack);
             selected=index.items().get(item.getDefinition().getIdentifier());

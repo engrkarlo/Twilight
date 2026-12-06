@@ -614,6 +614,13 @@ public final class BedrockPackCompiler {
                 notices.add("display " + key + ": " + failure.getMessage() + "; it shows nothing on Bedrock");
             }
         }
+        // A placed datapack model must not depend on Geyser having registered
+        // every item identifier. Keep an independent selector table for the
+        // exact display variants generated for its Java stack.
+        for(ItemCandidate candidate:candidates){
+            if(candidate.customModelData().isEmpty()&&datapack.displayModels().contains("model="+candidate.mappingModel()))
+                displays.datapackSelector(candidate,bedrockIdentifier(candidate));
+        }
         displays.finish(packFiles);
         notices.addAll(displays.notes());
         flushAnimationNotes(notices);

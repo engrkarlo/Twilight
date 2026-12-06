@@ -324,6 +324,7 @@ public final class GeyserTextLayoutBridge implements AutoCloseable {
     }
 
     @Override public synchronized void close() {
+        titleCache.clear();
         com.siberanka.twilight.geyser.GeyserEvents.unregisterAll(registrar);
         var translators = Registries.JAVA_PACKET_TRANSLATORS.get();
         for (Surface<?> surface : surfaces.values()) {
@@ -331,7 +332,25 @@ public final class GeyserTextLayoutBridge implements AutoCloseable {
         }
     }
 
+    private record TitleKey(TextLayoutTable table,String locale,Object type,boolean pocket,Object title){}
+    private final Map<TitleKey,Object> titleCache=java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<TitleKey,Object>(64,0.75f,true){
+                @Override protected boolean removeEldestEntry(Map.Entry<TitleKey,Object> entry){return size()>256;}
+            });
     private ClientboundOpenScreenPacket openScreen(GeyserSession session, ClientboundOpenScreenPacket packet,
+                                                   TextLayoutTable table) throws ReflectiveOperationException {
+        Object title=TextSurfaces.get(packet,"Title");
+        if(title==null)return packet;
+        boolean pocket=ClientUiProfile.of(session)==ClientUiProfile.POCKET&&!table.pocketJavaLayout();
+        TitleKey key=new TitleKey(table,session.locale(),packet.getType(),pocket,title);
+        Object cached=titleCache.get(key);
+        if(cached!=null)return TextSurfaces.with(packet,"Title",cached);
+        ClientboundOpenScreenPacket converted=layoutScreen(session,packet,table);
+        Object result=TextSurfaces.get(converted,"Title");
+        if(result!=null)titleCache.put(key,result);
+        return converted;
+    }
+    private ClientboundOpenScreenPacket layoutScreen(GeyserSession session, ClientboundOpenScreenPacket packet,
                                                    TextLayoutTable table) throws ReflectiveOperationException {
         // Bedrock's own pocket layout keeps its centred native title; only glyph substitution applies there.
         // A pack whose pocket chest screens use the Java layout lays their titles out like desktop ones.

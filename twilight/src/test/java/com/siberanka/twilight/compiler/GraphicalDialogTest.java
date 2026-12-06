@@ -65,7 +65,12 @@ class GraphicalDialogTest {
         }
         assertTrue(files.containsKey("textures/twilight/dialog/g0001.png"));
         String ui=new String(files.get("ui/server_form.json"),java.nio.charset.StandardCharsets.UTF_8);
-        assertTrue(ui.contains("@server_form.long_form"));assertTrue(ui.contains("@server_form.custom_form"));
+        var definition=JsonParser.parseString(ui).getAsJsonObject();
+        assertTrue(definition.getAsJsonObject("main_screen_content").has("modifications"));
+        assertFalse(definition.getAsJsonObject("main_screen_content").has("controls"));
+        assertTrue(definition.getAsJsonObject("long_form").has("modifications"));
+        assertFalse(definition.has("custom_form"));
+        assertTrue(ui.contains("server_form_factory"));assertTrue(ui.contains("\"binding_condition\":\"always\""));
         assertTrue(ui.contains("button.form_button_click"));assertTrue(ui.contains("#anchored_offset_value_x"));
         assertTrue(ui.contains("#size_binding_x_absolute"));assertTrue(ui.contains("#size_binding_y_absolute"));
         assertTrue(ui.contains("property_bag"));assertTrue(ui.contains("#form_button_contents"));

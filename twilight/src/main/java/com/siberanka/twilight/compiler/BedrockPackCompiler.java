@@ -848,7 +848,8 @@ public final class BedrockPackCompiler {
         List<String> referencedUnmapped=unmapped.stream().filter(datapack.referencedModels()::contains).toList();
         report.addProperty("referenced_default_display_fallbacks",defaultDisplayFallbacks.size());
         report.add("referenced_default_display_fallback_ids",GSON.toJsonTree(defaultDisplayFallbacks));
-        List<String> displayCovered=unmapped.stream().filter(id->displays.contains(DisplayEntityResources.Section.MODEL,id)).toList();
+        List<String> displayCovered=unmapped.stream().filter(id->displays.contains(DisplayEntityResources.Section.MODEL,id)
+                ||displays.contains(DisplayEntityResources.Section.VANILLA,id)).toList();
         List<String> unresolved=unmapped.stream().filter(id->!displayCovered.contains(id)).toList();
         report.addProperty("unmapped_with_display_representation",displayCovered.size());
         report.add("unmapped_with_display_representation_ids",GSON.toJsonTree(displayCovered));

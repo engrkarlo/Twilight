@@ -500,6 +500,7 @@ class BedrockPackCompilerTest {
             JsonObject index = read(zip, "twilight/display-index-v3.json");
             assertEquals(1, index.getAsJsonObject("variants").size(), index.toString());
             assertTrue(index.getAsJsonObject("vanilla").has("demo:wand"));
+            assertFalse(index.getAsJsonObject("models").has("demo:wand"), "reuse the existing own-item variant");
             assertTrue(index.getAsJsonObject("blocks").has("block=demo:lamp[facing=east]"));
             JsonArray flat = index.getAsJsonArray("flat");
             assertEquals(2, flat.size(), "the paper note and the wand are flat; the lamp is not");
@@ -518,6 +519,7 @@ class BedrockPackCompilerTest {
         JsonObject report = JsonParser.parseString(Files.readString(result.outputDirectory().resolve("build-report.json")))
                 .getAsJsonObject();
         assertTrue(report.getAsJsonArray("notices").toString().contains("block=demo:none"), report.toString());
+        assertTrue(report.getAsJsonArray("unmapped_with_display_representation_ids").contains(new com.google.gson.JsonPrimitive("demo:wand")));
     }
 
     /**

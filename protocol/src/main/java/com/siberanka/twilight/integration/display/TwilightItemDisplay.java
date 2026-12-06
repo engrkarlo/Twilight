@@ -257,6 +257,9 @@ final class TwilightItemDisplay extends Entity implements DisplayFlushQueue.Targ
             }
         }
         if(selected==null&&model!=null)selected=index.models().get(model);
+        // An own-item entry can also serve an explicit item_model of the same
+        // identifier. It is the same default visual, not a second registry item.
+        if(selected==null&&model!=null&&!bone)selected=index.vanilla().get(model);
         if (selected == null && bone && !index.items().isEmpty()) {
             var item = ItemTranslator.translateToBedrock(session, stack);
             selected = index.items().get(item.getDefinition().getIdentifier());

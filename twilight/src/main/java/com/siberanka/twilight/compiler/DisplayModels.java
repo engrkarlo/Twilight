@@ -64,7 +64,10 @@ final class DisplayModels {
     /** Compile referenced custom item definitions with no known carrier for the runtime model lookup.
      * This is a default visual fallback, not a Geyser item registration. */
     boolean addReferencedModel(String id,DisplayEntityResources displays,List<String> notices) throws IOException {
-        if(displays.contains(DisplayEntityResources.Section.MODEL,id))return true;
+        // An explicitly discovered own-item display uses the same default model,
+        // geometry, tint and transforms. Reuse it instead of emitting a second ordinal.
+        if(displays.contains(DisplayEntityResources.Section.MODEL,id)
+                ||displays.contains(DisplayEntityResources.Section.VANILLA,id))return true;
         return addItem(id,displays,notices,DisplayEntityResources.Section.MODEL);
     }
 

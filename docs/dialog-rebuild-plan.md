@@ -12,3 +12,5 @@ Phase 9: compatibility, documentation, regression tests.
 Only proceed after live client verification of each milestone. No datapack-specific production hardcoding, client mods or Geyser fork required by the preferred approach. If rendering fails, isolate alternatives before expanding scope. Preserve existing conversions and config. Keep PR #2 on feat/dialog-support; no merge until validated.
 
 P0 CI #73 passed; live verification remains unrecorded. P1 native control and P2 static artwork fixture are implemented in the opt-in [dialog lab](../dialog-lab/README.md); live client gate remains mandatory before P3.
+
+Build #74 live log: native, icon and texture calls all hit Cumulus loader constraint violation before sending. Runtime form access now resolves API-owned classes; P1/P2 remain unverified on client. No P3 work.

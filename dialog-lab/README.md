@@ -17,3 +17,5 @@ Pack generation (on a development machine, not required on Pterodactyl):
 The font and glyph are configurable CLI inputs, not hardcoded production logic. The example is a verified blue Cookbook page from the previous user-provided pack. Source pack must have the extracted glyph catalog; alternatively use a Twilight build with dialogs.extract-assets true. No artwork is committed to GitHub. The UI image is static, not yet a fully composited Java cookbook. Remove the lab pack and disable the lab after testing.
 
 References: Mojang bedrock-samples resource_pack/ui/server_form.json; https://wiki.bedrock.dev/json-ui/modifying-server-forms ; https://geysermc.org/wiki/geyser/forms/ .
+
+Runtime fix after live build #74: Paper exposed conflicting copies of Cumulus, so the lab now constructs and submits forms using the exact form class loader from the Geyser API signature. No pack changes; reuse r1. Successful CI does not establish client rendering.

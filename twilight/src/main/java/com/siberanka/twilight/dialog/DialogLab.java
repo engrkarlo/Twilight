@@ -2,8 +2,6 @@
 package com.siberanka.twilight.dialog;
 
 import org.geysermc.geyser.api.GeyserApi;
-import org.geysermc.cumulus.form.SimpleForm;
-import org.geysermc.cumulus.util.FormImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,19 +21,23 @@ public final class DialogLab {
         var api=GeyserApi.api();
         var connection=api.connectionByUuid(uuid);
         if(connection==null)return "This command requires a connected local Bedrock player.";
-        var form=SimpleForm.builder().title(switch(test){
+        String title=switch(test){
             case "native" -> "Twilight Lab P1";
             case "icon" -> "Twilight Lab Native Icon";
             default -> TEXTURE_TITLE;
-        }).content("Tap Done. This is a diagnostic form, not a translated Java dialog.");
-        if(test.equals("icon"))form.button("Done",FormImage.Type.PATH,IMAGE);
-        else form.button("Done");
-        form.validResultHandler(response->{
-            int index=response.clickedButtonId();
-            log.info("[DialogLab] "+test+" response index="+index);
-            connection.sendMessage(index==0?"[DialogLab] Done received (index 0).":"[DialogLab] Unexpected response index "+index);
-        }).closedOrInvalidResultHandler(()->log.info("[DialogLab] "+test+" closed or invalid; no action executed"));
-        api.sendForm(uuid,form.build());
+        };
+        try {
+            boolean accepted=RuntimeFormAccess.send(GeyserApi.class,api,uuid,title,
+                    "Tap Done. This is a diagnostic form, not a translated Java dialog.",
+                    test.equals("icon")?IMAGE:null,index->{
+                        log.info("[DialogLab] "+test+" response index="+index);
+                        connection.sendMessage(index==0?"[DialogLab] Done received (index 0).":"[DialogLab] Unexpected response index "+index);
+                    },()->log.info("[DialogLab] "+test+" closed or invalid; no action executed"),
+                    failure->log.log(java.util.logging.Level.WARNING,"[DialogLab] response inspection failed",failure));
+            if(!accepted)return "Geyser rejected the diagnostic form request.";
+        }catch(ReflectiveOperationException failure){
+            throw new IllegalStateException("Could not access Geyser's own Cumulus form API",failure);
+        }
         log.info("[DialogLab] "+test+" requested; rendering requires client verification");
         return null;
     }

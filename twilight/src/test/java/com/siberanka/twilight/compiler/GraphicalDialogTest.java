@@ -66,9 +66,10 @@ class GraphicalDialogTest {
         assertTrue(files.containsKey("textures/twilight/dialog/g0001.png"));
         String ui=new String(files.get("ui/server_form.json"),java.nio.charset.StandardCharsets.UTF_8);
         var definition=JsonParser.parseString(ui).getAsJsonObject();
-        assertTrue(definition.getAsJsonObject("main_screen_content").has("modifications"));
-        assertFalse(definition.getAsJsonObject("main_screen_content").has("controls"));
-        assertTrue(definition.getAsJsonObject("long_form").has("modifications"));
+        assertEquals(1,definition.getAsJsonObject("main_screen_content").getAsJsonArray("controls").size());
+        assertFalse(definition.has("long_form"));
+        assertTrue(definition.has("twilight_native_form"));
+        assertFalse(ui.contains("twilight_dialog_factory"));
         assertFalse(definition.has("custom_form"));
         assertTrue(ui.contains("server_form_factory"));
         var binding=definition.getAsJsonObject("twilight_dialog_slot").getAsJsonArray("controls")
@@ -180,5 +181,24 @@ class GraphicalDialogTest {
         assertEquals(1,rim.getAsJsonArray("pivot").get(1).getAsInt());
         var solid=JsonParser.parseString("{\"origin\":[-5,0,-5],\"size\":[10,1,10],\"uv\":{}}").getAsJsonObject();
         var original=solid.deepCopy();BedrockPackCompiler.stabilizePlanarCube(solid);assertEquals(original,solid);
+    }
+
+    @Test void spriteGridPreservesLargeRegisteredItemMenusAndOriginalExit(){
+        var actions=new JsonArray();
+        for(int i=0;i<141;i++){
+            var action=new JsonObject();action.add("label",JsonParser.parseString("[{\"atlas\":\"minecraft:items\",\"sprite\":\"demo:item/one\"}]"));
+            action.add("tooltip",new JsonPrimitive("Item "+i));actions.add(action);
+        }
+        var raw=JsonParser.parseString("{\"type\":\"minecraft:multi_action\",\"title\":\"Items\",\"columns\":16,\"exit_action\":{\"label\":\"Done\"}}").getAsJsonObject();
+        raw.add("actions",actions);
+        var page=new DialogScene(Map.of(),null,k->k,Map.of("demo:item/one","textures/twilight/dialog/s0001")).layout(raw);
+        assertNotNull(page);
+        var clickable=page.cells().stream().filter(x->x.originalButton()>=0).toList();
+        assertEquals(142,clickable.size());
+        for(int i=0;i<141;i++){
+            assertEquals(i,clickable.get(i).originalButton());
+            assertEquals("textures/twilight/dialog/s0001",clickable.get(i).texture());
+        }
+        assertEquals(141,clickable.getLast().originalButton());
     }
 }

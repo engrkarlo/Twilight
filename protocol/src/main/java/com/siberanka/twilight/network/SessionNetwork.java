@@ -207,7 +207,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         long now = clock.getAsLong();
         switch (packet) {
             case ModalFormRequestPacket form -> {
-                if(form.getFormData()!=null&&form.getFormData().contains("twilight:dialog:v1")){
+                if(form.getFormData()!=null&&form.getFormData().contains("twilight:dialog:v2")){
                     if(graphicalForm==null||graphicalForm.getFormId()!=form.getFormId())graphicalRetries=0;
                     graphicalForm=form.clone();
                     graphicalSentAt=now;
@@ -458,13 +458,13 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     }
 
     /** Bedrock sometimes rejects a form during a book/container transition.
-     * Keep the original Geyser response slot alive for at most two busy retries.
+     * Keep the original Geyser response slot alive for at most eight busy retries.
      * Never replay an action, reopen a manually closed form, or replace a newer form. */
     private boolean retryGraphicalForm(ChannelHandlerContext ctx,ModalFormResponsePacket response){
         ModalFormRequestPacket pending=graphicalForm;
         if(pending==null||pending.getFormId()!=response.getFormId())return false;
         boolean busy=response.getCancelReason()!=null&&response.getCancelReason().orElse(null)==ModalFormCancelReason.USER_BUSY;
-        if(!busy||graphicalRetries>=2||clock.getAsLong()-graphicalSentAt>TimeUnit.SECONDS.toNanos(2)){
+        if(!busy||graphicalRetries>=8||clock.getAsLong()-graphicalSentAt>TimeUnit.SECONDS.toNanos(8)){
             graphicalForm=null;return false;
         }
         graphicalRetries++;
@@ -472,7 +472,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
             if(failed||graphicalForm!=pending||!ctx.channel().isActive())return;
             graphicalSentAt=clock.getAsLong();
             ctx.writeAndFlush(BedrockPacketWrapper.create(0,0,0,pending.clone(),null));
-        },250L*graphicalRetries,TimeUnit.MILLISECONDS);
+        },Math.min(750L,150L*graphicalRetries),TimeUnit.MILLISECONDS);
         return true;
     }
 

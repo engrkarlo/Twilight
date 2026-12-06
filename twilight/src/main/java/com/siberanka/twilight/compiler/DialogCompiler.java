@@ -98,18 +98,52 @@ final class DialogCompiler {
                 }
                 if(!font.isEmpty())fonts.add(id,font);
             }
+            JsonObject sprites=compileSprites(resources,staged,notices);
             if(staged.isEmpty())return 0;
-            JsonObject catalog=new JsonObject();catalog.addProperty("format",1);catalog.add("fonts",fonts);
+            JsonObject catalog=new JsonObject();catalog.addProperty("format",2);catalog.add("fonts",fonts);catalog.add("sprites",sprites);
             staged.put(DialogCatalog.PATH,BedrockPackCompiler.jsonBytes(catalog));
             staged.put("ui/server_form.json",BedrockPackCompiler.jsonBytes(DialogJsonUi.build()));
             files.putAll(staged);
-            notices.add("graphical dialog glyphs: "+count+" (experimental JSON UI)");
+            notices.add("native form dialog assets: "+count+" glyphs, "+sprites.size()+" sprite keys");
             return count;
         }catch(IOException|RuntimeException failure){
             notices.add("graphical dialogs unavailable: "+failure.getMessage()+"; keeping native forms");
             return 0;
         }
     }
+    /** Copy namespaced atlas sprites used in modern dialog text components. */
+    private static JsonObject compileSprites(ResourceIndex resources,Map<String,byte[]> staged,List<String> notices) throws IOException {
+        JsonObject sprites=new JsonObject();
+        Map<String,String> hashes=new HashMap<>();
+        int count=0;long pixels=0;
+        for(String path:new TreeSet<>(resources.paths())){
+            if(!path.matches("assets/[^/]+/textures/(item|block|gui|font/icon)/.+\\.png"))continue;
+            if(path.startsWith("assets/minecraft/"))continue;
+            if(count>=4096||pixels>=8_000_000L)break;
+            var asset=resources.find(path).orElseThrow();
+            if(asset.size()>1_000_000||asset.size()<24)continue;
+            byte[] raw=asset.readBytes();
+            if(raw.length<24||raw[0]!=(byte)137||raw[1]!=80||raw[2]!=78||raw[3]!=71)continue;
+            int w=ByteBuffer.wrap(raw).getInt(16),h=ByteBuffer.wrap(raw).getInt(20);
+            if(w<1||h<1||w>512||h>512||pixels+(long)w*h>8_000_000L)continue;
+            String id=path.substring(7,path.indexOf('/',7))+":"+path.substring(path.indexOf("/textures/")+10,path.length()-4);
+            String hash;
+            try{hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(raw));}
+            catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+            String out=hashes.get(hash);
+            if(out==null){
+                var image=ImageIO.read(new ByteArrayInputStream(raw));if(image==null)continue;
+                out=PREFIX+String.format(Locale.ROOT,"s%04d",++count);
+                hashes.put(hash,out);staged.put(out+".png",TextureSet.png(image));
+                pixels+=(long)w*h;
+            }
+            sprites.addProperty(id,out);
+            if(id.contains(":gui/sprites/"))sprites.addProperty(id.replace(":gui/sprites/",":"),out);
+        }
+        if(count>=4096||pixels>=8_000_000L)notices.add("dialog atlas sprite budget reached; remaining sprites use text fallback");
+        return sprites;
+    }
+
     // Prioritize fonts actually referenced by datapack dialogs. Plugin-defined
     // dialogs can still use any other compiled font within the same budget.
     private static Set<String> dialogNamespaces(ResourceIndex resources) {

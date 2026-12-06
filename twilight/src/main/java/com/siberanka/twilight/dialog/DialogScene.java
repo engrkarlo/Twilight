@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /** Layout of the resolved Java body, not a copy of datapack recipes or progression. */
 public final class DialogScene {
     public static final int CANVAS = 280, MAX_CELLS = 192;
-    public static final String TITLE = "twilight:dialog:v1";
+    public static final String TITLE = "twilight:dialog:v2";
     private static final Pattern FORMAT = Pattern.compile("%(?:(\\d+)\\$)?s|%%");
     public record Glyph(String texture, int width, int height, int ascent, float advance) {}
     public record Cell(int x,int y,int width,int height,String texture,String text,
@@ -25,10 +25,13 @@ public final class DialogScene {
     }
     public record Page(List<Cell> cells,boolean graphical) {}
     private record Style(String font,String color,JsonObject action,String tooltip) {}
-    private record Run(String text,Style style) {}
+    private record Run(String text,Style style,String texture) {
+        Run(String text,Style style){this(text,style,null);}
+    }
     private record Element(float x,int y,int width,int height,String texture,String text,Style style) {}
     private final Map<String,Map<Integer,Glyph>> fonts;
     private final TextLayoutTable metrics;
+    private final Map<String,String> sprites;
     private final Function<String,String> translations;
     private final List<Element> elements=new ArrayList<>();
     private final List<Run> runs=new ArrayList<>();
@@ -38,7 +41,10 @@ public final class DialogScene {
     private boolean graphical;
 
     public DialogScene(Map<String,Map<Integer,Glyph>> fonts,TextLayoutTable metrics,Function<String,String> translations) {
-        this.fonts=fonts;this.metrics=metrics;this.translations=translations;
+        this(fonts,metrics,translations,Map.of());
+    }
+    public DialogScene(Map<String,Map<Integer,Glyph>> fonts,TextLayoutTable metrics,Function<String,String> translations,Map<String,String> sprites){
+        this.fonts=fonts;this.metrics=metrics;this.translations=translations;this.sprites=sprites;
     }
     public Page layout(JsonObject dialog) {
         if(!List.of("multi_action","minecraft:multi_action","notice","minecraft:notice").contains(str(dialog,"type","")))return null;
@@ -56,12 +62,14 @@ public final class DialogScene {
             for(Run run:runs)draw(run,width);
             finishLine(width);y+=12;
         }
-        if(!graphical||elements.isEmpty())return null;
         List<JsonObject> actions=new ArrayList<>();
         if(dialog.has("actions"))for(JsonElement a:dialog.getAsJsonArray("actions"))actions.add(obj(a));
         else if(dialog.has("action"))actions.add(obj(dialog.get("action")));
         if(dialog.has("exit_action"))actions.add(obj(dialog.get("exit_action")));
-        if(actions.size()>8)return null;
+        int columns=Math.clamp(integer(dialog,"columns",1),1,16);
+        boolean spriteActions=actions.stream().anyMatch(a->sprite(a.get("label"))!=null);
+        if(!graphical&&(spriteActions||columns>1))return grid(dialog,actions,columns,spriteActions);
+        if(!graphical||elements.isEmpty()||actions.size()>8)return null;
         int minX=elements.stream().mapToInt(e->(int)Math.floor(e.x())).min().orElse(0);
         int maxX=elements.stream().mapToInt(e->(int)Math.ceil(e.x()+e.width())).max().orElse(0);
         int minY=elements.stream().mapToInt(Element::y).min().orElse(0);
@@ -86,8 +94,69 @@ public final class DialogScene {
         for(Cell c:cells)c.wire();
         return new Page(List.copyOf(cells),true);
     }
+    /** Preserve Java button order, including exit, while fitting an icon grid on mobile. */
+    private Page grid(JsonObject dialog,List<JsonObject> actions,int requestedColumns,boolean icons){
+        int exit=dialog.has("exit_action")?1:0, total=actions.size()-exit;
+        if(total<1||actions.size()>MAX_CELLS-8)return null;
+        int columns=icons?Math.min(12,Math.max(4,requestedColumns)):Math.min(3,requestedColumns);
+        columns=Math.min(columns,total);
+        int rows=(total+columns-1)/columns;
+        int step=Math.min(icons?24:25,202/Math.max(1,rows));
+        if(step<12)return null;
+        int w=264/columns;
+        List<Cell> cells=new ArrayList<>();
+        String title=plainText(dialog.get("title"),0);
+        if(!title.isBlank())cells.add(new Cell(8,3,264,12,null,title,null,null,-1));
+        int headerY=18;
+        for(Element e:elements){
+            if(e.texture()!=null||e.text()==null||headerY>41)continue;
+            String text=e.text();
+            if(text.length()>160)text=text.substring(0,157)+"...";
+            cells.add(new Cell(8,headerY,264,9,null,text,null,null,-1));
+            headerY+=10;
+        }
+        for(int i=0;i<total;i++){
+            JsonObject a=actions.get(i);
+            String icon=sprite(a.get("label"));
+            String label=plainText(a.get("label"),0);
+            if(label.isBlank())label=plainText(a.get("tooltip"),0);
+            if(label.isBlank())label="Item "+(i+1);
+            int x=8+(i%columns)*w,y=50+(i/columns)*step;
+            cells.add(new Cell(x+1,y,w-2,step-2,icon,label,null,null,i));
+        }
+        if(exit==1){
+            String label=plainText(actions.getLast().get("label"),0);
+            cells.add(new Cell(80,258,120,18,null,label,null,null,total));
+        }
+        if(cells.size()>MAX_CELLS)return null;
+        for(Cell cell:cells)cell.wire();
+        return new Page(List.copyOf(cells),true);
+    }
+
+    private String sprite(JsonElement value){
+        if(value==null||value.isJsonNull())return null;
+        if(value.isJsonArray()){
+            for(JsonElement child:value.getAsJsonArray()){String path=sprite(child);if(path!=null)return path;}
+            return null;
+        }
+        if(!value.isJsonObject())return null;
+        JsonObject c=value.getAsJsonObject();
+        String id=str(c,"sprite","");
+        if(!id.isEmpty()){
+            if(!id.contains(":"))id="minecraft:"+id;
+            String result=sprites.get(id);
+            if(result!=null)return result;
+        }
+        return sprite(c.get("extra"));
+    }
+
     private void draw(Run run,int width) {
         Style style=run.style();
+        if(run.texture()!=null){
+            graphical=true;
+            if(pen+16>width&&pen>0){finishLine(width);y+=9;}
+            add(new Element(pen,y-7,16,16,run.texture(),null,style));pen+=17;return;
+        }
         StringBuilder text=new StringBuilder();
         float start=pen;
         for(int cp:run.text().codePoints().toArray()) {
@@ -160,11 +229,15 @@ public final class DialogScene {
             if(str(h,"action","").endsWith("show_text"))tooltip=plainText(h.has("value")?h.get("value"):h.get("contents"),depth+1);
         }
         Style style=new Style(font,color,action,tooltip);
-        if(c.has("text"))emit(str(c,"text",""),style);
+        if(c.has("sprite")){
+            String texture=sprite(c);
+            if(texture!=null)runs.add(new Run("",style,texture));
+            else emit(str(c,"fallback",""),style);
+        }else if(c.has("text"))emit(str(c,"text",""),style);
         else if(c.has("translate")){
             String key=str(c,"translate","");
             String template=translations.apply(key);
-            if(template==null)template=str(c,"fallback",key);
+            if(template==null||template.equals(key)&&c.has("fallback"))template=str(c,"fallback",key);
             JsonArray args=c.has("with")&&c.get("with").isJsonArray()?c.getAsJsonArray("with"):new JsonArray();
             var matcher=FORMAT.matcher(template);int last=0,next=0;
             while(matcher.find()){
@@ -192,7 +265,7 @@ public final class DialogScene {
         JsonObject c=obj(value);
         if(c.size()==1&&c.has(""))return plainText(c.get(""),depth+1);
         String s=str(c,"text","");
-        if(c.has("translate")){String k=str(c,"translate","");s=Objects.requireNonNullElse(translations.apply(k),str(c,"fallback",k));
+        if(c.has("translate")){String k=str(c,"translate","");s=Objects.requireNonNullElse(translations.apply(k),str(c,"fallback",k));if(s.equals(k)&&c.has("fallback"))s=str(c,"fallback",k);
             if(c.has("with")&&c.get("with").isJsonArray()){
                 JsonArray a=c.getAsJsonArray("with");var m=FORMAT.matcher(s);StringBuffer b=new StringBuffer();int n=0;
                 while(m.find()){int i=m.group(1)==null?n++:Integer.parseInt(m.group(1))-1;

@@ -17,8 +17,9 @@ public final class DialogCatalog {
     private final Map<String,Map<String,String>> locales;
     private final TextLayoutTable metrics;
     private final Set<String> dialogBooks;
-    private DialogCatalog(Map<String,Map<Integer,DialogScene.Glyph>> fonts,Map<String,Map<String,String>> locales,TextLayoutTable metrics,Set<String> dialogBooks){
-        this.fonts=fonts;this.locales=locales;this.metrics=metrics;this.dialogBooks=dialogBooks;
+    private final Map<String,String> sprites;
+    private DialogCatalog(Map<String,Map<Integer,DialogScene.Glyph>> fonts,Map<String,Map<String,String>> locales,TextLayoutTable metrics,Set<String> dialogBooks,Map<String,String> sprites){
+        this.fonts=fonts;this.locales=locales;this.metrics=metrics;this.dialogBooks=dialogBooks;this.sprites=sprites;
     }
     public boolean dialogBook(String identifier){return identifier!=null&&dialogBooks.contains(identifier);}
     private static Set<String> dialogBooks(JsonObject mappings){
@@ -34,14 +35,18 @@ public final class DialogCatalog {
             if(id!=null&&id.isJsonPrimitive()&&components!=null&&components.isJsonObject()
                     &&components.getAsJsonObject().has("!minecraft:written_book_content")
                     &&!components.getAsJsonObject().has("minecraft:written_book_content"))
-                result.add(id.getAsString());
+                {
+                    result.add(id.getAsString());
+                    var model=definition.get("model");
+                    if(model!=null&&model.isJsonPrimitive())result.add(model.getAsString());
+                }
         }
         return Set.copyOf(result);
     }
     public static DialogCatalog read(Path path) throws IOException{
         try(ZipFile zip=new ZipFile(path.toFile())){
             JsonObject catalog=read(zip,PATH,2_000_000);
-            if(catalog==null||catalog.get("format").getAsInt()!=1||zip.getEntry("ui/server_form.json")==null)return null;
+            if(catalog==null||catalog.get("format").getAsInt()!=2||zip.getEntry("ui/server_form.json")==null)return null;
             Map<String,Map<Integer,DialogScene.Glyph>> fonts=new HashMap<>();int count=0;
             for(var f:catalog.getAsJsonObject("fonts").entrySet()){
                 Map<Integer,DialogScene.Glyph> glyphs=new HashMap<>();
@@ -67,9 +72,16 @@ public final class DialogCatalog {
                 for(var v:j.entrySet())if(v.getValue().isJsonPrimitive())strings.put(v.getKey(),v.getValue().getAsString());
                 locales.put(name.substring("twilight/lang/".length(),name.length()-5),Map.copyOf(strings));
             }
+            Map<String,String> sprites=new HashMap<>();
+            if(catalog.has("sprites"))for(var e:catalog.getAsJsonObject("sprites").entrySet()){
+                String texture=e.getValue().getAsString();
+                if(sprites.size()>=8192||!texture.matches("textures/twilight/dialog/s[0-9]{4}")||zip.getEntry(texture+".png")==null)
+                    throw new IOException("invalid dialog atlas sprite");
+                sprites.put(e.getKey(),texture);
+            }
             JsonObject layout=read(zip,TextLayoutTable.PATH,32_000_000);
             return new DialogCatalog(Map.copyOf(fonts),Map.copyOf(locales),layout==null?null:TextLayoutTable.fromJson(layout),
-                    dialogBooks(read(zip,"twilight/geyser_item_mappings.json",16_000_000)));
+                    dialogBooks(read(zip,"twilight/geyser_item_mappings.json",16_000_000)),Map.copyOf(sprites));
         }catch(RuntimeException failure){throw new IOException("invalid graphical dialog catalog",failure);}
     }
     private static JsonObject read(ZipFile zip,String name,int max) throws IOException{
@@ -85,6 +97,6 @@ public final class DialogCatalog {
         Map<String,String> selected=locales.getOrDefault(locale==null?"en_us":locale.toLowerCase(Locale.ROOT),Map.of());
         return new DialogScene(fonts,metrics,k->{
             String value=selected.get(k);if(value==null)value=english.get(k);return value==null?vanilla.apply(k):value;
-        });
+        },sprites);
     }
 }

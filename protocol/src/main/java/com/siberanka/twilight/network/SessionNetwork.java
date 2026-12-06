@@ -20,6 +20,10 @@ import org.cloudburstmc.protocol.bedrock.packet.ChangeDimensionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityAbsolutePacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityDeltaPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.ClientboundCloseFormPacket;
+import org.cloudburstmc.protocol.bedrock.data.ModalFormCancelReason;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
@@ -140,6 +144,9 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     private long nextCompression;
     private int compressionLevel = -1;
     private boolean failed;
+    private ModalFormRequestPacket graphicalForm;
+    private int graphicalRetries;
+    private long graphicalSentAt;
     /** Line-of-sight tests failed once (a world that cannot be read from here): walls hide nothing. */
     private boolean wallsBroken;
 
@@ -199,12 +206,22 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         BedrockPacket packet = wrapper.getPacket();
         long now = clock.getAsLong();
         switch (packet) {
+            case ModalFormRequestPacket form -> {
+                if(form.getFormData()!=null&&form.getFormData().contains("twilight:dialog:v1")){
+                    if(graphicalForm==null||graphicalForm.getFormId()!=form.getFormId())graphicalRetries=0;
+                    graphicalForm=form.clone();
+                    graphicalSentAt=now;
+                }else graphicalForm=null;
+            }
+            case ClientboundCloseFormPacket ignored -> graphicalForm=null;
             case StartGamePacket start -> {
+                graphicalForm=null;
                 self = start.getRuntimeEntityId();
                 locate(start.getPlayerPosition());
                 entities.clear();
             }
             case ChangeDimensionPacket change -> {
+                graphicalForm=null;
                 // The client forgets every entity when it changes dimension.
                 entities.clear();
                 locate(change.getPosition());
@@ -269,6 +286,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         // transformation that may place it blocks away from the entity.
         boolean offset = identifier != null && (identifier.contains("display") || identifier.startsWith("twilight:"));
         TrackedEntity entity = new TrackedEntity(id, player, offset, width, height, position, pitch, yaw, headYaw);
+        entity.immediateDisplay="twilight:item_display_v3".equals(identifier);
         entities.put(id, entity);
         return entity;
     }
@@ -289,6 +307,10 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         if (entity == null || id == self) {
             stats.passed++;
             return false;
+        }
+        if(entity.immediateDisplay){
+            if(entity.holding())send(ctx,entity,now);
+            entity.observe(packet);entity.lastSent=now;stats.passed++;return false;
         }
         long interval = holdInterval(entity, now);
         if (interval > 0 && now - entity.lastSent < interval || interval == 0 && !take()) {
@@ -316,6 +338,14 @@ public final class SessionNetwork extends ChannelDuplexHandler {
             return false;
         }
         entity.describe(packet.getMetadata());
+        if(entity.immediateDisplay){
+            // Never merge an item's new appearance with an older pose or revision.
+            // The display bridge already batches and budgets these properties.
+            if(entity.holding())send(ctx,entity,now);
+            entity.lastSent=now;
+            stats.passed++;
+            return false;
+        }
         // Data is held only while the entity is hidden: visible entities show every change (names, poses, effects).
         boolean hidden = classify(entity) == Visibility.HIDDEN;
         if (hidden && now - entity.lastSent < hiddenInterval(entity)) {
@@ -411,6 +441,12 @@ public final class SessionNetwork extends ChannelDuplexHandler {
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object message) throws Exception {
+        if(!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() instanceof ModalFormResponsePacket response){
+            if(retryGraphicalForm(ctx,response)){
+                ReferenceCountUtil.release(wrapper);
+                return;
+            }
+        }
         if (!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() instanceof PlayerAuthInputPacket input) {
             try {
                 input(ctx, input);
@@ -419,6 +455,25 @@ public final class SessionNetwork extends ChannelDuplexHandler {
             }
         }
         ctx.fireChannelRead(message);
+    }
+
+    /** Bedrock sometimes rejects a form during a book/container transition.
+     * Keep the original Geyser response slot alive for at most two busy retries.
+     * Never replay an action, reopen a manually closed form, or replace a newer form. */
+    private boolean retryGraphicalForm(ChannelHandlerContext ctx,ModalFormResponsePacket response){
+        ModalFormRequestPacket pending=graphicalForm;
+        if(pending==null||pending.getFormId()!=response.getFormId())return false;
+        boolean busy=response.getCancelReason()!=null&&response.getCancelReason().orElse(null)==ModalFormCancelReason.USER_BUSY;
+        if(!busy||graphicalRetries>=2||clock.getAsLong()-graphicalSentAt>TimeUnit.SECONDS.toNanos(2)){
+            graphicalForm=null;return false;
+        }
+        graphicalRetries++;
+        ctx.executor().schedule(()->{
+            if(failed||graphicalForm!=pending||!ctx.channel().isActive())return;
+            graphicalSentAt=clock.getAsLong();
+            ctx.writeAndFlush(BedrockPacketWrapper.create(0,0,0,pending.clone(),null));
+        },250L*graphicalRetries,TimeUnit.MILLISECONDS);
+        return true;
     }
 
     private void input(ChannelHandlerContext ctx, PlayerAuthInputPacket input) {

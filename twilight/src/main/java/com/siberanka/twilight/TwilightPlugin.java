@@ -568,6 +568,10 @@ public final class TwilightPlugin extends JavaPlugin {
             if (java.nio.file.Files.notExists(servedPack())) {
                 getLogger().info("No deployed Twilight pack yet; custom mob and projectile catalogs will be available after conversion and restart.");
             }
+            if(!com.siberanka.twilight.integration.model.EntityModelRuntime.isFolia()){
+                try {getServer().getPluginManager().registerEvents(new com.siberanka.twilight.integration.datapack.DatapackUseBridge(this),this);}
+                catch(RuntimeException|LinkageError failure){getLogger().log(Level.WARNING,"Datapack long-use interaction fallback unavailable.",failure);}
+            }
             try {
                 spearComponents = com.siberanka.twilight.integration.mob.SpearComponentsBridge.start(this);
             } catch (Exception | LinkageError failure) {

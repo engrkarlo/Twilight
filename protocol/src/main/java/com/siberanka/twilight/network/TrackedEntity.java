@@ -40,6 +40,7 @@ final class TrackedEntity {
      * a wide margin in the view and never hidden by walls.
      */
     final boolean offset;
+    boolean immediateDisplay;
     float width, height, scale = 1;
     /** Shows a name tag, which Bedrock draws through walls: never hidden by walls. */
     boolean named;

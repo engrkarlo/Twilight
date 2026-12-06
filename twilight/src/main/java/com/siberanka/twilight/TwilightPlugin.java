@@ -606,6 +606,7 @@ public final class TwilightPlugin extends JavaPlugin {
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Loading protection is unavailable for this Geyser build.", failure);
             }
+            com.siberanka.twilight.network.DialogTrace.configure(getConfig().getBoolean("dialogs.trace", false)?getLogger()::info:null);
             if (getConfig().getBoolean("dialogs.enabled", false) && livePacks != null) {
                 try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this,livePacks::dialogs,getLogger()); }
                 catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Graphical dialogs unavailable; using native Geyser forms.",failure);}

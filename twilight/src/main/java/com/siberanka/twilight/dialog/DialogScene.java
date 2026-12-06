@@ -39,6 +39,9 @@ public final class DialogScene {
     private float pen;
     private int y,lineStart;
     private boolean graphical;
+    private String fallbackReason="not evaluated";
+    public String fallbackReason(){return fallbackReason;}
+    private Page fallback(String reason){fallbackReason=reason;return null;}
 
     public DialogScene(Map<String,Map<Integer,Glyph>> fonts,TextLayoutTable metrics,Function<String,String> translations) {
         this(fonts,metrics,translations,Map.of());
@@ -47,16 +50,16 @@ public final class DialogScene {
         this.fonts=fonts;this.metrics=metrics;this.translations=translations;this.sprites=sprites;
     }
     public Page layout(JsonObject dialog) {
-        if(!List.of("multi_action","minecraft:multi_action","notice","minecraft:notice").contains(str(dialog,"type","")))return null;
-        if(dialog.has("inputs") && (!dialog.get("inputs").isJsonArray()||!dialog.getAsJsonArray("inputs").isEmpty()))return null;
+        if(!List.of("multi_action","minecraft:multi_action","notice","minecraft:notice").contains(str(dialog,"type","")))return fallback("unsupported dialog type");
+        if(dialog.has("inputs") && (!dialog.get("inputs").isJsonArray()||!dialog.getAsJsonArray("inputs").isEmpty()))return fallback("inputs require native form");
         Style plain=new Style("minecraft:default","",null,null);
         JsonElement body=dialog.get("body");
         List<JsonElement> bodies=new ArrayList<>();
         if(body!=null){if(body.isJsonArray())body.getAsJsonArray().forEach(bodies::add);else bodies.add(body);}
-        if(bodies.size()>32)return null;
+        if(bodies.size()>32)return fallback("body count exceeds 32");
         for(JsonElement raw:bodies) {
             JsonObject b=obj(raw);
-            if(!List.of("plain_message","minecraft:plain_message").contains(str(b,"type","")))return null;
+            if(!List.of("plain_message","minecraft:plain_message").contains(str(b,"type","")))return fallback("unsupported body type");
             int width=Math.clamp(integer(b,"width",200),1,320);
             runs.clear();expand(b.get("contents"),plain,0);
             for(Run run:runs)draw(run,width);
@@ -69,13 +72,13 @@ public final class DialogScene {
         int columns=Math.clamp(integer(dialog,"columns",1),1,16);
         boolean spriteActions=actions.stream().anyMatch(a->sprite(a.get("label"))!=null);
         if(!graphical&&(spriteActions||columns>1))return grid(dialog,actions,columns,spriteActions);
-        if(!graphical||elements.isEmpty()||actions.size()>8)return null;
+        if(!graphical||elements.isEmpty()||actions.size()>8)return fallback(!graphical?"no graphical body or eligible grid":elements.isEmpty()?"empty body":"graphical action limit exceeded");
         int minX=elements.stream().mapToInt(e->(int)Math.floor(e.x())).min().orElse(0);
         int maxX=elements.stream().mapToInt(e->(int)Math.ceil(e.x()+e.width())).max().orElse(0);
         int minY=elements.stream().mapToInt(Element::y).min().orElse(0);
         int maxY=elements.stream().mapToInt(e->e.y()+e.height()).max().orElse(0);
         int contentW=maxX-minX,contentH=maxY-minY;
-        if(contentW>512||contentH>512||contentW<1||contentH<1)return null;
+        if(contentW>512||contentH>512||contentW<1||contentH<1)return fallback("content bounds outside limits");
         double scale=Math.min(1,Math.min(264.0/contentW,234.0/contentH));
         int dx=(CANVAS-(int)Math.ceil(contentW*scale))/2,dy=20;
         List<Cell> cells=new ArrayList<>();
@@ -90,19 +93,19 @@ public final class DialogScene {
             String label=plainText(actions.get(i).get("label"),0);
             cells.add(new Cell((CANVAS-w*actions.size())/2+i*w,top,w-2,17,null,label,null,null,i));
         }
-        if(cells.size()>MAX_CELLS)return null;
+        if(cells.size()>MAX_CELLS)return fallback("cell budget exceeded");
         for(Cell c:cells)c.wire();
         return new Page(List.copyOf(cells),true);
     }
     /** Preserve Java button order, including exit, while fitting an icon grid on mobile. */
     private Page grid(JsonObject dialog,List<JsonObject> actions,int requestedColumns,boolean icons){
         int exit=dialog.has("exit_action")?1:0, total=actions.size()-exit;
-        if(total<1||actions.size()>MAX_CELLS-8)return null;
+        if(total<1||actions.size()>MAX_CELLS-8)return fallback("grid action count outside limits");
         int columns=icons?Math.min(12,Math.max(4,requestedColumns)):Math.min(3,requestedColumns);
         columns=Math.min(columns,total);
         int rows=(total+columns-1)/columns;
         int step=Math.min(icons?24:25,202/Math.max(1,rows));
-        if(step<12)return null;
+        if(step<12)return fallback("grid rows exceed canvas");
         int w=264/columns;
         List<Cell> cells=new ArrayList<>();
         String title=plainText(dialog.get("title"),0);
@@ -128,7 +131,7 @@ public final class DialogScene {
             String label=plainText(actions.getLast().get("label"),0);
             cells.add(new Cell(80,258,120,18,null,label,null,null,total));
         }
-        if(cells.size()>MAX_CELLS)return null;
+        if(cells.size()>MAX_CELLS)return fallback("cell budget exceeded");
         for(Cell cell:cells)cell.wire();
         return new Page(List.copyOf(cells),true);
     }

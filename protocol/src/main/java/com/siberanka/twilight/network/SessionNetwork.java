@@ -72,6 +72,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     /** What a connection needs from its server. */
     public interface Host {
         NetworkSettings settings();
+        default void dialogTrace(String event) {}
 
         default java.util.Set<String> horseArmor() { return java.util.Set.of(); }
         default java.util.Map<String,String> fishingRods() { return java.util.Map.of(); }
@@ -182,6 +183,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
 
     @Override
     public void write(ChannelHandlerContext ctx, Object message, ChannelPromise promise) throws Exception {
+        if(DialogTrace.enabled()&&message instanceof BedrockPacketWrapper w)tracePacket(w.getPacket(),"bedrock OUT");
         if (!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() != null) {
             boolean hold;
             try {
@@ -441,6 +443,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object message) throws Exception {
+        if(DialogTrace.enabled()&&message instanceof BedrockPacketWrapper w)tracePacket(w.getPacket(),"bedrock IN");
         if(!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() instanceof ModalFormResponsePacket response){
             if(retryGraphicalForm(ctx,response)){
                 ReferenceCountUtil.release(wrapper);
@@ -457,6 +460,31 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         ctx.fireChannelRead(message);
     }
 
+    private void tracePacket(Object packet,String direction){
+        try{
+            if(packet instanceof ModalFormRequestPacket form){
+                String raw=form.getFormData();
+                String marker="unknown";int buttons=-1;
+                if(raw!=null&&raw.length()<=1_000_000){
+                    var json=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+                    marker=json.has("title")&&json.get("title").getAsString().contains("twilight:dialog:")?"graphical":"native";
+                    if(json.has("buttons")&&json.get("buttons").isJsonArray())buttons=json.getAsJsonArray("buttons").size();
+                }
+                host.dialogTrace(direction+" ModalFormRequest id="+form.getFormId()+" marker="+marker+" buttons="+buttons+" jsonBytes="+(raw==null?0:raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length));
+            }else if(packet instanceof ModalFormResponsePacket response){
+                String raw=response.getFormData();
+                String answer=raw!=null&&raw.strip().matches("[0-9]{1,9}")?raw.strip():"non-index or empty";
+                host.dialogTrace(direction+" ModalFormResponse id="+response.getFormId()+" cancel="+response.getCancelReason()+" index="+answer);
+            }else if(packet instanceof ClientboundCloseFormPacket){
+                host.dialogTrace(direction+" ClientboundCloseForm");
+            }else if(packet instanceof org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket open){
+                host.dialogTrace(direction+" ContainerOpen id="+open.getId()+" type="+open.getType());
+            }else if(packet instanceof org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket close){
+                host.dialogTrace(direction+" ContainerClose id="+close.getId());
+            }
+        }catch(RuntimeException|LinkageError failure){host.dialogTrace(direction+" trace unavailable "+failure.getClass().getSimpleName());}
+    }
+
     /** Bedrock sometimes rejects a form during a book/container transition.
      * Keep the original Geyser response slot alive for at most eight busy retries.
      * Never replay an action, reopen a manually closed form, or replace a newer form. */
@@ -465,11 +493,17 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         if(pending==null||pending.getFormId()!=response.getFormId())return false;
         boolean busy=response.getCancelReason()!=null&&response.getCancelReason().orElse(null)==ModalFormCancelReason.USER_BUSY;
         if(!busy||graphicalRetries>=8||clock.getAsLong()-graphicalSentAt>TimeUnit.SECONDS.toNanos(8)){
+            if(DialogTrace.enabled())host.dialogTrace("response passed to Geyser id="+response.getFormId()+" busy="+busy+" retries="+graphicalRetries);
             graphicalForm=null;return false;
         }
         graphicalRetries++;
+        if(DialogTrace.enabled())host.dialogTrace("busy retry scheduled id="+response.getFormId()+" attempt="+graphicalRetries);
         ctx.executor().schedule(()->{
-            if(failed||graphicalForm!=pending||!ctx.channel().isActive())return;
+            if(failed||graphicalForm!=pending||!ctx.channel().isActive()){
+                if(DialogTrace.enabled())host.dialogTrace("busy retry dropped id="+pending.getFormId()+" stale or closed");
+                return;
+            }
+            if(DialogTrace.enabled())tracePacket(pending,"bedrock RETRY OUT");
             graphicalSentAt=clock.getAsLong();
             ctx.writeAndFlush(BedrockPacketWrapper.create(0,0,0,pending.clone(),null));
         },Math.min(750L,150L*graphicalRetries),TimeUnit.MILLISECONDS);

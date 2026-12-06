@@ -30,6 +30,8 @@ generation:
 # Ordinary dialogs and unsupported layouts keep Geyser's native forms.
 dialogs:
   enabled: false
+  # Temporary packet timeline for troubleshooting; disable after collecting logs.
+  trace: false
 
 models:
   # How ModelEngine and BetterModel models reach Bedrock players.

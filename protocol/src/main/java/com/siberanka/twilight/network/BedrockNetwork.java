@@ -157,6 +157,7 @@ public final class BedrockNetwork implements AutoCloseable {
 
     private SessionNetwork.Host host(GeyserSession session, BatchCompression compression, int base) {
         return new SessionNetwork.Host() {
+            @Override public void dialogTrace(String event){DialogTrace.log(session,event);}
             @Override public NetworkSettings settings() {
                 return settings.get();
             }

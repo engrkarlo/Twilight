@@ -67,6 +67,8 @@ class GraphicalDialogTest {
         String ui=new String(files.get("ui/server_form.json"),java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(ui.contains("@server_form.long_form"));assertTrue(ui.contains("@server_form.custom_form"));
         assertTrue(ui.contains("button.form_button_click"));assertTrue(ui.contains("#anchored_offset_value_x"));
+        assertTrue(ui.contains("#size_binding_x_absolute"));assertTrue(ui.contains("#size_binding_y_absolute"));
+        assertTrue(ui.contains("property_bag"));assertTrue(ui.contains("#form_button_contents"));
         assertTrue(ui.contains("#texture"));assertTrue(ui.contains("form_buttons"));
         Path pack=root.resolve("pack.zip");
         try(var zip=new ZipOutputStream(Files.newOutputStream(pack))){

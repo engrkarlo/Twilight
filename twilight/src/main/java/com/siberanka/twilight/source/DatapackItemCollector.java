@@ -274,10 +274,30 @@ public final class DatapackItemCollector {
      * The actual Java stack is never modified. */
     private void rememberUse(String base,String model,List<JsonObject> components) {
         JsonObject result=new JsonObject();
+        // Preserve first explicit decision about each component. Loot entry
+        // modifiers precede inherited ones; avoid generating add+remove pairs.
+        Set<String> seen=new HashSet<>();
         for(JsonObject component:components){
-            for(String key:List.of("consumable","food","use_effects")){
+            for(String key:List.of("equippable","written_book_content","consumable","food","use_effects","max_stack_size","enchantment_glint_override")){
+                if(seen.contains(key))continue;
+                if(component.has("!minecraft:"+key)||component.has("!"+key)){
+                    result.add("!minecraft:"+key,new JsonObject());seen.add(key);continue;
+                }
+                if(key.equals("equippable")||key.equals("written_book_content")){
+                    if(component.has("minecraft:"+key)||component.has(key))seen.add(key);
+                    continue;
+                }
                 JsonElement raw=component.has("minecraft:"+key)?component.get("minecraft:"+key):component.get(key);
-                if(raw==null||!raw.isJsonObject()||result.has("minecraft:"+key))continue;
+                if(raw==null)continue;
+                if(key.equals("max_stack_size")||key.equals("enchantment_glint_override")){
+                    if(raw.isJsonPrimitive())try{
+                        if(key.equals("max_stack_size"))result.addProperty("minecraft:"+key,Math.clamp(raw.getAsInt(),1,99));
+                        else result.addProperty("minecraft:"+key,raw.getAsBoolean());
+                        seen.add(key);
+                    }catch(RuntimeException invalid){note("datapack item component ignored: "+model+" "+key);}
+                    continue;
+                }
+                if(!raw.isJsonObject())continue;
                 JsonObject in=raw.getAsJsonObject(), out=new JsonObject();
                 try {
                     switch(key){
@@ -298,11 +318,17 @@ public final class DatapackItemCollector {
                             if(in.has("speed_multiplier"))out.addProperty("speed_multiplier",Math.clamp(in.get("speed_multiplier").getAsDouble(),0,1));
                         }
                     }
-                    if(!out.isEmpty())result.add("minecraft:"+key,out);
+                    if(!out.isEmpty()){result.add("minecraft:"+key,out);seen.add(key);}
                 }catch(RuntimeException invalid){note("datapack use component ignored: "+model+" "+key);}
             }
         }
-        if(!result.isEmpty())useComponents.merge(base+"|"+model,result,(a,b)->{b.entrySet().forEach(e->{if(!a.has(e.getKey()))a.add(e.getKey(),e.getValue());});return a;});
+        if(!result.isEmpty())useComponents.merge(base+"|"+model,result,(a,b)->{
+            b.entrySet().forEach(e->{
+                String key=e.getKey(),opposite=key.startsWith("!")?key.substring(1):"!"+key;
+                if(!a.has(key)&&!a.has(opposite))a.add(key,e.getValue());
+            });
+            return a;
+        });
     }
     private static String family(String path){
         String[] p=path.split("/",5);

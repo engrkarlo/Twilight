@@ -39,7 +39,7 @@ class DatapackItemCollectorTest {
     }
 
     @Test void discoversNamedDisplayComponentsStorageModelsAndExplicitLongUse() throws Exception {
-        for(String model:List.of("crop","pot","stove","seed"))write("assets/demo/items/"+model+".json","{}");
+        for(String model:List.of("crop","pot","stove","seed","book","pot_item"))write("assets/demo/items/"+model+".json","{}");
         write("data/demo/function/crops/place.mcfunction",
             "summon item_display ~ ~ ~ {item:{id:\"minecraft:barrier\",count:1,components:{\"minecraft:item_name\":{text:\"{Crop}\"},\"minecraft:custom_data\":{nested:{item_model:\"demo:wrong\"}},\"minecraft:item_model\":\"demo:crop\"}}}");
         write("data/demo/function/pot/macro.mcfunction",
@@ -53,11 +53,23 @@ class DatapackItemCollectorTest {
                "minecraft:food":{"nutrition":0,"saturation":0,"can_always_eat":true},
                "minecraft:use_effects":{"speed_multiplier":1}}}]}]}]}
             """);
+        write("data/demo/loot_table/book.json","""
+            {"pools":[{"entries":[{"type":"item","name":"written_book","functions":[{"function":"set_components","components":{
+              "item_model":"demo:book","!written_book_content":{},"max_stack_size":1,"enchantment_glint_override":false}}]}]}]}
+            """);
+        write("data/demo/loot_table/pot.json","""
+            {"pools":[{"entries":[{"type":"item","name":"player_head","functions":[{"function":"set_components","components":{
+              "item_model":"demo:pot_item","!minecraft:equippable":{}}}]}]}]}
+            """);
         var config=new TwilightConfig(false,true,false,false,40,100,10_000_000,1000,false,true,List.of(),"auto",false,false,3);
         try(var index=ResourceIndex.build(List.of(new ContentSource("fixture",ContentSource.Kind.DATAPACK,root,100)),config)){
             var r=DatapackItemCollector.collect(index);
             assertEquals(Set.of("model=demo:crop","model=demo:pot","model=demo:stove"),r.displayModels());
-            assertEquals(4,r.items().size());
+            assertEquals(6,r.items().size());
+            var book=r.useComponents().get("minecraft:written_book|demo:book");
+            assertTrue(book.has("!minecraft:written_book_content"));assertEquals(1,book.get("minecraft:max_stack_size").getAsInt());
+            assertFalse(book.get("minecraft:enchantment_glint_override").getAsBoolean());
+            assertTrue(r.useComponents().get("minecraft:player_head|demo:pot_item").has("!minecraft:equippable"));
             var use=r.useComponents().get("minecraft:poisonous_potato|demo:seed");
             assertNotNull(use);assertEquals(3600,use.getAsJsonObject("minecraft:consumable").get("consume_seconds").getAsInt());
             assertTrue(use.getAsJsonObject("minecraft:food").get("can_always_eat").getAsBoolean());

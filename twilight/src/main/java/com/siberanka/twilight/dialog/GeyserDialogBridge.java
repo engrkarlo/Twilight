@@ -23,6 +23,10 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     private final Function<GeyserSession,DialogCatalog> catalogs;
     private final Logger logger;
     private boolean warned;
+    private final Set<String> diagnostics=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private void diagnostic(String reason){
+        if(diagnostics.size()<16&&diagnostics.add(reason))logger.info("Graphical dialog: "+reason);
+    }
     private PacketTranslator<ClientboundShowDialogGamePacket> original;
     private GeyserDialogBridge(Object owner,Function<GeyserSession,DialogCatalog> catalogs,Logger logger){
         this.registrar=EventRegistrar.of(owner);this.catalogs=catalogs;this.logger=logger;
@@ -49,8 +53,11 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
                 NbtMap tag=packet.getDialog().custom();
                 JsonObject json=componentTree(tag,0,new int[]{0}).getAsJsonObject();
                 var page=catalog.scene(session.locale(),k->MinecraftLocale.getLocaleString(k,session.locale())).layout(json);
-                if(page!=null)forwarded=packet.withDialog(Holder.ofCustom(DialogPacketEncoder.encode(tag,page)));
-            }
+                if(page!=null){
+                    forwarded=packet.withDialog(Holder.ofCustom(DialogPacketEncoder.encode(tag,page)));
+                    diagnostic("encoded "+page.cells().size()+" cells with native action routing");
+                }else diagnostic("unsupported or non-graphical body; native form");
+            }else if(catalog==null)diagnostic("no matching graphical catalog for session; native form");
         }catch(RuntimeException|LinkageError failure){
             if(!warned){warned=true;logger.warning("Graphical dialog fallback: "+failure.getMessage());}
         }

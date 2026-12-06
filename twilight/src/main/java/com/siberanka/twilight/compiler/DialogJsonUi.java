@@ -13,8 +13,8 @@ final class DialogJsonUi {
              "main_screen_content":{"type":"panel","size":[0,0],"controls":[
                {"server_form_factory":{"type":"factory","control_ids":{"long_form":"@server_form.twilight_dialog_route","custom_form":"@server_form.custom_form"}}}]},
              "twilight_dialog_route":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","controls":[
-               {"ordinary":{"type":"panel","size":["100%","100%"],"bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"(not ((#title_text - '§r') = 'twilight:dialog:v1'))","target_property_name":"#visible"}],"controls":[{"normal@server_form.long_form":{}}]}},
-               {"graphical":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"((#title_text - '§r') = 'twilight:dialog:v1')","target_property_name":"#visible"}],"controls":[
+               {"ordinary":{"type":"panel","size":[0,0],"anchor_from":"center","anchor_to":"center","clips_children":false,"bindings":[{"binding_name":"#title_text","binding_type":"global"},{"binding_type":"view","source_property_name":"(not ((#title_text - '§r') = 'twilight:dialog:v1'))","target_property_name":"#visible"}],"controls":[{"normal@server_form.long_form":{}}]}},
+               {"graphical":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","bindings":[{"binding_name":"#title_text","binding_type":"global"},{"binding_type":"view","source_property_name":"((#title_text - '§r') = 'twilight:dialog:v1')","target_property_name":"#visible"}],"controls":[
                  {"slots":{"type":"stack_panel","orientation":"vertical","size":["100%","100%"],"anchor_from":"top_left","anchor_to":"top_left","collection_name":"form_buttons",
                    "factory":{"name":"buttons","control_ids":{"button":"server_form.twilight_dialog_slot","label":"server_form.twilight_dialog_slot","header":"server_form.twilight_dialog_slot"}},
                    "bindings":[{"binding_name":"#form_button_contents","binding_name_override":"#collection_length"}]}}]}}]},
@@ -24,20 +24,21 @@ final class DialogJsonUi {
         // Wire: tw + x/y/width/height (three ASCII digits each) + kind + | + text.
         for(char kind:new char[]{'i','b','t','c','a'}){
             JsonObject box=JsonParser.parseString("""
-                {"type":"panel","size":[1,1],"anchor_from":"top_left","anchor_to":"top_left","use_anchored_offset":true,"clips_children":false,"bindings":[],"controls":[]}
+                {"type":"panel","size":[1,1],"anchor_from":"top_left","anchor_to":"top_left","use_anchored_offset":true,"clips_children":false,
+                 "property_bag":{"#anchored_offset_value_x":0.0,"#anchored_offset_value_y":0.0,"#size_binding_x_absolute":1.0,"#size_binding_y_absolute":1.0},"bindings":[],"controls":[]}
                 """).getAsJsonObject();
             JsonArray bindings=box.getAsJsonArray("bindings");
             bindings.add(collection("#form_button_text"));
             bindings.add(view("(("+slice(14,15)+") = '"+kind+"')","#visible"));
-            bindings.add(view("(0 + "+slice(2,5)+")","#anchored_offset_value_x"));
-            bindings.add(view("(0 + "+slice(5,8)+")","#anchored_offset_value_y"));
-            bindings.add(view("(0 + "+slice(8,11)+")","#size_binding_x"));
-            bindings.add(view("(0 + "+slice(11,14)+")","#size_binding_y"));
+            bindings.add(view(slice(2,5),"#anchored_offset_value_x"));
+            bindings.add(view(slice(5,8),"#anchored_offset_value_y"));
+            bindings.add(view(slice(8,11),"#size_binding_x_absolute"));
+            bindings.add(view(slice(11,14),"#size_binding_y_absolute"));
             JsonArray children=box.getAsJsonArray("controls");
             boolean image=kind=='i'||kind=='b',click=kind=='b'||kind=='c'||kind=='a';
             if(image){
                 JsonObject visual=JsonParser.parseString("""
-                    {"type":"image","size":["100%","100%"],"bindings":[]}
+                    {"type":"image","size":["100%","100%"],"texture":"textures/ui/white_background","bindings":[]}
                     """).getAsJsonObject();
                 visual.getAsJsonArray("bindings").add(collection("#form_button_text"));
                 visual.getAsJsonArray("bindings").add(view(payload(),"#texture"));
@@ -57,7 +58,7 @@ final class DialogJsonUi {
             }
             if(!image){
                 JsonObject label=JsonParser.parseString("""
-                    {"type":"label","size":["100%","100%"],"text":"#twilight_label","localize":false,"shadow":false,"layer":4,"text_alignment":"left","bindings":[]}
+                    {"type":"label","size":["100%","100%"],"text":"#twilight_label","localize":false,"shadow":false,"layer":4,"text_alignment":"left","property_bag":{"#twilight_label":""},"bindings":[]}
                     """).getAsJsonObject();
                 if(kind=='a')label.addProperty("text_alignment","center");
                 label.getAsJsonArray("bindings").add(collection("#form_button_text"));
@@ -73,6 +74,6 @@ final class DialogJsonUi {
     private static String slice(int begin,int end){return "(('%."+end+"s' * "+WIRE+") - ('%."+begin+"s' * "+WIRE+"))";}
     private static String payload(){return "("+WIRE+" - ('%.16s' * "+WIRE+"))";}
     private static JsonObject named(String name,JsonObject value){JsonObject j=new JsonObject();j.add(name,value);return j;}
-    private static JsonObject collection(String field){JsonObject j=new JsonObject();j.addProperty("binding_type","collection");j.addProperty("binding_collection_name","form_buttons");j.addProperty("binding_name",field);return j;}
-    private static JsonObject view(String expr,String target){JsonObject j=new JsonObject();j.addProperty("binding_type","view");j.addProperty("source_property_name",expr);j.addProperty("target_property_name",target);return j;}
+    private static JsonObject collection(String field){JsonObject j=new JsonObject();j.addProperty("binding_type","collection");j.addProperty("binding_collection_name","form_buttons");j.addProperty("binding_name",field);j.addProperty("binding_condition","once");return j;}
+    private static JsonObject view(String expr,String target){JsonObject j=new JsonObject();j.addProperty("binding_type","view");j.addProperty("source_property_name",expr);j.addProperty("target_property_name",target);j.addProperty("binding_condition","once");return j;}
 }

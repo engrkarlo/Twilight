@@ -2220,7 +2220,11 @@ public final class BedrockPackCompiler {
         }
         if(explicitUse!=null&&!explicitUse.isEmpty()){
             JsonObject components=mapping.has("components")?mapping.getAsJsonObject("components"):new JsonObject();
-            explicitUse.entrySet().forEach(e->components.add(e.getKey(),e.getValue().deepCopy()));
+            explicitUse.entrySet().forEach(e->{
+                String key=e.getKey(),opposite=key.startsWith("!")?key.substring(1):"!"+key;
+                components.remove(opposite);
+                components.add(key,e.getValue().deepCopy());
+            });
             mapping.add("components",components);
         }
         definitions.add(mapping); mappedItems.add(candidate.baseItem(), definitions);

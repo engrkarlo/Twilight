@@ -165,4 +165,22 @@ class DatapackItemCollectorTest {
             assertTrue(result.displayModels().contains("model=demo:lectern"));
         }
     }
+
+    @Test void discoversLiteralEntityModelSwitchesWithoutCrossFamilyGuessing() throws Exception {
+        for(String model:List.of("bowl/empty","bowl/full","unknown"))
+            write("assets/demo/items/"+model+".json","{}");
+        write("data/demo/function/bowl/spawn.mcfunction",
+            "summon item_display ~ ~ ~ {item:{id:\"minecraft:barrier\",components:{\"minecraft:item_model\":\"demo:bowl/empty\"}}}");
+        write("data/demo/function/bowl/update.mcfunction",
+            "data modify entity @s item.components.\"minecraft:item_model\" set value \"demo:bowl/full\"");
+        write("data/demo/function/other/update.mcfunction",
+            "data modify entity @s item.components.\"minecraft:item_model\" set value \"demo:unknown\"");
+        var config=new TwilightConfig(false,true,false,false,40,100,10_000_000,1000,false,true,List.of(),"auto",false,false,3);
+        try(var index=ResourceIndex.build(List.of(new ContentSource("fixture",ContentSource.Kind.DATAPACK,root,100)),config)){
+            var result=DatapackItemCollector.collect(index);
+            assertTrue(result.items().stream().anyMatch(v->v.baseItem().equals("minecraft:barrier")&&v.itemModel().orElse("").equals("demo:bowl/full")));
+            assertTrue(result.referencedModels().contains("demo:unknown"));
+            assertFalse(result.items().stream().anyMatch(v->v.itemModel().orElse("").equals("demo:unknown")));
+        }
+    }
 }

@@ -28,6 +28,8 @@ public final class DatapackItemCollector {
     private final Set<BlockModel> blockModels = new LinkedHashSet<>();
     private final Set<String> entityHeads = new TreeSet<>();
     private static final Pattern MODEL_REFERENCE=Pattern.compile("[\"']?(?:minecraft:)?(?:item_model|model)[\"']?\\s*[:=]\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
+    private static final Pattern ENTITY_MODEL_WRITE=Pattern.compile("\\bdata modify entity @s item\\.components\\.[\"']?(?:minecraft:)?item_model[\"']? set value [\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
+    private final Map<String,Set<String>> entityModelWrites=new TreeMap<>(), literalDisplayCarriers=new TreeMap<>();
     private final Set<String> referencedModels=new TreeSet<>();
     private final Map<String,Optional<JsonElement>> lootCache=new HashMap<>();
     private final Set<String> activeLoot=new HashSet<>();
@@ -80,6 +82,12 @@ public final class DatapackItemCollector {
                             entityHeads.addAll(found);
                     }
                     String family=family(path);
+                    var writes=ENTITY_MODEL_WRITE.matcher(line);
+                    while(writes.find()){
+                        String model=writes.group(1);
+                        referencedModels.add(model);
+                        entityModelWrites.computeIfAbsent(family,k->new TreeSet<>()).add(model);
+                    }
                     var stored=STORAGE_MODEL.matcher(line);
                     while(stored.find())familyModels.computeIfAbsent(family,k->new TreeSet<>()).add(stored.group(1));
                     if (!line.contains("item_model")) continue;
@@ -95,6 +103,8 @@ public final class DatapackItemCollector {
                             continue;
                         }
                         if(model==null)continue;
+                        if(line.contains("summon ")&&line.contains("item_display")&&base!=null)
+                            literalDisplayCarriers.computeIfAbsent(family,k->new TreeSet<>()).add(base);
                         add(base,model,null,path);
                         if(line.contains("item_display") || line.contains("data merge entity @s"))
                             if(items.containsKey(base+"|"+model))displayModels.add("model="+model);
@@ -146,6 +156,20 @@ public final class DatapackItemCollector {
                 if(items.containsKey(base+"|"+model))displayModels.add("model="+model);
                 macroMappings+=items.size()-before;
             }
+        // Direct item_model mutations occur on already spawned displays. Only infer
+        // a carrier from a unique explicit item-display spawn in the same function family.
+        for(var entry:entityModelWrites.entrySet()){
+            var carriers=literalDisplayCarriers.getOrDefault(entry.getKey(),Set.of());
+            for(String model:entry.getValue()){
+                if(carriers.isEmpty())continue; // a model-only fallback is still compiled via referencedModels
+                displayModels.add("model="+model);
+                if(carriers.size()==1){
+                    int before=items.size();
+                    add(carriers.iterator().next(),model,null,"data/"+entry.getKey());
+                    macroMappings+=items.size()-before;
+                }
+            }
+        }
         int forwarded = 0;
         for (var mapping : macroDisplays.finish()) {
             int before=items.size();

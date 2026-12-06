@@ -17,6 +17,9 @@ final class DialogCompiler {
     private static final String PREFIX="textures/twilight/dialog/";
     private DialogCompiler(){}
     static int compile(ResourceIndex resources,Map<String,byte[]> files,List<String> notices) {
+        return compile(resources,files,notices,null);
+    }
+    static int compile(ResourceIndex resources,Map<String,byte[]> files,List<String> notices,VanillaAssetCache vanilla) {
         if(files.containsKey("ui/server_form.json")){notices.add("graphical dialogs: existing server_form override; native fallback");return 0;}
         Map<String,byte[]> staged=new LinkedHashMap<>();
         JsonObject fonts=new JsonObject();
@@ -55,8 +58,15 @@ final class DialogCompiler {
                     String[] ref=p.get("file").getAsString().split(":",2);
                     String texture=ref.length==2?"assets/"+ref[0]+"/textures/"+ref[1]:"assets/minecraft/textures/"+ref[0];
                     var imageAsset=resources.find(texture).orElse(null);
-                    if(imageAsset==null||imageAsset.size()>4_000_000)continue;
-                    byte[] png=imageAsset.readBytes();
+                    byte[] png;
+                    if(imageAsset!=null){
+                        if(imageAsset.size()>4_000_000)continue;
+                        png=imageAsset.readBytes();
+                    }else if(vanilla!=null&&texture.startsWith("assets/minecraft/")){
+                        try{png=vanilla.readTexture(texture).orElse(null);}
+                        catch(IOException failure){notices.add("dialog vanilla glyph unavailable: "+texture);continue;}
+                        if(png==null||png.length>4_000_000)continue;
+                    }else continue;
                     if(png.length<24||png[0]!=(byte)137||png[1]!=80||png[2]!=78||png[3]!=71)continue;
                     int iw=ByteBuffer.wrap(png).getInt(16),ih=ByteBuffer.wrap(png).getInt(20);
                     if(iw<1||ih<1||iw>2048||ih>2048)continue;

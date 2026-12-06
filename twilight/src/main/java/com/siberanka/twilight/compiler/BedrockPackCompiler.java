@@ -622,12 +622,24 @@ public final class BedrockPackCompiler {
                 displays.datapackSelector(candidate,bedrockIdentifier(candidate));
         }
         Set<String> knownSelectors=new HashSet<>();
-        for(ItemCandidate candidate:candidates)knownSelectors.add(candidate.mappingModel());
+        for(var entry:mappedItems.entrySet())for(var value:entry.getValue().getAsJsonArray()){
+            var mapping=value.getAsJsonObject();
+            if(mapping.has("model"))knownSelectors.add(mapping.get("model").getAsString());
+        }
         Set<String> defaultDisplayFallbacks=new java.util.TreeSet<>();
         if(itemDisplays){
-            for(String id:new java.util.TreeSet<>(datapack.referencedModels())){
+            // Referenced models have first claim on the bounded display budget.
+            // Unreferenced definitions may be selected by runtime macros, so compile
+            // their default visual too, without guessing a vanilla item carrier.
+            Set<String> fallbackCandidates=new java.util.LinkedHashSet<>(new java.util.TreeSet<>(datapack.referencedModels()));
+            for(String path:new java.util.TreeSet<>(resources.pathsStartingWith("assets/"))){
+                String[] parts=path.split("/",4);
+                if(parts.length==4&&!parts[1].equals("minecraft")&&parts[2].equals("items")&&parts[3].endsWith(".json")&&!parts[3].contains("._"))
+                    fallbackCandidates.add(parts[1]+":"+parts[3].substring(0,parts[3].length()-5));
+            }
+            for(String id:fallbackCandidates){
                 if(knownSelectors.contains(id)||id.startsWith("minecraft:"))continue;
-                if(defaultDisplayFallbacks.size()>=512){
+                if(defaultDisplayFallbacks.size()>=512||displays.size()>=DisplayEntityResources.MAX_VARIANTS-64){
                     notices.add("Referenced display fallback limit reached (512)");break;
                 }
                 if(resources.find(JavaItemDefinitionResolver.itemPath(id)).isEmpty())continue;
@@ -761,7 +773,7 @@ public final class BedrockPackCompiler {
                     new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)));
         }
 
-        int dialogGlyphs=graphicalDialogs?DialogCompiler.compile(resources,packFiles,notices):0;
+        int dialogGlyphs=graphicalDialogs?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
         String background = config.nametagBackground();
         if ("hidden".equals(background) || "auto".equals(background) && nameplatePlugin) {
             packFiles.put(NametagMaterial.PATH, NametagMaterial.hiddenBackground());
@@ -836,6 +848,13 @@ public final class BedrockPackCompiler {
         List<String> referencedUnmapped=unmapped.stream().filter(datapack.referencedModels()::contains).toList();
         report.addProperty("referenced_default_display_fallbacks",defaultDisplayFallbacks.size());
         report.add("referenced_default_display_fallback_ids",GSON.toJsonTree(defaultDisplayFallbacks));
+        List<String> displayCovered=unmapped.stream().filter(id->displays.contains(DisplayEntityResources.Section.MODEL,id)).toList();
+        List<String> unresolved=unmapped.stream().filter(id->!displayCovered.contains(id)).toList();
+        report.addProperty("unmapped_with_display_representation",displayCovered.size());
+        report.add("unmapped_with_display_representation_ids",GSON.toJsonTree(displayCovered));
+        report.addProperty("unmapped_without_display_representation",unresolved.size());
+        report.add("unmapped_without_display_representation_ids",GSON.toJsonTree(unresolved));
+        report.addProperty("unmapped_referenced_without_display_representation",referencedUnmapped.stream().filter(id->!displayCovered.contains(id)).count());
         report.addProperty("unmapped_referenced_custom_models",referencedUnmapped.size());
         report.add("unmapped_referenced_custom_model_ids",GSON.toJsonTree(referencedUnmapped));
         report.addProperty("candidates", candidates.size());

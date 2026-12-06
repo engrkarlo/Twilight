@@ -35,11 +35,12 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     private final ConfigurationGate configurationGate=new ConfigurationGate();
     // Raw registered dialog definitions are otherwise discarded by Geyser after parsing.
     // Weak session keys prevent disconnected players from retaining registry snapshots.
-    private final Map<GeyserSession,Map<String,NbtMap>> registered=Collections.synchronizedMap(new WeakHashMap<>());
+    private final Map<GeyserSession,Map<Integer,NbtMap>> registered=Collections.synchronizedMap(new WeakHashMap<>());
     private NbtMap dialogTag(GeyserSession session,Holder<NbtMap> holder){
         if(!holder.isId())return holder.custom();
-        var key=org.geysermc.geyser.registry.java.JavaRegistries.DIALOG.getKey(session.javaRegistries(),holder.id());
-        return key.map(k->registered.getOrDefault(session,Map.of()).get(k.asString())).orElse(null);
+        // Network IDs are the entry positions in the configuration registry
+        // packet. Keep holes for entries whose payload is omitted by known packs.
+        return registered.getOrDefault(session,Map.of()).get(holder.id());
     }
     private final class RegistryGate extends PacketTranslator<ClientboundRegistryDataPacket>
             implements com.siberanka.twilight.geyser.TranslatorChain.Link {
@@ -47,13 +48,15 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
         @Override public void translate(GeyserSession session,ClientboundRegistryDataPacket packet){
             try{
                 if("minecraft:dialog".equals(packet.getRegistry().asString())){
-                    Map<String,NbtMap> raw=new HashMap<>();
+                    Map<Integer,NbtMap> raw=new HashMap<>();
+                    int index=0;
                     int[] budget={0};
                     for(var entry:packet.getEntries()){
                         if(raw.size()>=512||budget[0]>=20000)break;
+                        int id=index++;
                         Object data=entry.getData();
                         if(data instanceof NbtMap tag){
-                            try{componentTree(tag,0,budget);raw.put(entry.getId().asString(),tag);}
+                            try{componentTree(tag,0,budget);raw.put(id,tag);}
                             catch(RuntimeException oversized){/* Keep only bounded, supported raw entries. */}
                         }
                     }

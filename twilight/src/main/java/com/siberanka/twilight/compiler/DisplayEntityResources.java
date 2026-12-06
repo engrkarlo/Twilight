@@ -97,8 +97,9 @@ final class DisplayEntityResources {
         return List.copyOf(notes);
     }
 
-    /** Animated sheets (one animated texture each) a pack may hold; more would slow its loading. */
-    static final int MAX_ANIMATED_SHEETS = 48;
+    /** Bound both controller complexity and decoded pixels, rather than freezing every group after 48. */
+    static final int MAX_ANIMATED_SHEETS = 128;
+    static final long MAX_ANIMATED_PIXELS = 32_000_000L;
 
     void add(String identifier, JsonObject itemGeometry, byte[] texturePng, JsonObject display) {
         add(identifier, itemGeometry, texturePng, Collections.singletonList(display));
@@ -180,6 +181,7 @@ final class DisplayEntityResources {
                     .add(variant);
         }
         int animatedCount = 0;
+        long remainingPixels=MAX_ANIMATED_PIXELS;
         // Prioritize placed furniture (including animated storage) without
         // raising the mobile texture-state limit.
         var orderedGroups = new ArrayList<>(animatedGroups.entrySet());
@@ -188,15 +190,24 @@ final class DisplayEntityResources {
                         || v.identifier.startsWith("nexo:furniture/"))) ? 0 : 1));
         for (Map.Entry<String, List<Variant>> group : orderedGroups) {
             Variant first = group.getValue().getFirst();
-            TextureAnimation.Plan plan = animatedCount < MAX_ANIMATED_SHEETS
-                    ? TextureAnimation.plan(first.animation, false, TextureAnimation.MAX_ENTITY_STATES) : null;
+            long pixels=(long)first.animation.base().getWidth()*first.animation.base().getHeight();
+            int sheetsNeeded=(group.getValue().size()+PARTS-1)/PARTS;
+            int stateBudget=(int)Math.min(TextureAnimation.MAX_ENTITY_STATES,remainingPixels/Math.max(1,pixels));
+            // Reserve an equal share for later groups where possible, but don't
+            // force tiny textures to sacrifice their authored frame count.
+            int remainingGroups=Math.max(1,orderedGroups.size()-animatedCount);
+            long fairShare=remainingPixels/remainingGroups;
+            if(fairShare/pixels>=2)stateBudget=Math.min(stateBudget,(int)Math.min(Integer.MAX_VALUE,fairShare/pixels));
+            TextureAnimation.Plan plan=animatedCount+sheetsNeeded<=MAX_ANIMATED_SHEETS&&stateBudget>=2
+                    ? TextureAnimation.plan(first.animation,false,stateBudget):null;
             if (plan != null) {
                 plans.put(group.getKey(), plan);
-                animatedCount++;
+                animatedCount+=sheetsNeeded;
+                remainingPixels-=pixels*plan.states().size();
                 for (String note : plan.notes()) notes.add(first.identifier + ": " + note);
             } else {
                 notes.add(first.identifier + ": its animated texture does not fit the Bedrock limits"
-                        + (animatedCount >= MAX_ANIMATED_SHEETS ? " (at most " + MAX_ANIMATED_SHEETS + " animated display textures)" : "")
+                        + (animatedCount+sheetsNeeded>MAX_ANIMATED_SHEETS ? " (animated sheet limit)" : stateBudget<2?" (decoded pixel budget)":" (cycle or state limit)")
                         + "; it shows its first frame");
             }
         }

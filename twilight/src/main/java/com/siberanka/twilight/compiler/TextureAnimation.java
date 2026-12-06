@@ -266,6 +266,10 @@ final class TextureAnimation {
         while (!layers.isEmpty()) {
             Plan plan = attempt(animated.base(), layers, flipbook, maxStates, notes);
             if (plan != null) return plan;
+            // Preserve motion at a lower temporal resolution rather than freezing an
+            // entire otherwise valid animation just because the exact state count is high.
+            Plan sampled=sampledPlan(animated.base(),layers,flipbook,maxStates,notes);
+            if(sampled!=null)return sampled;
             int slowest = 0;
             for (int i = 1; i < layers.size(); i++) if (layers.get(i).track.period() > layers.get(slowest).track.period()) slowest = i;
             notes.add(layers.get(slowest).track.name + ": its animation does not fit the Bedrock limits together with the"
@@ -396,6 +400,39 @@ final class TextureAnimation {
             return new Plan((int) step, schedule, states, false, List.copyOf(notes));
         }
         return null;
+    }
+
+    private static Plan sampledPlan(BufferedImage base,List<Layer> layers,boolean flipbook,int maxStates,List<String> notes){
+        long area=(long)base.getWidth()*base.getHeight();
+        int cap=(int)Math.min(maxStates,Math.min(MAX_PIXELS/Math.max(1,area),
+                flipbook?MAX_STRIP_HEIGHT/Math.max(1,base.getHeight()):Integer.MAX_VALUE));
+        if(cap<2)return null;
+        long period=1;
+        for(Layer layer:layers){
+            long own=layer.track.period();
+            if(own<1||own>MAX_PERIOD)return null;
+            period=period/gcd(period,own)*own;
+            if(period>MAX_PERIOD)return null;
+        }
+        if(period<2)return null;
+        int count=(int)Math.min(period,cap);
+        // A divisor keeps the authored loop duration exact whenever feasible.
+        int step=(int)((period+count-1)/count);
+        for(int n=count;n>=2;n--){
+            if(period%n==0){step=(int)(period/n);count=n;break;}
+        }
+        count=(int)Math.min(cap,(period+step-1)/step);
+        if(count<2)return null;
+        List<BufferedImage> states=new ArrayList<>();
+        int[] schedule=new int[count];
+        for(int i=0;i<count;i++){
+            long[][] vector=new long[layers.size()][];
+            for(int j=0;j<layers.size();j++)vector[j]=sample(layers.get(j).track,(long)i*step);
+            states.add(render(base,layers,vector));schedule[i]=i;
+        }
+        List<String> approximation=new ArrayList<>(notes);
+        approximation.add("animation sampled to "+count+" states ("+step+" ticks per state) to fit the texture budget");
+        return new Plan(step,schedule,List.copyOf(states),false,List.copyOf(approximation));
     }
 
     /** {first frame, second frame, tick in segment, segment ticks} of a track at a tick of its cycle. */

@@ -46,6 +46,7 @@ class GraphicalDialogTest {
         assertEquals('b',arrow.wire().charAt(14));assertEquals('|',arrow.wire().charAt(15));
         assertFalse(left.clickable());
         assertEquals(0,page.cells().getLast().originalButton());
+        assertTrue(arrow.wire().endsWith("arrow"));
     }
     @Test void glyphsAndVanillaFormFallbackArePackResources() throws Exception {
         Path source=root.resolve("source"),font=source.resolve("assets/demo/font/book.json"),
@@ -66,7 +67,7 @@ class GraphicalDialogTest {
         String ui=new String(files.get("ui/server_form.json"),java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(ui.contains("@server_form.long_form"));assertTrue(ui.contains("@server_form.custom_form"));
         assertTrue(ui.contains("button.form_button_click"));assertTrue(ui.contains("#anchored_offset_value_x"));
-        assertTrue(ui.contains("#form_button_texture"));assertTrue(ui.contains("form_buttons"));
+        assertTrue(ui.contains("#texture"));assertTrue(ui.contains("form_buttons"));
         Path pack=root.resolve("pack.zip");
         try(var zip=new ZipOutputStream(Files.newOutputStream(pack))){
             for(var entry:files.entrySet()){
@@ -79,6 +80,29 @@ class GraphicalDialogTest {
             """).getAsJsonObject();
         var page=catalog.scene("en_us",k->k).layout(raw);assertNotNull(page);
         assertEquals(2,page.cells().stream().filter(x->x.texture()!=null).count());
+    }
+    @Test void nativeDialogPacketPreservesOriginalActionAndExitIndex(){
+        var raw=org.cloudburstmc.nbt.NbtMap.builder().putString("type","multi_action")
+            .putString("after_action","none").putBoolean("can_close_with_escape",true)
+            .putList("actions",org.cloudburstmc.nbt.NbtType.COMPOUND,List.of(
+                org.cloudburstmc.nbt.NbtMap.builder().putString("label","Done").putCompound("action",
+                    org.cloudburstmc.nbt.NbtMap.builder().putString("type","run_command").putString("command","trigger close").build()).build()))
+            .putCompound("exit_action",org.cloudburstmc.nbt.NbtMap.builder().putString("label","Cancel").build()).build();
+        JsonObject a=JsonParser.parseString("{\"type\":\"run_command\",\"command\":\"trigger page set 2\"}").getAsJsonObject();
+        var cells=List.of(new DialogScene.Cell(1,2,16,16,"arrow",null,a,null,-1),
+            new DialogScene.Cell(1,20,16,16,"ingredient",null,null,"Ingredient",-1),
+            new DialogScene.Cell(10,40,50,17,null,"Done",null,null,0),
+            new DialogScene.Cell(70,40,50,17,null,"Cancel",null,null,1));
+        var n=com.siberanka.twilight.dialog.DialogPacketEncoder.encode(raw,new DialogScene.Page(cells,true));
+        var actions=n.getList("actions",org.cloudburstmc.nbt.NbtType.COMPOUND);
+        assertEquals(3,actions.size());
+        assertEquals("trigger page set 2",actions.get(0).getCompound("action").getString("command"));
+        assertEquals("trigger close",actions.get(2).getCompound("action").getString("command"));
+        assertEquals("none",n.getString("after_action"));
+        assertTrue(n.getCompound("exit_action").getString("label").endsWith("Cancel"));
+        var back=actions.get(1).getCompound("action").getCompound("dialog").getCompound("action").getCompound("action").getCompound("dialog");
+        assertEquals(DialogScene.TITLE,back.getString("title"));
+        assertFalse(back.getList("actions",org.cloudburstmc.nbt.NbtType.COMPOUND).get(1).containsKey("action"));
     }
     @Test void inputAndUnknownFontsKeepNativeForms(){
         var scene=new DialogScene(Map.of(),null,k->k);

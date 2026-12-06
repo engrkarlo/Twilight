@@ -20,7 +20,7 @@ public final class DialogScene {
             char kind=texture!=null?(clickable()?'b':'i'):originalButton>=0?'a':clickable()?'c':'t';
             if(x<0||y<0||width<1||height<1||x+width>CANVAS||y+height>CANVAS)
                 throw new IllegalArgumentException("dialog cell outside canvas");
-            return String.format(Locale.ROOT,"tw%03d%03d%03d%03d%c|%s",x,y,width,height,kind,text==null?"":text);
+            return String.format(Locale.ROOT,"tw%03d%03d%03d%03d%c|%s",x,y,width,height,kind,texture!=null?texture:text==null?"":text);
         }
     }
     public record Page(List<Cell> cells,boolean graphical) {}

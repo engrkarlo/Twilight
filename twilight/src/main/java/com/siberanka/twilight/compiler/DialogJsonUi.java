@@ -13,8 +13,8 @@ final class DialogJsonUi {
              "main_screen_content":{"type":"panel","size":["100%","100%"],"controls":[
                {"server_form_factory":{"type":"factory","control_ids":{"long_form":"@server_form.twilight_dialog_route","custom_form":"@server_form.custom_form"}}}]},
              "twilight_dialog_route":{"type":"panel","size":["100%","100%"],"controls":[
-               {"ordinary":{"type":"panel","size":["100%","100%"],"bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"(not (#title_text = 'twilight:dialog:v1'))","target_property_name":"#visible"}],"controls":[{"normal@server_form.long_form":{}}]}},
-               {"graphical":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"(#title_text = 'twilight:dialog:v1')","target_property_name":"#visible"}],"controls":[
+               {"ordinary":{"type":"panel","size":["100%","100%"],"bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"(not ((#title_text - '§r') = 'twilight:dialog:v1'))","target_property_name":"#visible"}],"controls":[{"normal@server_form.long_form":{}}]}},
+               {"graphical":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"((#title_text - '§r') = 'twilight:dialog:v1')","target_property_name":"#visible"}],"controls":[
                  {"slots":{"type":"stack_panel","orientation":"vertical","size":["100%","100%"],"anchor_from":"top_left","anchor_to":"top_left","collection_name":"form_buttons",
                    "factory":{"name":"buttons","control_name":"server_form.twilight_dialog_slot","max_children_size":192},
                    "bindings":[{"binding_name":"#form_button_length","binding_name_override":"#collection_length"}]}}]}}]},
@@ -37,8 +37,10 @@ final class DialogJsonUi {
             boolean image=kind=='i'||kind=='b',click=kind=='b'||kind=='c'||kind=='a';
             if(image){
                 JsonObject visual=JsonParser.parseString("""
-                    {"type":"image","size":["100%","100%"],"bindings":[{"binding_type":"collection","binding_collection_name":"form_buttons","binding_name":"#form_button_texture","binding_name_override":"#texture"},{"binding_type":"collection","binding_collection_name":"form_buttons","binding_name":"#form_button_texture_file_system","binding_name_override":"#texture_file_system"}]}
+                    {"type":"image","size":["100%","100%"],"bindings":[]}
                     """).getAsJsonObject();
+                visual.getAsJsonArray("bindings").add(collection("#form_button_text"));
+                visual.getAsJsonArray("bindings").add(view(payload(),"#texture"));
                 children.add(named("art",visual));
             }
             if(click){
@@ -59,14 +61,17 @@ final class DialogJsonUi {
                     """).getAsJsonObject();
                 if(kind=='a')label.addProperty("text_alignment","center");
                 label.getAsJsonArray("bindings").add(collection("#form_button_text"));
-                label.getAsJsonArray("bindings").add(view("(#form_button_text - ('%.16s' * #form_button_text))","#twilight_label"));
+                label.getAsJsonArray("bindings").add(view(payload(),"#twilight_label"));
                 children.add(named("caption",label));
             }
             controls.add(named("kind_"+kind,box));
         }
         return root;
     }
-    private static String slice(int begin,int end){return "(('%."+end+"s' * #form_button_text) - ('%."+begin+"s' * #form_button_text))";}
+    // Geyser's legacy serializer adds a leading reset. Strip it before decoding fixed ASCII fields.
+    private static final String WIRE="(#form_button_text - '§r')";
+    private static String slice(int begin,int end){return "(('%."+end+"s' * "+WIRE+") - ('%."+begin+"s' * "+WIRE+"))";}
+    private static String payload(){return "("+WIRE+" - ('%.16s' * "+WIRE+"))";}
     private static JsonObject named(String name,JsonObject value){JsonObject j=new JsonObject();j.add(name,value);return j;}
     private static JsonObject collection(String field){JsonObject j=new JsonObject();j.addProperty("binding_type","collection");j.addProperty("binding_collection_name","form_buttons");j.addProperty("binding_name",field);return j;}
     private static JsonObject view(String expr,String target){JsonObject j=new JsonObject();j.addProperty("binding_type","view");j.addProperty("source_property_name",expr);j.addProperty("target_property_name",target);return j;}

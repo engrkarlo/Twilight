@@ -14,8 +14,8 @@ Twilight can compile bitmap fonts into separate Bedrock UI textures and render s
 - The compiler extracts original bitmap cells, their dimensions, ascent and advances, including negative spaces. It prioritizes fonts referenced by datapack dialogs and bounds the total texture budget.
 - Runtime receives the resolved inline dialog after Java has run its macros. Nested translated components are expanded using the locale resources in the actual offered pack. Each line is centered by its final advance, preserving overlapping artwork. Ordinary labels use approximate Bedrock text metrics/colors.
 - The pack uses a marked long Form and a reusable button collection factory. Each cell carries dimensions, position, artwork and a real response slot. Ordinary long Forms and custom Forms keep the original routing.
-- Click actions and explicit buttons go through Geyser's existing dialog manager and player command checks. Hover-only text opens a native Details form on touch; the Back button returns to the same valid dialog. Java controls progression. The bridge never executes datapack commands as console.
-- Graphical mode activates only for sessions known to have been offered a matching Twilight pack. Unsupported inputs, dialog types or unknown fonts retain the original Geyser translator.
+- Click actions and explicit buttons go through Geyser's existing dialog manager and player command checks. Hover-only text opens a native Details dialog on touch. Back restores a graphical copy of the same page; additional hover-only details on that copy are disabled until the next Java page update to keep nested NBT bounded. Java controls progression. The bridge never executes datapack commands as console.
+- The bridge rewrites the inline dialog packet rather than subclassing Geyser's version-dependent Dialog classes. Graphical mode activates only for sessions known to have been offered a matching Twilight pack. Unsupported inputs, dialog types or unknown fonts retain the original Geyser translator.
 
 ## Still to verify
 

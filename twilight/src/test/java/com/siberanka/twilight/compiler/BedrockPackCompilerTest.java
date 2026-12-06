@@ -74,6 +74,8 @@ class BedrockPackCompilerTest {
         assertTrue(result.problems().isEmpty(),result.problems().toString());
         assertEquals(8,result.converted());
         try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
+            assertNull(zip.getEntry("ui/server_form.json"),"Phase 0 must leave native forms untouched");
+            assertNull(zip.getEntry(DialogCompiler.CATALOG_PATH),"dialog assets are opt-in");
             var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
             String shared=null;
             for(String type:List.of("leather_helmet","diamond_helmet","netherite_helmet","paper")){
@@ -187,6 +189,8 @@ class BedrockPackCompilerTest {
             List.of(new CustomItemDescriptor("Oraxen","minecraft:paper",Optional.of("demo:hat"),OptionalInt.empty(),"Hat")));
         assertTrue(result.problems().isEmpty(),result.problems().toString());
         try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            assertNull(zip.getEntry("ui/server_form.json"),"Phase 0 must leave native forms untouched");
+            assertNull(zip.getEntry(DialogCompiler.CATALOG_PATH),"dialog assets are opt-in");
             var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
             var hat=mappings.getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
             assertEquals("head",hat.getAsJsonObject("components").getAsJsonObject("minecraft:equippable").get("slot").getAsString());

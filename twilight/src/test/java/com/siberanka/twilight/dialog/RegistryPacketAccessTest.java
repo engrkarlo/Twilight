@@ -12,18 +12,13 @@ class RegistryPacketAccessTest {
     record Packet(RelocatedKey registry,List<Entry> entries){
         public RelocatedKey getRegistry(){return registry;}
         public List<Entry> getEntries(){return entries;}
-        public Packet withEntries(List<Entry> entries){return new Packet(registry,entries);}
     }
-    @Test void rewritesWithoutLinkingToAdventureKey() throws Exception{
-        var key=new RelocatedKey("demo:menu");
-        var untouched=new Entry(new RelocatedKey("demo:untouched"),null);
-        var source=new Packet(new RelocatedKey("minecraft:dialog"),List.of(new Entry(key,"original"),untouched));
-        var result=(Packet)RegistryPacketAccess.rewrite(source,data->"original".equals(data)?"replacement":data);
-        assertSame(key,result.entries().getFirst().id());
-        assertEquals("replacement",result.entries().getFirst().data());
-        assertSame(untouched,result.entries().getLast());
-        assertEquals("original",source.entries().getFirst().data());
-        var biome=new Packet(new RelocatedKey("minecraft:worldgen/biome"),source.entries());
-        assertSame(biome,RegistryPacketAccess.rewrite(biome,data->fail("not a dialog registry")));
+    @Test void observesRelocatedRegistryWithoutChangingEntries() throws Exception{
+        var entry=new Entry(new RelocatedKey("demo:menu"),"original");
+        var source=new Packet(new RelocatedKey("minecraft:dialog"),List.of(entry));
+        assertEquals(1,RegistryPacketAccess.dialogCount(source));
+        assertSame(entry,source.entries().getFirst());
+        assertEquals("original",entry.data());
+        assertEquals(-1,RegistryPacketAccess.dialogCount(new Packet(new RelocatedKey("minecraft:worldgen/biome"),source.entries())));
     }
 }

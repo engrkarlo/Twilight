@@ -71,20 +71,18 @@ public final class LivePacks implements AutoCloseable {
         private final ResourcePack pack;
         private final DisplayIndex index;
         private final EntityModelCatalog models;
-        private final com.siberanka.twilight.dialog.DialogCatalog dialogs;
         private final FileStamp stamp;
         private volatile GeyserTextLayoutBridge.Layout layout;
         private volatile boolean layoutRead;
 
         private Snapshot(Path file, UUID uuid, int[] version, ResourcePack pack, DisplayIndex index,
-                         EntityModelCatalog models, FileStamp stamp, com.siberanka.twilight.dialog.DialogCatalog dialogs) {
+                         EntityModelCatalog models, FileStamp stamp) {
             this.file = file;
             this.uuid = uuid;
             this.version = version;
             this.pack = pack;
             this.index = index;
             this.models = models;
-            this.dialogs = dialogs;
             this.stamp = stamp;
         }
 
@@ -179,7 +177,7 @@ public final class LivePacks implements AutoCloseable {
         // Hash and size now, not while the first player waits for the pack list.
         pack.codec().sha256();
         pack.codec().size();
-        current = new Snapshot(target, probe.uuid, probe.version, pack, probe.index, probe.models, FileStamp.read(target), probe.dialogs);
+        current = new Snapshot(target, probe.uuid, probe.version, pack, probe.index, probe.models, FileStamp.read(target));
         retire(target);
     }
 
@@ -187,12 +185,6 @@ public final class LivePacks implements AutoCloseable {
     public Snapshot of(GeyserConnection session) {
         Snapshot found = session == null ? null : sessions.get(session);
         return found != null ? found : startup != null ? startup : current;
-    }
-
-    /** Do not emit graphical markers unless this exact pack was offered to the session. */
-    public com.siberanka.twilight.dialog.DialogCatalog dialogs(GeyserConnection session) {
-        Snapshot offered=sessions.get(session);
-        return ordered&&offered!=null?offered.dialogs:null;
     }
 
     /** The display variants of a session's pack (empty when there is none). */
@@ -347,10 +339,7 @@ public final class LivePacks implements AutoCloseable {
         }
         DisplayIndex displays = DisplayIndex.read(file);
         if (!before.matches(file)) throw new IOException("The Twilight pack changed while reading it");
-        com.siberanka.twilight.dialog.DialogCatalog dialogs=null;
-        try { dialogs=com.siberanka.twilight.dialog.DialogCatalog.read(file); }
-        catch(IOException | RuntimeException failure){logger.warning("Graphical dialog catalog unavailable: "+failure.getMessage());}
-        return new Snapshot(file, uuid, version, null, displays, models, before, dialogs);
+        return new Snapshot(file, uuid, version, null, displays, models, before);
     }
 
     @Override

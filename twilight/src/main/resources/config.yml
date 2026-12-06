@@ -26,11 +26,13 @@ generation:
   # Inventory sprite icons and glyphs are not resized. Rebuild after changing.
   max-animated-texture-frame: 0
 
-# Experimental graphical Java dialogs. Rebuild, restart and reconnect after enabling.
-# Ordinary dialogs and unsupported layouts keep Geyser's native forms.
+# Phase 0: Geyser owns native forms. No graphical renderer or packet rewriting.
 dialogs:
+  # Deprecated compatibility key: ignored even when true; safe to leave unchanged.
   enabled: false
-  # Temporary packet timeline for troubleshooting; disable after collecting logs.
+  # Optional offline glyph/sprite extraction for future renderer experiments. No UI override.
+  extract-assets: false
+  # Passive packet timeline for troubleshooting; restart to enable Java packet observation.
   trace: false
 
 models:

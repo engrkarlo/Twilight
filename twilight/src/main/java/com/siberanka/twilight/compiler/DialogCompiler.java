@@ -2,7 +2,6 @@
 package com.siberanka.twilight.compiler;
 
 import com.google.gson.*;
-import com.siberanka.twilight.dialog.DialogCatalog;
 import com.siberanka.twilight.source.ResourceIndex;
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -14,13 +13,13 @@ import javax.imageio.ImageIO;
 final class DialogCompiler {
     private static final int MAX_GLYPHS=4096;
     private static final long MAX_PIXELS=16_777_216;
+    static final String CATALOG_PATH="twilight/dialog-glyphs.json";
     private static final String PREFIX="textures/twilight/dialog/";
     private DialogCompiler(){}
     static int compile(ResourceIndex resources,Map<String,byte[]> files,List<String> notices) {
         return compile(resources,files,notices,null);
     }
     static int compile(ResourceIndex resources,Map<String,byte[]> files,List<String> notices,VanillaAssetCache vanilla) {
-        if(files.containsKey("ui/server_form.json")){notices.add("graphical dialogs: existing server_form override; native fallback");return 0;}
         Map<String,byte[]> staged=new LinkedHashMap<>();
         JsonObject fonts=new JsonObject();
         int count=0;long pixels=0;
@@ -111,10 +110,9 @@ final class DialogCompiler {
             JsonObject sprites=compileSprites(resources,staged,notices);
             if(staged.isEmpty())return 0;
             JsonObject catalog=new JsonObject();catalog.addProperty("format",2);catalog.add("fonts",fonts);catalog.add("sprites",sprites);
-            staged.put(DialogCatalog.PATH,BedrockPackCompiler.jsonBytes(catalog));
-            staged.put("ui/server_form.json",BedrockPackCompiler.jsonBytes(DialogJsonUi.build()));
+            staged.put(CATALOG_PATH,BedrockPackCompiler.jsonBytes(catalog));
             files.putAll(staged);
-            notices.add("native form dialog assets: "+count+" glyphs, "+sprites.size()+" sprite keys");
+            notices.add("offline dialog assets: "+count+" glyphs, "+sprites.size()+" sprite keys");
             return count;
         }catch(IOException|RuntimeException failure){
             notices.add("graphical dialogs unavailable: "+failure.getMessage()+"; keeping native forms");

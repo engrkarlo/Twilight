@@ -23,7 +23,6 @@ import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundCloseFormPacket;
-import org.cloudburstmc.protocol.bedrock.data.ModalFormCancelReason;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
@@ -145,9 +144,6 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     private long nextCompression;
     private int compressionLevel = -1;
     private boolean failed;
-    private ModalFormRequestPacket graphicalForm;
-    private int graphicalRetries;
-    private long graphicalSentAt;
     /** Line-of-sight tests failed once (a world that cannot be read from here): walls hide nothing. */
     private boolean wallsBroken;
 
@@ -208,22 +204,12 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         BedrockPacket packet = wrapper.getPacket();
         long now = clock.getAsLong();
         switch (packet) {
-            case ModalFormRequestPacket form -> {
-                if(form.getFormData()!=null&&form.getFormData().contains("twilight:dialog:v2")){
-                    if(graphicalForm==null||graphicalForm.getFormId()!=form.getFormId())graphicalRetries=0;
-                    graphicalForm=form.clone();
-                    graphicalSentAt=now;
-                }else graphicalForm=null;
-            }
-            case ClientboundCloseFormPacket ignored -> graphicalForm=null;
             case StartGamePacket start -> {
-                graphicalForm=null;
                 self = start.getRuntimeEntityId();
                 locate(start.getPlayerPosition());
                 entities.clear();
             }
             case ChangeDimensionPacket change -> {
-                graphicalForm=null;
                 // The client forgets every entity when it changes dimension.
                 entities.clear();
                 locate(change.getPosition());
@@ -444,12 +430,6 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object message) throws Exception {
         if(DialogTrace.enabled()&&message instanceof BedrockPacketWrapper w)tracePacket(w.getPacket(),"bedrock IN");
-        if(!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() instanceof ModalFormResponsePacket response){
-            if(retryGraphicalForm(ctx,response)){
-                ReferenceCountUtil.release(wrapper);
-                return;
-            }
-        }
         if (!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() instanceof PlayerAuthInputPacket input) {
             try {
                 input(ctx, input);
@@ -464,13 +444,12 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         try{
             if(packet instanceof ModalFormRequestPacket form){
                 String raw=form.getFormData();
-                String marker="unknown";int buttons=-1;
+                int buttons=-1;
                 if(raw!=null&&raw.length()<=1_000_000){
                     var json=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
-                    marker=json.has("title")&&json.get("title").getAsString().contains("twilight:dialog:")?"graphical":"native";
                     if(json.has("buttons")&&json.get("buttons").isJsonArray())buttons=json.getAsJsonArray("buttons").size();
                 }
-                host.dialogTrace(direction+" ModalFormRequest id="+form.getFormId()+" marker="+marker+" buttons="+buttons+" jsonBytes="+(raw==null?0:raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length));
+                host.dialogTrace(direction+" ModalFormRequest id="+form.getFormId()+" buttons="+buttons+" jsonBytes="+(raw==null?0:raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length));
             }else if(packet instanceof ModalFormResponsePacket response){
                 String raw=response.getFormData();
                 String answer=raw!=null&&raw.strip().matches("[0-9]{1,9}")?raw.strip():"non-index or empty";
@@ -483,31 +462,6 @@ public final class SessionNetwork extends ChannelDuplexHandler {
                 host.dialogTrace(direction+" ContainerClose id="+close.getId());
             }
         }catch(RuntimeException|LinkageError failure){host.dialogTrace(direction+" trace unavailable "+failure.getClass().getSimpleName());}
-    }
-
-    /** Bedrock sometimes rejects a form during a book/container transition.
-     * Keep the original Geyser response slot alive for at most eight busy retries.
-     * Never replay an action, reopen a manually closed form, or replace a newer form. */
-    private boolean retryGraphicalForm(ChannelHandlerContext ctx,ModalFormResponsePacket response){
-        ModalFormRequestPacket pending=graphicalForm;
-        if(pending==null||pending.getFormId()!=response.getFormId())return false;
-        boolean busy=response.getCancelReason()!=null&&response.getCancelReason().orElse(null)==ModalFormCancelReason.USER_BUSY;
-        if(!busy||graphicalRetries>=8||clock.getAsLong()-graphicalSentAt>TimeUnit.SECONDS.toNanos(8)){
-            if(DialogTrace.enabled())host.dialogTrace("response passed to Geyser id="+response.getFormId()+" busy="+busy+" retries="+graphicalRetries);
-            graphicalForm=null;return false;
-        }
-        graphicalRetries++;
-        if(DialogTrace.enabled())host.dialogTrace("busy retry scheduled id="+response.getFormId()+" attempt="+graphicalRetries);
-        ctx.executor().schedule(()->{
-            if(failed||graphicalForm!=pending||!ctx.channel().isActive()){
-                if(DialogTrace.enabled())host.dialogTrace("busy retry dropped id="+pending.getFormId()+" stale or closed");
-                return;
-            }
-            if(DialogTrace.enabled())tracePacket(pending,"bedrock RETRY OUT");
-            graphicalSentAt=clock.getAsLong();
-            ctx.writeAndFlush(BedrockPacketWrapper.create(0,0,0,pending.clone(),null));
-        },Math.min(750L,150L*graphicalRetries),TimeUnit.MILLISECONDS);
-        return true;
     }
 
     private void input(ChannelHandlerContext ctx, PlayerAuthInputPacket input) {

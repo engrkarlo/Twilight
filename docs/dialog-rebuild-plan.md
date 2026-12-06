@@ -1,0 +1,12 @@
+# Dialog rebuild
+Phase 0: retire failed renderer, preserve offline extraction, native Geyser pass-through, clean pack deployment and existing config. CI and live regression gate.
+Phase 1: isolated native form baseline/test command.
+Phase 2: one original texture and working native button.
+Phase 3: multiple independent positioned controls, verify response indices.
+Phase 4: real cookbook prototype, navigation.
+Phase 5: dynamic content and state.
+Phase 6: original Java dialog bridge on proven renderer.
+Phase 7: universal standard datapack and plugin dialog translation.
+Phase 8: lifecycle, safety, caching and performance.
+Phase 9: compatibility, documentation, regression tests.
+Only proceed after live client verification of each milestone. No datapack-specific production hardcoding, client mods or Geyser fork required by the preferred approach. If rendering fails, isolate alternatives before expanding scope. Preserve existing conversions and config. Keep PR #2 on feat/dialog-support; no merge until validated.

@@ -607,10 +607,14 @@ public final class TwilightPlugin extends JavaPlugin {
                 getLogger().log(Level.WARNING, "Loading protection is unavailable for this Geyser build.", failure);
             }
             com.siberanka.twilight.network.DialogTrace.configure(getConfig().getBoolean("dialogs.trace", false)?getLogger()::info:null);
-            if (getConfig().getBoolean("dialogs.enabled", false) && livePacks != null) {
-                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this,livePacks::dialogs,getLogger()); }
-                catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Graphical dialogs unavailable; using native Geyser forms.",failure);}
+            if (getConfig().getBoolean("dialogs.enabled", false)) {
+                getLogger().info("Legacy graphical dialogs are retired; Geyser owns native forms. dialogs.enabled is ignored.");
             }
+            if (getConfig().getBoolean("dialogs.trace", false)) {
+                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this); }
+                catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Passive dialog tracing unavailable; Geyser forms are unchanged.",failure);}
+            }
+            warnLegacyDialogPack();
             if (config.javaTextLayout()) {
                 try {
                     textBridge = livePacks == null
@@ -780,6 +784,7 @@ public final class TwilightPlugin extends JavaPlugin {
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close biome matching", failure); }
         }
         if(dialogBridge!=null)dialogBridge.close();
+        com.siberanka.twilight.network.DialogTrace.configure(null);
         if (textBridge != null) {
             try { textBridge.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close text layout", failure); }
@@ -794,6 +799,21 @@ public final class TwilightPlugin extends JavaPlugin {
         }
         getServer().getServicesManager().unregisterAll(this);
         if (worker != null) worker.shutdownNow();
+    }
+
+    /** An old deployed pack may still be offered until the clean build is deployed. */
+    private void warnLegacyDialogPack() {
+        var pack=servedPack();
+        if(!java.nio.file.Files.isRegularFile(pack))return;
+        try(var zip=new java.util.zip.ZipFile(pack.toFile())){
+            var entry=zip.getEntry("ui/server_form.json");
+            if(entry==null||entry.getSize()<0||entry.getSize()>2_000_000)return;
+            try(var in=zip.getInputStream(entry)){
+                String json=new String(in.readNBytes(2_000_001),java.nio.charset.StandardCharsets.UTF_8);
+                if(json.contains("twilight:dialog:v2")||json.contains("twilight_native_form"))
+                    getLogger().warning("Old Twilight graphical form override is still deployed. Run /twilight convert if auto-build is disabled; after deployment restart Geyser/server and reconnect before dialog testing.");
+            }
+        }catch(java.io.IOException failure){getLogger().warning("Could not inspect deployed pack for retired dialog UI: "+failure.getMessage());}
     }
 
     private void loadServices() {
@@ -891,7 +911,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
-                        + "|graphical-dialogs=" + getConfig().getBoolean("dialogs.enabled",false)
+                        + "|dialog-baseline=1|dialog-assets=" + getConfig().getBoolean("dialogs.extract-assets",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
@@ -927,7 +947,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
-                                .withGraphicalDialogs(getConfig().getBoolean("dialogs.enabled",false))
+                                .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -947,7 +967,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
-                                .withGraphicalDialogs(getConfig().getBoolean("dialogs.enabled",false))
+                                .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);

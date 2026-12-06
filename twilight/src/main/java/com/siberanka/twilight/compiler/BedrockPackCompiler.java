@@ -200,8 +200,8 @@ public final class BedrockPackCompiler {
     private int maxGlyphCell = 512;
     private int maxAnimatedFrame = 0;
     /** 0 preserves source resolution. The optional limit applies only to animated model atlases. */
-    private boolean graphicalDialogs;
-    public BedrockPackCompiler withGraphicalDialogs(boolean enabled) {graphicalDialogs=enabled;return this;}
+    private boolean dialogAssets;
+    public BedrockPackCompiler withDialogAssets(boolean enabled) {dialogAssets=enabled;return this;}
 
     public BedrockPackCompiler withMaxAnimatedFrame(int pixels) {
         maxAnimatedFrame = pixels == 0 ? 0 : Math.clamp(pixels, 64, 2048);
@@ -773,7 +773,7 @@ public final class BedrockPackCompiler {
                     new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)));
         }
 
-        int dialogGlyphs=graphicalDialogs?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
+        int dialogGlyphs=dialogAssets?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
         String background = config.nametagBackground();
         if ("hidden".equals(background) || "auto".equals(background) && nameplatePlugin) {
             packFiles.put(NametagMaterial.PATH, NametagMaterial.hiddenBackground());
@@ -813,7 +813,8 @@ public final class BedrockPackCompiler {
         Files.write(staging.resolve("custom_mappings/geyser_item_mappings.json"), jsonBytes(mappings));
         JsonObject report = new JsonObject();
         report.add("pack_texture_optimization", textureStats.json());
-        report.addProperty("graphical_dialog_glyphs",dialogGlyphs);
+        report.addProperty("dialog_asset_glyphs",dialogGlyphs);
+        report.addProperty("dialog_renderer","native_geyser");
         report.addProperty("animated_equipment_attachables", packFiles.keySet().stream()
                 .filter(p -> p.startsWith("render_controllers/") && p.endsWith("_equipment.json")).count());
         report.addProperty("custom_wearable_rigs", packFiles.keySet().stream()

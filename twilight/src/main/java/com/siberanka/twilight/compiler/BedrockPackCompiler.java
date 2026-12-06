@@ -1280,6 +1280,7 @@ public final class BedrockPackCompiler {
                 uv.add(mapFace(faceEntry.getKey()), mapped);
             }
             cube.add("uv", uv);
+            stabilizePlanarCube(cube);
             cubes.add(cube);
         }
         JsonObject description = new JsonObject();
@@ -1301,6 +1302,37 @@ public final class BedrockPackCompiler {
         JsonArray geometries = new JsonArray(); geometries.add(geometry);
         JsonObject root = new JsonObject(); root.addProperty("format_version", "1.21.0"); root.add("minecraft:geometry", geometries);
         return root;
+    }
+
+
+    /** Bedrock draws both sides of zero-depth cubes on the same plane.
+     * Give actual planar elements a sub-pixel thickness without changing UVs,
+     * pivots or authored rotations. This also separates a rim from a solid
+     * cube sharing its original plane (e.g. a plate or tray). */
+    static void stabilizePlanarCube(JsonObject cube) {
+        JsonArray size = cube.getAsJsonArray("size"), origin = cube.getAsJsonArray("origin");
+        int axis = -1;
+        for (int i = 0; i < 3; i++) {
+            double extent = size.get(i).getAsDouble();
+            if (extent == 0.0) {
+                if (axis != -1) return; // lines and points are not planes
+                axis = i;
+            } else if (extent < 0.0 || !Double.isFinite(extent)) return;
+        }
+        if (axis < 0) return;
+        double thickness = 0.02;
+        origin.set(axis, new com.google.gson.JsonPrimitive(origin.get(axis).getAsDouble() - thickness / 2));
+        size.set(axis, new com.google.gson.JsonPrimitive(thickness));
+        // Do not turn originally degenerate side faces into visible ribbons.
+        JsonObject uv = cube.getAsJsonObject("uv");
+        if (uv != null) {
+            String[] normals = switch (axis) {
+                case 0 -> new String[]{"east", "west"};
+                case 1 -> new String[]{"up", "down"};
+                default -> new String[]{"north", "south"};
+            };
+            uv.keySet().removeIf(face -> !face.equals(normals[0]) && !face.equals(normals[1]));
+        }
     }
 
     /**

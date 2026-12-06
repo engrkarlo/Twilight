@@ -16,8 +16,27 @@ public final class DialogCatalog {
     private final Map<String,Map<Integer,DialogScene.Glyph>> fonts;
     private final Map<String,Map<String,String>> locales;
     private final TextLayoutTable metrics;
-    private DialogCatalog(Map<String,Map<Integer,DialogScene.Glyph>> fonts,Map<String,Map<String,String>> locales,TextLayoutTable metrics){
-        this.fonts=fonts;this.locales=locales;this.metrics=metrics;
+    private final Set<String> dialogBooks;
+    private DialogCatalog(Map<String,Map<Integer,DialogScene.Glyph>> fonts,Map<String,Map<String,String>> locales,TextLayoutTable metrics,Set<String> dialogBooks){
+        this.fonts=fonts;this.locales=locales;this.metrics=metrics;this.dialogBooks=dialogBooks;
+    }
+    public boolean dialogBook(String identifier){return identifier!=null&&dialogBooks.contains(identifier);}
+    private static Set<String> dialogBooks(JsonObject mappings){
+        if(mappings==null||!mappings.has("items"))return Set.of();
+        JsonElement books=mappings.getAsJsonObject("items").get("minecraft:written_book");
+        if(books==null||!books.isJsonArray())return Set.of();
+        Set<String> result=new HashSet<>();
+        for(var value:books.getAsJsonArray()){
+            if(!value.isJsonObject())continue;
+            var definition=value.getAsJsonObject();
+            var components=definition.get("components");
+            var id=definition.get("bedrock_identifier");
+            if(id!=null&&id.isJsonPrimitive()&&components!=null&&components.isJsonObject()
+                    &&components.getAsJsonObject().has("!minecraft:written_book_content")
+                    &&!components.getAsJsonObject().has("minecraft:written_book_content"))
+                result.add(id.getAsString());
+        }
+        return Set.copyOf(result);
     }
     public static DialogCatalog read(Path path) throws IOException{
         try(ZipFile zip=new ZipFile(path.toFile())){
@@ -49,7 +68,8 @@ public final class DialogCatalog {
                 locales.put(name.substring("twilight/lang/".length(),name.length()-5),Map.copyOf(strings));
             }
             JsonObject layout=read(zip,TextLayoutTable.PATH,32_000_000);
-            return new DialogCatalog(Map.copyOf(fonts),Map.copyOf(locales),layout==null?null:TextLayoutTable.fromJson(layout));
+            return new DialogCatalog(Map.copyOf(fonts),Map.copyOf(locales),layout==null?null:TextLayoutTable.fromJson(layout),
+                    dialogBooks(read(zip,"twilight/geyser_item_mappings.json",16_000_000)));
         }catch(RuntimeException failure){throw new IOException("invalid graphical dialog catalog",failure);}
     }
     private static JsonObject read(ZipFile zip,String name,int max) throws IOException{

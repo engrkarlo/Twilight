@@ -28,6 +28,40 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
         if(diagnostics.size()<16&&diagnostics.add(reason))logger.info("Graphical dialog: "+reason);
     }
     private PacketTranslator<ClientboundShowDialogGamePacket> original;
+    private final BookGate books=new BookGate();
+    private boolean dialogBook(GeyserSession session){
+        DialogCatalog catalog=catalogs.apply(session);
+        if(catalog==null)return false;
+        var item=session.getPlayerInventory().getItemInHand().getItemData(session);
+        return item!=null&&item.getDefinition()!=null&&catalog.dialogBook(item.getDefinition().getIdentifier());
+    }
+    private void closeVirtualBook(GeyserSession session){
+        var holder=session.getInventoryHolder();
+        if(holder!=null&&holder.inventory() instanceof org.geysermc.geyser.inventory.LecternContainer lectern
+                &&lectern.isBookInPlayerInventory()){
+            org.geysermc.geyser.util.InventoryUtils.closeInventory(session,holder,true);
+            diagnostic("closed virtual book lectern before dialog");
+        }
+    }
+    /** Only suppress the client-side book presentation, never the Java use packet
+     * or the datapack's written-book statistic. Ordinary readable books pass through. */
+    private final class BookGate extends PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket>
+            implements com.siberanka.twilight.geyser.TranslatorChain.Link {
+        private PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket> downstream;
+        @Override public void translate(GeyserSession session,org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket packet){
+            try{
+                if(dialogBook(session)){
+                    session.setCurrentBook(null);
+                    closeVirtualBook(session);
+                    diagnostic("suppressed virtual lectern for dialog-only book");
+                    return;
+                }
+            }catch(RuntimeException|LinkageError failure){diagnostic("book gate fallback: "+failure.getClass().getSimpleName());}
+            downstream.translate(session,packet);
+        }
+        @Override public boolean shouldExecuteInEventLoop(){return true;}
+        @Override public Object next(){return downstream;}
+    }
     private GeyserDialogBridge(Object owner,Function<GeyserSession,DialogCatalog> catalogs,Logger logger){
         this.registrar=EventRegistrar.of(owner);this.catalogs=catalogs;this.logger=logger;
     }
@@ -40,6 +74,12 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     @SuppressWarnings("unchecked")
     private synchronized void attach(){
         var translators=Registries.JAVA_PACKET_TRANSLATORS.get();
+        var bookType=org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket.class;
+        var bookTranslator=translators.get(bookType);
+        if(bookTranslator!=null&&!com.siberanka.twilight.geyser.TranslatorChain.installed(bookTranslator,books)){
+            books.downstream=(PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket>)bookTranslator;
+            translators.put(bookType,books);
+        }
         var current=translators.get(ClientboundShowDialogGamePacket.class);
         if(current==null||com.siberanka.twilight.geyser.TranslatorChain.installed(current,this))return;
         original=(PacketTranslator<ClientboundShowDialogGamePacket>)current;
@@ -49,6 +89,7 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
         ClientboundShowDialogGamePacket forwarded=packet;
         try{
             DialogCatalog catalog=catalogs.apply(session);
+            if(catalog!=null&&dialogBook(session))closeVirtualBook(session);
             if(catalog!=null&&!packet.getDialog().isId()){
                 NbtMap tag=packet.getDialog().custom();
                 JsonObject json=componentTree(tag,0,new int[]{0}).getAsJsonObject();
@@ -97,5 +138,7 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     @Override public synchronized void close(){
         com.siberanka.twilight.geyser.GeyserEvents.unregisterAll(registrar);
         if(original!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(ClientboundShowDialogGamePacket.class,this,original);
+        if(books.downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(
+                org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket.class,books,books.downstream);
     }
 }

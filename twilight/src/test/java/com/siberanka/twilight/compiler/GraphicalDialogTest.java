@@ -79,6 +79,12 @@ class GraphicalDialogTest {
         assertTrue(ui.contains("#size_binding_x_absolute"));assertTrue(ui.contains("#size_binding_y_absolute"));
         assertTrue(ui.contains("property_bag"));assertTrue(ui.contains("#form_button_contents"));
         assertTrue(ui.contains("#texture"));assertTrue(ui.contains("form_buttons"));
+        files.put("twilight/geyser_item_mappings.json","""
+            {"format_version":2,"items":{"minecraft:written_book":[
+              {"bedrock_identifier":"twilight:dialog_book","components":{"!minecraft:written_book_content":{}}},
+              {"bedrock_identifier":"twilight:normal_book","components":{"minecraft:enchantment_glint_override":false}}
+            ],"minecraft:stick":[{"bedrock_identifier":"twilight:stick","components":{"!minecraft:written_book_content":{}}}]}}
+            """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Path pack=root.resolve("pack.zip");
         try(var zip=new ZipOutputStream(Files.newOutputStream(pack))){
             for(var entry:files.entrySet()){
@@ -86,6 +92,10 @@ class GraphicalDialogTest {
             }
         }
         var catalog=DialogCatalog.read(pack);assertNotNull(catalog);
+        assertTrue(catalog.dialogBook("twilight:dialog_book"));
+        assertFalse(catalog.dialogBook("twilight:normal_book"));
+        assertFalse(catalog.dialogBook("twilight:stick"));
+        assertFalse(catalog.dialogBook("minecraft:written_book"));
         var raw=JsonParser.parseString("""
             {"type":"notice","title":"Book","body":{"type":"plain_message","contents":{"font":"demo:book","text":"ABA"}},"action":{"label":"Done"}}
             """).getAsJsonObject();
@@ -153,5 +163,22 @@ class GraphicalDialogTest {
         assertThrows(IllegalArgumentException.class,()->unknown.layout(JsonParser.parseString("""
             {"type":"notice","body":{"type":"plain_message","contents":{"font":"missing:font","text":"X"}}}
             """).getAsJsonObject()));
+    }
+
+    @Test void stabilizesPlateRimWithoutMovingUvOrSolidGeometry(){
+        var rim=JsonParser.parseString("""
+            {"origin":[-6,1,-6],"size":[12,0,12],"pivot":[-1,1,1],"rotation":[0,0,0],
+            "uv":{"up":{"uv":[12,12],"uv_size":[-12,-12]},"down":{"uv":[12,12],"uv_size":[-12,12]},
+                  "east":{"uv":[0,0],"uv_size":[12,0]}}}
+            """).getAsJsonObject();
+        var up=rim.getAsJsonObject("uv").get("up").deepCopy();
+        BedrockPackCompiler.stabilizePlanarCube(rim);
+        assertEquals(0.99,rim.getAsJsonArray("origin").get(1).getAsDouble(),1e-9);
+        assertEquals(0.02,rim.getAsJsonArray("size").get(1).getAsDouble(),1e-9);
+        assertEquals(up,rim.getAsJsonObject("uv").get("up"));
+        assertFalse(rim.getAsJsonObject("uv").has("east"));
+        assertEquals(1,rim.getAsJsonArray("pivot").get(1).getAsInt());
+        var solid=JsonParser.parseString("{\"origin\":[-5,0,-5],\"size\":[10,1,10],\"uv\":{}}").getAsJsonObject();
+        var original=solid.deepCopy();BedrockPackCompiler.stabilizePlanarCube(solid);assertEquals(original,solid);
     }
 }

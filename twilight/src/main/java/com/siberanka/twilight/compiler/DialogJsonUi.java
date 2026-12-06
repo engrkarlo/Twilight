@@ -12,8 +12,8 @@ final class DialogJsonUi {
              "main_screen_content":{"type":"panel","size":[0,0],"controls":[
                {"server_form_factory":{"type":"factory","control_ids":{"long_form":"@server_form.twilight_native_form","custom_form":"@server_form.custom_form"}}}]},
              "twilight_native_form":{"type":"panel","size":[0,0],"clips_children":false,"bindings":[{"binding_name":"#title_text"}],"controls":[
-               {"vanilla@server_form.long_form":{"bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_control_name":"twilight_native_form","source_property_name":"((#title_text - 'twilight:dialog:v2') = #title_text)","target_property_name":"#visible"}]}},
-               {"graphical@server_form.twilight_dialog_route":{"bindings":[{"binding_type":"view","source_control_name":"twilight_native_form","source_property_name":"(not ((#title_text - 'twilight:dialog:v2') = #title_text))","target_property_name":"#visible"}]}}]},
+               {"vanilla@server_form.long_form":{"bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"((#title_text - 'twilight:dialog:v2') = #title_text)","target_property_name":"#visible"}]}},
+               {"graphical@server_form.twilight_dialog_route":{"bindings":[{"binding_name":"#title_text"},{"binding_type":"view","source_property_name":"(not ((#title_text - 'twilight:dialog:v2') = #title_text))","target_property_name":"#visible"}]}}]},
              "twilight_dialog_route":{"type":"panel","size":[280,280],"anchor_from":"center","anchor_to":"center","clips_children":false,"layer":10,"controls":[
                  {"slots":{"type":"stack_panel","orientation":"horizontal","size":[280,0],"clips_children":false,"anchor_from":"top_left","anchor_to":"top_left","collection_name":"form_buttons",
                    "factory":{"name":"buttons","control_ids":{"button":"server_form.twilight_dialog_slot","label":"server_form.twilight_dialog_slot","header":"server_form.twilight_dialog_slot","divider":"@settings_common.option_group_section_divider"}},

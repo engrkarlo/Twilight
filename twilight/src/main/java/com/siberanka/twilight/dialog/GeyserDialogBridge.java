@@ -31,6 +31,19 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     private PacketTranslator<ClientboundShowDialogGamePacket> original;
     private final BookGate books=new BookGate();
     private final RegistryGate registryGate=new RegistryGate();
+    private final ClearGate clearGate=new ClearGate();
+    private final Map<GeyserSession,Object> pending=Collections.synchronizedMap(new WeakHashMap<>());
+    private volatile boolean closed;
+    private final class ClearGate extends PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket>
+        implements com.siberanka.twilight.geyser.TranslatorChain.Link {
+        private PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket> downstream;
+        @Override public void translate(GeyserSession session,org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket packet){
+            pending.remove(session);
+            downstream.translate(session,packet);
+        }
+        @Override public boolean shouldExecuteInEventLoop(){return true;}
+        @Override public Object next(){return downstream;}
+    }
     /** Rewrite registry entries once, retaining IDs and original actions.
      * Native show_dialog navigation then uses the same retextured definitions. */
     private final class RegistryGate extends PacketTranslator<ClientboundRegistryDataPacket>
@@ -40,20 +53,19 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
             ClientboundRegistryDataPacket forwarded=packet;
             try{
                 DialogCatalog catalog=catalogs.apply(session);
-                if(catalog!=null&&"minecraft:dialog".equals(packet.getRegistry().asString())){
-                    var entries=new ArrayList<org.geysermc.mcprotocollib.protocol.data.game.RegistryEntry>();
-                    int converted=0;
-                    for(var entry:packet.getEntries()){
-                        Object data=entry.getData();
-                        NbtMap replacement=null;
-                        if(data instanceof NbtMap tag&&converted<512)try{replacement=convert(catalog,session,tag);}
-                        catch(RuntimeException|LinkageError failure){diagnostic("registered dialog fallback: "+failure.getMessage());}
-                        if(replacement==null)entries.add(entry);
-                        else{entries.add(new org.geysermc.mcprotocollib.protocol.data.game.RegistryEntry(entry.getId(),replacement));converted++;}
-                    }
-                    if(converted>0){forwarded=packet.withEntries(entries);diagnostic("converted "+converted+" registered dialogs");}
+                if(catalog!=null){
+                    int[] count={0};
+                    forwarded=(ClientboundRegistryDataPacket)RegistryPacketAccess.rewrite(packet,data->{
+                        if(!(data instanceof NbtMap tag))return data;
+                        try{
+                            NbtMap replacement=convert(catalog,session,tag);
+                            if(replacement!=null){count[0]++;return replacement;}
+                        }catch(RuntimeException|LinkageError failure){diagnostic("registered dialog fallback: "+failure);}
+                        return data;
+                    });
+                    if(count[0]>0)diagnostic("converted "+count[0]+" registered dialogs");
                 }
-            }catch(RuntimeException|LinkageError failure){diagnostic("dialog registry fallback: "+failure.getMessage());}
+            }catch(ReflectiveOperationException|RuntimeException|LinkageError failure){diagnostic("dialog registry fallback: "+failure);}
             downstream.translate(session,forwarded);
         }
         @Override public boolean shouldExecuteInEventLoop(){return true;}
@@ -65,26 +77,31 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
         return page==null?null:DialogPacketEncoder.encode(tag,page);
     }
     private boolean dialogBook(GeyserSession session){
+        return dialogBook(session,session.getPlayerInventory().getItemInHand())
+            ||dialogBook(session,session.getPlayerInventory().getOffhand());
+    }
+    private boolean dialogBook(GeyserSession session,org.geysermc.geyser.inventory.GeyserItemStack stack){
         DialogCatalog catalog=catalogs.apply(session);
-        if(catalog==null)return false;
-        var stack=session.getPlayerInventory().getItemInHand();
+        if(catalog==null||stack==null||stack.isEmpty())return false;
         var item=stack.getItemData(session);
         if(item!=null&&item.getDefinition()!=null&&catalog.dialogBook(item.getDefinition().getIdentifier()))return true;
         try{
             var type=(org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentType)
                 org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes.class.getField("ITEM_MODEL").get(null);
             Object model=stack.getComponent(type);
-            if(model!=null)return catalog.dialogBook(String.valueOf(model.getClass().getMethod("asString").invoke(model)));
+            if(model!=null)return catalog.dialogBook(RegistryPacketAccess.key(model));
         }catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){}
         return false;
     }
-    private void closeVirtualBook(GeyserSession session){
+    private boolean closeVirtualBook(GeyserSession session){
         var holder=session.getInventoryHolder();
         if(holder!=null&&holder.inventory() instanceof org.geysermc.geyser.inventory.LecternContainer lectern
                 &&lectern.isBookInPlayerInventory()){
             org.geysermc.geyser.util.InventoryUtils.closeInventory(session,holder,true);
             diagnostic("closed virtual book lectern before dialog");
+            return true;
         }
+        return false;
     }
     /** Only suppress the client-side book presentation, never the Java use packet
      * or the datapack's written-book statistic. Ordinary readable books pass through. */
@@ -93,13 +110,16 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
         private PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket> downstream;
         @Override public void translate(GeyserSession session,org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket packet){
             try{
-                if(dialogBook(session)){
+                var stack=session.getPlayerInventory().getItemInHand();
+                Object hand=RegistryPacketAccess.invoke(packet,"getHand");
+                if("OFF_HAND".equals(String.valueOf(hand)))stack=session.getPlayerInventory().getOffhand();
+                if(dialogBook(session,stack)){
                     session.setCurrentBook(null);
                     closeVirtualBook(session);
                     diagnostic("suppressed virtual lectern for dialog-only book");
                     return;
                 }
-            }catch(RuntimeException|LinkageError failure){diagnostic("book gate fallback: "+failure.getClass().getSimpleName());}
+            }catch(ReflectiveOperationException|RuntimeException|LinkageError failure){diagnostic("book gate fallback: "+failure);}
             downstream.translate(session,packet);
         }
         @Override public boolean shouldExecuteInEventLoop(){return true;}
@@ -128,6 +148,12 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
             registryGate.downstream=(PacketTranslator<ClientboundRegistryDataPacket>)registryTranslator;
             translators.put(ClientboundRegistryDataPacket.class,registryGate);
         }
+        var clearType=org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket.class;
+        var clearTranslator=translators.get(clearType);
+        if(clearTranslator!=null&&!com.siberanka.twilight.geyser.TranslatorChain.installed(clearTranslator,clearGate)){
+            clearGate.downstream=(PacketTranslator<org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket>)clearTranslator;
+            translators.put(clearType,clearGate);
+        }
         var current=translators.get(ClientboundShowDialogGamePacket.class);
         if(current==null||com.siberanka.twilight.geyser.TranslatorChain.installed(current,this))return;
         original=(PacketTranslator<ClientboundShowDialogGamePacket>)current;
@@ -135,9 +161,15 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     }
     @Override public void translate(GeyserSession session,ClientboundShowDialogGamePacket packet){
         ClientboundShowDialogGamePacket forwarded=packet;
+        boolean transition=pending.remove(session)!=null;
         try{
             DialogCatalog catalog=catalogs.apply(session);
-            if(catalog!=null&&dialogBook(session))closeVirtualBook(session);
+            // Only virtual book inventories are touched, never a placed lectern.
+            if(catalog!=null&&dialogBook(session)){
+                transition|=closeVirtualBook(session);
+                session.setCurrentBook(null);
+                transition=true;
+            }
             if(catalog!=null&&!packet.getDialog().isId()){
                 NbtMap encoded=convert(catalog,session,packet.getDialog().custom());
                 if(encoded!=null){
@@ -145,9 +177,25 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
                     diagnostic("encoded native graphical dialog");
                 }else diagnostic("unsupported or ordinary dialog; native form");
             }else if(catalog==null)diagnostic("no matching graphical catalog for session; native form");
+            else diagnostic("opening registered dialog ID "+packet.getDialog().id());
         }catch(RuntimeException|LinkageError failure){
             if(!warned){warned=true;logger.warning("Graphical dialog fallback: "+failure.getMessage());}
         }
+        if(transition&&clearGate.downstream!=null){
+            Object token=new Object();pending.put(session,token);
+            ClientboundShowDialogGamePacket selected=forwarded;
+            session.scheduleInEventLoop(()->{
+                if(closed||pending.get(session)!=token)return;
+                pending.remove(session);
+                if(session.getInventoryHolder()!=null)return;
+                forward(session,packet,selected);
+            },250,java.util.concurrent.TimeUnit.MILLISECONDS);
+            diagnostic("deferred dialog until virtual book closes");
+            return;
+        }
+        forward(session,packet,forwarded);
+    }
+    private void forward(GeyserSession session,ClientboundShowDialogGamePacket packet,ClientboundShowDialogGamePacket forwarded){
         // Geyser's own translator is the sole owner of the dialog. This avoids
         // binary linkage to the changed Dialog constructor and registry APIs.
         if(forwarded==packet){original.translate(session,packet);return;}
@@ -182,7 +230,10 @@ public final class GeyserDialogBridge extends PacketTranslator<ClientboundShowDi
     @Override public boolean shouldExecuteInEventLoop(){return true;}
     @Override public Object next(){return original;}
     @Override public synchronized void close(){
+        closed=true;pending.clear();
         com.siberanka.twilight.geyser.GeyserEvents.unregisterAll(registrar);
+        if(clearGate.downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(
+            org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket.class,clearGate,clearGate.downstream);
         if(original!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(ClientboundShowDialogGamePacket.class,this,original);
         if(registryGate.downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(ClientboundRegistryDataPacket.class,registryGate,registryGate.downstream);
         if(books.downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(

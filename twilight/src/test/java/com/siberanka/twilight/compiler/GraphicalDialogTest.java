@@ -79,6 +79,24 @@ class GraphicalDialogTest {
         assertTrue(ui.contains("button.form_button_click"));assertTrue(ui.contains("#anchored_offset_value_x"));
         assertTrue(ui.contains("#size_binding_x_absolute"));assertTrue(ui.contains("#size_binding_y_absolute"));
         assertTrue(ui.contains("property_bag"));assertTrue(ui.contains("#form_button_contents"));
+        var route=definition.getAsJsonObject("twilight_dialog_route");
+        assertEquals(196,route.getAsJsonArray("size").get(1).getAsInt());
+        var slots=route.getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("slots");
+        assertEquals("collection_panel",slots.get("type").getAsString());
+        assertEquals("100%",slots.getAsJsonArray("size").get(1).getAsString());
+        var kinds=definition.getAsJsonObject("twilight_dialog_slot").getAsJsonArray("controls");
+        var image=kinds.get(0).getAsJsonObject().getAsJsonObject("kind_i").getAsJsonArray("controls")
+            .get(0).getAsJsonObject().getAsJsonObject("art");
+        assertTrue(image.get("use_anchored_offset").getAsBoolean());
+        assertTrue(image.getAsJsonArray("bindings").toString().contains("0 +"));
+        var button=kinds.get(1).getAsJsonObject().getAsJsonObject("kind_b").getAsJsonArray("controls")
+            .get(1).getAsJsonObject().getAsJsonObject("click@common.button");
+        assertEquals("button.form_button_click",button.get("$pressed_button_name").getAsString());
+        assertFalse(button.has("button_mappings"));
+        assertTrue(button.getAsJsonArray("bindings").toString().contains("collection_details"));
+        var label=kinds.get(2).getAsJsonObject().getAsJsonObject("kind_t").getAsJsonArray("controls")
+            .get(0).getAsJsonObject().getAsJsonObject("caption");
+        assertEquals("#text",label.get("text").getAsString());
         assertTrue(ui.contains("#texture"));assertTrue(ui.contains("form_buttons"));
         files.put("twilight/geyser_item_mappings.json","""
             {"format_version":2,"items":{"minecraft:written_book":[
@@ -200,5 +218,28 @@ class GraphicalDialogTest {
             assertEquals("textures/twilight/dialog/s0001",clickable.get(i).texture());
         }
         assertEquals(141,clickable.getLast().originalButton());
+    }
+
+    @Test void wireCoordinatesAndKindsRoundTripForOverlappingArtworkAndActions(){
+        var command=JsonParser.parseString("{\"type\":\"run_command\",\"command\":\"say clicked\"}").getAsJsonObject();
+        var cells=List.of(
+            new DialogScene.Cell(0,0,280,280,"textures/test/background",null,null,null,-1),
+            new DialogScene.Cell(21,42,16,19,"textures/test/icon",null,command,null,-1),
+            new DialogScene.Cell(99,5,34,9,null,"Text | with separator",null,null,-1),
+            new DialogScene.Cell(12,33,88,13,null,"Details",null,"Detail",-1),
+            new DialogScene.Cell(111,220,90,17,null,"Done",null,null,0));
+        String kinds="ibtca";
+        for(int j=0;j<cells.size();j++){
+            var cell=cells.get(j);String wire=cell.wire();
+            assertEquals(cell.x(),Integer.parseInt(wire.substring(2,5)));
+            assertEquals(cell.y(),Integer.parseInt(wire.substring(5,8)));
+            assertEquals(cell.width(),Integer.parseInt(wire.substring(8,11)));
+            assertEquals(cell.height(),Integer.parseInt(wire.substring(11,14)));
+            assertEquals(kinds.charAt(j),wire.charAt(14));
+            assertEquals('|',wire.charAt(15));
+            assertEquals(cell.texture()==null?cell.text():cell.texture(),wire.substring(16));
+            assertTrue((cell.x()+cell.width())*0.7<=196.000001);
+            assertTrue((cell.y()+cell.height())*0.7<=196.000001);
+        }
     }
 }

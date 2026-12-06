@@ -49,7 +49,7 @@ final class TwilightCommand implements CommandExecutor, TabCompleter {
                                       @NotNull String alias, @NotNull String[] arguments) {
         if (arguments.length == 2 && arguments[0].equalsIgnoreCase("dialogtest")) {
             String prefix=arguments[1].toLowerCase(Locale.ROOT);
-            return List.of("native","icon","texture","layout","indices","book","bookframe","status").stream().filter(v->v.startsWith(prefix)).toList();
+            return List.of("native","icon","texture","layout","indices","book","bookframe","dynamic","dynamicalt","dynamicempty","dynamicframe","dynamicnative","status").stream().filter(v->v.startsWith(prefix)).toList();
         }
         if (arguments.length == 2 && arguments[0].equalsIgnoreCase("menus")) {
             return "reset".startsWith(arguments[1].toLowerCase(Locale.ROOT)) ? List.of("reset") : List.of();

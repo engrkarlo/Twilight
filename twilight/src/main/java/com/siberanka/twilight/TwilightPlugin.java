@@ -747,6 +747,7 @@ public final class TwilightPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         com.siberanka.twilight.dialog.CookbookLab.cancelAll();
+        com.siberanka.twilight.dialog.DynamicLab.cancelAll();
         if (updates != null) updates.close();
         if (entityModels != null) entityModels.close();
         if (entityModelBridge != null) entityModelBridge.close();
@@ -1420,15 +1421,13 @@ public final class TwilightPlugin extends JavaPlugin {
     void dialogTest(CommandSender sender, String test) {
         boolean enabled=getConfig().getBoolean("dialogs.lab-enabled",false);
         if ("status".equals(test)) {
-            send(sender,"Dialog Lab P4 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
+            send(sender,"Dialog Lab P5 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
             try{
                 var packs=deployment.resolveGeyserDirectory().resolve("packs");
-                var p4=packs.resolve("dialog-lab-p4.zip");
-                var p3=packs.resolve("dialog-lab-p3.zip");
-                var p2=packs.resolve("dialog-lab-p2.zip");
-                var present=java.util.List.of(p4,p3,p2).stream().filter(java.nio.file.Files::isRegularFile).toList();
-                if(present.size()>1)send(sender,"Install only one lab pack; P4 includes P3 r2 and P2.");
-                send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(present.isEmpty()?p4:present.getFirst()));
+                var present=com.siberanka.twilight.dialog.LabPackSelection.present(packs);
+                if(present.isEmpty())send(sender,"Lab pack missing: install one supported lab ZIP in "+packs+" and restart.");
+                if(present.size()>1)send(sender,"Install only one lab pack; P5 includes P4 r2 and earlier fixtures.");
+                for(var pack:present)send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(pack));
             }catch(java.io.IOException | RuntimeException | LinkageError e){send(sender,"Lab pack status unavailable: "+e.getMessage());}
             return;
         }
@@ -1437,10 +1436,21 @@ public final class TwilightPlugin extends JavaPlugin {
         if(getServer().getPluginManager().getPlugin("Geyser-Spigot")==null){send(sender,"The lab requires local Geyser-Spigot.");return;}
         try{
             com.siberanka.twilight.dialog.CookbookLab.cancel(player.getUniqueId());
+            com.siberanka.twilight.dialog.DynamicLab.cancel(player.getUniqueId());
             String error;
-            if(test.equals("book")||test.equals("bookframe")){
-                var pack=deployment.resolveGeyserDirectory().resolve("packs/dialog-lab-p4.zip");
-                if(!java.nio.file.Files.isRegularFile(pack)){send(sender,"Install dialog-lab-p4.zip and restart before testing.");return;}
+            if(java.util.Set.of("dynamic","dynamicalt","dynamicempty","dynamicframe","dynamicnative").contains(test)){
+                if(!test.equals("dynamicnative")){
+                    var present=com.siberanka.twilight.dialog.LabPackSelection.present(deployment.resolveGeyserDirectory().resolve("packs"));
+                    if(present.size()!=1||!com.siberanka.twilight.dialog.LabPackSelection.supports(present.getFirst(),5)){
+                        send(sender,"Install only dialog-lab-p5.zip and restart before graphical P5 testing.");return;
+                    }
+                }
+                error=com.siberanka.twilight.dialog.DynamicLab.start(this,player.getUniqueId(),test);
+            }else if(test.equals("book")||test.equals("bookframe")){
+                var present=com.siberanka.twilight.dialog.LabPackSelection.present(deployment.resolveGeyserDirectory().resolve("packs"));
+                if(present.size()!=1||!com.siberanka.twilight.dialog.LabPackSelection.supports(present.getFirst(),4)){
+                    send(sender,"Install only dialog-lab-p4.zip, dialog-lab-p4-r2.zip or dialog-lab-p5.zip and restart.");return;
+                }
                 error=com.siberanka.twilight.dialog.CookbookLab.start(this,player.getUniqueId(),test.equals("bookframe"));
             }else error=com.siberanka.twilight.dialog.DialogLab.open(player.getUniqueId(),test,getLogger());
             if(error!=null)send(sender,error);

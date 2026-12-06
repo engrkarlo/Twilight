@@ -22,3 +22,5 @@ P3 r1 live: positions, background, native indices and cancellation work; graphic
 P3 r2 accepted live: user reported 0–6 graphical and fallback; latest (10).log 15 selections and clean close, all four recipe sprites visible. Preserve exact reference commit 2d56ae6 and archive SHA-256 b5fd44fe9e55ce456667d301c7adef6708a2da047625cd93d33e50d65d568db2. P4 isolated two-page prototype with eight details, Back/Done, framed diagnostic and experimental frameless mode; live gate pending. No Phase 5 work or real recipe data translation. Full P0 unrelated regression still outstanding.
 
 P4 r1 live: layout, bookframe and controls/navigation work per user; native panel overlaps frameless book. P4 r2 replaces only native long_form definition and visibility filter; preserves all scenes, buttons and artwork, no Java changes. Visual suppression still requires client test. P5 not started.
+
+P4 r2 accepted live Dec 7, user confirmed all buttons and screenshot shows no native overlap. P5 isolated runtime-bound lab screens implemented; client verification pending, no P6. P0 full regression still pending.

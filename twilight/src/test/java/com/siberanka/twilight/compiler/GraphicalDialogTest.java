@@ -85,10 +85,10 @@ class GraphicalDialogTest {
         assertEquals("collection_panel",slots.get("type").getAsString());
         assertEquals("100%",slots.getAsJsonArray("size").get(1).getAsString());
         var kinds=definition.getAsJsonObject("twilight_dialog_slot").getAsJsonArray("controls");
-        var image=kinds.get(0).getAsJsonObject().getAsJsonObject("kind_i").getAsJsonArray("controls")
+        var imageControl=kinds.get(0).getAsJsonObject().getAsJsonObject("kind_i").getAsJsonArray("controls")
             .get(0).getAsJsonObject().getAsJsonObject("art");
-        assertTrue(image.get("use_anchored_offset").getAsBoolean());
-        assertTrue(image.getAsJsonArray("bindings").toString().contains("0 +"));
+        assertTrue(imageControl.get("use_anchored_offset").getAsBoolean());
+        assertTrue(imageControl.getAsJsonArray("bindings").toString().contains("0 +"));
         var button=kinds.get(1).getAsJsonObject().getAsJsonObject("kind_b").getAsJsonArray("controls")
             .get(1).getAsJsonObject().getAsJsonObject("click@common.button");
         assertEquals("button.form_button_click",button.get("$pressed_button_name").getAsString());

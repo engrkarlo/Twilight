@@ -26,3 +26,5 @@ The original Twilight license and attribution are unchanged.
 ## Crop & Kettle model compatibility
 
 The item resolver now expands dynamic children of composite models into combined layers with Geyser-compatible predicates. Repeated custom-model-data flags and ranges are combined, contradictory flags are pruned, and optional empty layers are retained. This addresses the scan failure seen with 17 Crop & Kettle item definitions (including Doughboy, Booze and faucet models). Unsupported client-only properties still use their usual branch; arbitrary runtime model conditions and exact dynamic display-entity state matching are not guaranteed. Expansion has a bounded work and variant limit, and errors name the failing definition.
+
+Bitmap font textures do not need to divide evenly by their glyph grid. Both font compilers now use Java's integer cell dimensions and report ignored trailing pixels as a notice, not a strict conversion error. Zero-sized cells remain invalid. The original source images are never rewritten or stretched.

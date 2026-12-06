@@ -63,7 +63,10 @@ final class DialogCompiler {
                     JsonArray rows=p.getAsJsonArray("chars");if(rows.isEmpty())continue;
                     int[] first=rows.get(0).getAsString().codePoints().toArray();
                     int columns=first.length;
-                    if(columns<1||iw%columns!=0||ih%rows.size()!=0)continue;
+                    if(!BitmapFontCompiler.hasPositiveGridCells(iw,ih,columns,rows.size()))continue;
+                    if(iw%columns!=0||ih%rows.size()!=0)
+                        notices.add("graphical dialog bitmap glyph grid truncates trailing pixels like Java: "+texture);
+                    // Match Java's integer division in both font conversion paths.
                     int cw=iw/columns,ch=ih/rows.size(),h=p.has("height")?p.get("height").getAsInt():8;
                     int ascent=p.has("ascent")?p.get("ascent").getAsInt():h;
                     if(h<1||h>256||Math.abs((long)ascent)>512||Math.round(cw*(float)h/ch)>256)continue;

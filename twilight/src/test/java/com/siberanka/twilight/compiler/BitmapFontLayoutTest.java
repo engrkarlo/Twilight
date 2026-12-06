@@ -182,6 +182,36 @@ class BitmapFontLayoutTest {
                 output.result.notices().toString());
     }
 
+    @Test
+    void nonDivisibleBitmapGridUsesJavaFloorCellsWithoutResampling() throws Exception {
+        // Same dimensions and grid as Crop & Kettle's half-tall font.
+        BufferedImage image=new BufferedImage(128,255,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<15;y++) for(int x=0;x<8;x++) image.setRGB(x,y,0xffff0000);
+        for(int y=15;y<30;y++) for(int x=0;x<8;x++) image.setRGB(x,y,0xff0000ff);
+        for(int y=240;y<255;y++) image.setRGB(0,y,0xff00ff00);
+        addImage(0xE000,image,15,13);
+        JsonArray chars=new JsonArray();
+        chars.add(Character.toString(0xE000)+"\0".repeat(15));
+        chars.add(Character.toString(0xE001)+"\0".repeat(15));
+        for(int i=2;i<16;i++) chars.add("\0".repeat(16));
+        providers.get(0).getAsJsonObject().add("chars",chars);
+        var output=compile();
+        assertTrue(output.result.problems().isEmpty(),output.result.problems().toString());
+        assertEquals(2,output.result.glyphs());
+        assertTrue(output.result.notices().stream().anyMatch(n->n.contains("truncate trailing pixels like Java")));
+        BufferedImage page=output.page("E0");
+        int cell=page.getWidth()/16,red=0,blue=0;
+        for(int y=0;y<cell;y++) for(int x=0;x<cell;x++) {
+            if(page.getRGB(x,y)==0xffff0000)red++;
+            if(page.getRGB(cell+x,y)==0xff0000ff)blue++;
+            assertNotEquals(0xff00ff00,page.getRGB(x,y));
+            assertNotEquals(0xff00ff00,page.getRGB(cell+x,y));
+        }
+        assertEquals(120,red);assertEquals(120,blue);
+        assertFalse(BitmapFontCompiler.hasPositiveGridCells(1,1,2,2));
+        assertTrue(BitmapFontCompiler.hasPositiveGridCells(128,255,16,16));
+    }
+
     private void add(int codePoint,int sourceSize,int height,int ascent,int visibleStart,int visibleEnd) throws Exception {
         BufferedImage image=new BufferedImage(sourceSize,sourceSize,BufferedImage.TYPE_INT_ARGB);
         for(int y=visibleStart;y<visibleEnd;y++) for(int x=0;x<sourceSize;x++) image.setRGB(x,y,0xFFFF0000);

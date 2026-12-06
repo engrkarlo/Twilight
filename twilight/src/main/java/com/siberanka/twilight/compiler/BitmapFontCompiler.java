@@ -369,9 +369,12 @@ final class BitmapFontCompiler {
             problem("bitmap providers have inconsistent chars row widths", providerKey, font);
             return;
         }
-        if (!fitsGrid(image, columns, rows.size())) {
-            problem("bitmap textures are not divisible by their glyph grids", providerKey, textureIdentifier);
+        if (!hasPositiveGridCells(image.getWidth(), image.getHeight(), columns, rows.size())) {
+            problem("bitmap texture glyph grids have zero-sized cells", providerKey, textureIdentifier);
             return;
+        }
+        if (image.getWidth() % columns != 0 || image.getHeight() % rows.size() != 0) {
+            notice("bitmap glyph grids truncate trailing pixels like Java", textureIdentifier);
         }
         int declaredHeight = integer(provider, "height", 8);
         int declaredAscent = integer(provider, "ascent", declaredHeight);
@@ -735,7 +738,7 @@ final class BitmapFontCompiler {
                 provider.getAsJsonArray("chars").forEach(row -> rows.add(row.getAsString()));
                 if (image == null || rows.isEmpty()) continue;
                 int columns = gridColumns(rows);
-                if (columns < 1) continue;
+                if (!hasPositiveGridCells(image.getWidth(), image.getHeight(), columns, rows.size())) continue;
                 int cellWidth = Math.floorDiv(image.getWidth(), columns), cellHeight = Math.floorDiv(image.getHeight(), rows.size());
                 float scale = integer(provider, "height", 8) / (float) cellHeight;
                 for (int row = 0; row < rows.size(); row++) {
@@ -759,9 +762,9 @@ final class BitmapFontCompiler {
         return (int) rows.getFirst().codePoints().count();
     }
 
-    /** Whether a texture divides into equal cells for the grid. */
-    private static boolean fitsGrid(BufferedImage image, int columns, int rowCount) {
-        return Math.floorMod(image.getWidth(), columns) == 0 && Math.floorMod(image.getHeight(), rowCount) == 0;
+    /** Java uses integer division; a trailing partial cell is not sampled. */
+    static boolean hasPositiveGridCells(int width, int height, int columns, int rowCount) {
+        return columns > 0 && rowCount > 0 && width >= columns && height >= rowCount;
     }
 
     private TextLayoutTable layoutTable(Map<Integer, Integer> wide, Map<Integer, Integer> shades,

@@ -104,6 +104,35 @@ class GraphicalDialogTest {
         assertEquals(DialogScene.TITLE,back.getString("title"));
         assertFalse(back.getList("actions",org.cloudburstmc.nbt.NbtType.COMPOUND).get(1).containsKey("action"));
     }
+    @Test void nonDivisibleBookFontExtractsFloorCellsAndKeepsOriginalPixels() throws Exception {
+        Path source=root.resolve("odd-grid"),font=source.resolve("assets/demo/font/book.json"),
+            texture=source.resolve("assets/demo/textures/book.png");
+        Files.createDirectories(font.getParent());Files.createDirectories(texture.getParent());
+        JsonObject provider=new JsonObject();provider.addProperty("type","bitmap");
+        provider.addProperty("file","demo:book.png");provider.addProperty("height",15);provider.addProperty("ascent",13);
+        JsonArray chars=new JsonArray();chars.add("A"+"\0".repeat(15));chars.add("B"+"\0".repeat(15));
+        for(int i=2;i<16;i++)chars.add("\0".repeat(16));
+        provider.add("chars",chars);JsonArray providers=new JsonArray();providers.add(provider);
+        JsonObject definition=new JsonObject();definition.add("providers",providers);Files.writeString(font,definition.toString());
+        BufferedImage image=new BufferedImage(128,255,BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(7,14,0xffff0000);image.setRGB(0,15,0xff0000ff);image.setRGB(0,240,0xff00ff00);
+        ImageIO.write(image,"png",texture.toFile());
+        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        Map<String,byte[]> files=new LinkedHashMap<>();List<String> notices=new ArrayList<>();
+        try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
+            assertEquals(2,DialogCompiler.compile(index,files,notices));
+        }
+        var a=ImageIO.read(new java.io.ByteArrayInputStream(files.get("textures/twilight/dialog/g0001.png")));
+        var b=ImageIO.read(new java.io.ByteArrayInputStream(files.get("textures/twilight/dialog/g0002.png")));
+        assertEquals(8,a.getWidth());assertEquals(15,a.getHeight());
+        assertEquals(0xffff0000,a.getRGB(7,14));assertEquals(0xff0000ff,b.getRGB(0,0));
+        assertTrue(notices.stream().anyMatch(n->n.contains("truncates trailing pixels like Java")));
+        var glyphs=JsonParser.parseString(new String(files.get(DialogCatalog.PATH),java.nio.charset.StandardCharsets.UTF_8))
+            .getAsJsonObject().getAsJsonObject("fonts").getAsJsonObject("demo:book");
+        assertEquals(9,glyphs.getAsJsonObject("65").get("advance").getAsInt());
+        assertEquals(2,glyphs.getAsJsonObject("66").get("advance").getAsInt());
+    }
+
     @Test void inputAndUnknownFontsKeepNativeForms(){
         var scene=new DialogScene(Map.of(),null,k->k);
         assertNull(scene.layout(JsonParser.parseString("""

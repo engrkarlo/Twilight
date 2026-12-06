@@ -746,6 +746,7 @@ public final class TwilightPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        com.siberanka.twilight.dialog.CookbookLab.cancelAll();
         if (updates != null) updates.close();
         if (entityModels != null) entityModels.close();
         if (entityModelBridge != null) entityModelBridge.close();
@@ -1419,14 +1420,15 @@ public final class TwilightPlugin extends JavaPlugin {
     void dialogTest(CommandSender sender, String test) {
         boolean enabled=getConfig().getBoolean("dialogs.lab-enabled",false);
         if ("status".equals(test)) {
-            send(sender,"Dialog Lab P3 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
+            send(sender,"Dialog Lab P4 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
             try{
                 var packs=deployment.resolveGeyserDirectory().resolve("packs");
+                var p4=packs.resolve("dialog-lab-p4.zip");
                 var p3=packs.resolve("dialog-lab-p3.zip");
                 var p2=packs.resolve("dialog-lab-p2.zip");
-                if(java.nio.file.Files.exists(p2)&&java.nio.file.Files.exists(p3))
-                    send(sender,"Remove the P2 pack; P3 includes the P2 tests. Do not stack both.");
-                send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(java.nio.file.Files.exists(p3)?p3:p2));
+                var present=java.util.List.of(p4,p3,p2).stream().filter(java.nio.file.Files::isRegularFile).toList();
+                if(present.size()>1)send(sender,"Install only one lab pack; P4 includes P3 r2 and P2.");
+                send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(present.isEmpty()?p4:present.getFirst()));
             }catch(java.io.IOException | RuntimeException | LinkageError e){send(sender,"Lab pack status unavailable: "+e.getMessage());}
             return;
         }
@@ -1434,9 +1436,15 @@ public final class TwilightPlugin extends JavaPlugin {
         if(!(sender instanceof org.bukkit.entity.Player player)){send(sender,"Run this test in-game on Bedrock.");return;}
         if(getServer().getPluginManager().getPlugin("Geyser-Spigot")==null){send(sender,"The lab requires local Geyser-Spigot.");return;}
         try{
-            String error=com.siberanka.twilight.dialog.DialogLab.open(player.getUniqueId(),test,getLogger());
+            com.siberanka.twilight.dialog.CookbookLab.cancel(player.getUniqueId());
+            String error;
+            if(test.equals("book")||test.equals("bookframe")){
+                var pack=deployment.resolveGeyserDirectory().resolve("packs/dialog-lab-p4.zip");
+                if(!java.nio.file.Files.isRegularFile(pack)){send(sender,"Install dialog-lab-p4.zip and restart before testing.");return;}
+                error=com.siberanka.twilight.dialog.CookbookLab.start(this,player.getUniqueId(),test.equals("bookframe"));
+            }else error=com.siberanka.twilight.dialog.DialogLab.open(player.getUniqueId(),test,getLogger());
             if(error!=null)send(sender,error);
-        }catch(RuntimeException|LinkageError failure){
+        }catch(java.io.IOException|RuntimeException|LinkageError failure){
             getLogger().log(Level.WARNING,"Dialog Lab request failed",failure);
             send(sender,"Dialog Lab request failed; see console.");
         }

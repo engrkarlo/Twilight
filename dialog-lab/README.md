@@ -34,3 +34,17 @@ Generate using python dialog-lab/build_phase3.py dialog-lab-p2.zip pack.zip --ou
 
 ### P3 revision 2 — live findings and isolated resource-pack fix
 Build #76 live log (latest (9).log): indices returned 0–6; graphical layout rendered but ten consecutive graphical responses were 0, and recipe sprites were obscured. The later native fallback responses worked; close returned USER_CLOSED. P3 is not yet accepted. Revision 2 assigns collection_index directly to each actual clickable button in its own collection_panel, using explicit button mappings and sprite artwork inside all button states. The server title and seven button slots remain unchanged. Generate with `python dialog-lab/revise_phase3.py dialog-lab-p3.zip dialog-lab-p3-r2.zip`. Remove the old pack and install r2 (name it dialog-lab-p3.zip for status command), restart and reconnect. The visible heading must read Recipe test r2; form title remains Twilight Lab P3 r1 by design. No new JAR needed. Test graphical buttons only, reopen per selection. P4 remains blocked on client verification.
+
+
+## Phase 4 (r1) — cookbook prototype
+
+P3 r2 accepted: user confirmed both graphical and fallback indices 0–6; all four sprites visible. latest (10).log lines 3032–3109 contain 15 selections and line 3114 clean close. Known-good r2 archive SHA-256 b5fd44fe9e55ce456667d301c7adef6708a2da047625cd93d33e50d65d568db2. Do not change the r2 generator or baseline.
+
+Install only dialog-lab-p4.zip, remove earlier lab packs (keep a copy of r2), update JAR and restart/reconnect. No full Twilight conversion or config reset needed. lab-enabled true.
+
+- /twilight dialogtest layout: unchanged P3 r2 comparison.
+- /twilight dialogtest bookframe: centered book with native frame/list retained, tests P4 transitions independently of frame removal.
+- /twilight dialogtest book: frameless prototype; additive secondary server form factory, hides stock long form only for ten exact P4 titles. Reuses r2 indexed collection controls without duplicate fallback buttons.
+- Both modes: two catalog pages (four real sprites each), Previous/Next wrap, each recipe opens its own detail page, Back returns to originating page, Done closes. No reopening after cancel. Navigation is server-owned, scheduled two ticks after response, stale callback guard and ten-minute session expiry. Actual ingredients are not present in the supplied resource pack; detail views are explicitly previews, no invented recipes.
+- Verify bookframe first, then book; test Next, Previous, each recipe, Back, Done, cancel and normal forms. If frameless fails use bookframe and report screenshot/log; remove P4 pack and restore unchanged r2 if ordinary forms regress. This is a new experimental title-gated factory, not yet verified live.
+- Pack generation: python dialog-lab/build_phase4.py dialog-lab-p3-r2.zip pack.zip --output dialog-lab-p4.zip. Source is previous extracted Twilight asset pack; original artwork remains local. No production datapack-specific logic. See https://wiki.bedrock.dev/json-ui/modifying-server-forms for additive factory technique.

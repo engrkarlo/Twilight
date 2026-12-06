@@ -18,3 +18,5 @@ Build #74 live log: native, icon and texture calls all hit Cumulus loader constr
 Build #75 passed CI and P1/P2 live: native, icon and texture each returned index 0; both artwork tests visible per user. P3 fixed indexed controls and native comparison fixture added, client verification required. P0 full unrelated-content regression remains outstanding. No P4 work.
 
 P3 r1 live: positions, background, native indices and cancellation work; graphical clicks all index 0 and icons hidden. P3 r2 changes only the resource pack: direct indexed click controls and explicit art in each button state. No new server protocol or translator changes. Client verification pending.
+
+P3 r2 accepted live: user reported 0–6 graphical and fallback; latest (10).log 15 selections and clean close, all four recipe sprites visible. Preserve exact reference commit 2d56ae6 and archive SHA-256 b5fd44fe9e55ce456667d301c7adef6708a2da047625cd93d33e50d65d568db2. P4 isolated two-page prototype with eight details, Back/Done, framed diagnostic and experimental frameless mode; live gate pending. No Phase 5 work or real recipe data translation. Full P0 unrelated regression still outstanding.

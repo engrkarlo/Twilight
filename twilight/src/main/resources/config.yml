@@ -32,6 +32,8 @@ dialogs:
   enabled: false
   # Optional offline glyph/sprite extraction for future renderer experiments. No UI override.
   extract-assets: false
+  # Developer-only /twilight dialogtest fixtures; separate lab pack, no production UI changes.
+  lab-enabled: false
   # Passive packet timeline for troubleshooting; restart to enable Java packet observation.
   trace: false
 

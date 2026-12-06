@@ -1415,6 +1415,29 @@ public final class TwilightPlugin extends JavaPlugin {
         }
     }
 
+    /** Developer lab is independent of the production dialog bridge and pack compiler. */
+    void dialogTest(CommandSender sender, String test) {
+        boolean enabled=getConfig().getBoolean("dialogs.lab-enabled",false);
+        if ("status".equals(test)) {
+            send(sender,"Dialog Lab P2 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
+            try{
+                var path=deployment.resolveGeyserDirectory().resolve("packs/dialog-lab-p2.zip");
+                send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(path));
+            }catch(java.io.IOException | RuntimeException | LinkageError e){send(sender,"Lab pack status unavailable: "+e.getMessage());}
+            return;
+        }
+        if(!enabled){send(sender,"Enable dialogs.lab-enabled in config.yml and restart or /twilight reload.");return;}
+        if(!(sender instanceof org.bukkit.entity.Player player)){send(sender,"Run this test in-game on Bedrock.");return;}
+        if(getServer().getPluginManager().getPlugin("Geyser-Spigot")==null){send(sender,"The lab requires local Geyser-Spigot.");return;}
+        try{
+            String error=com.siberanka.twilight.dialog.DialogLab.open(player.getUniqueId(),test,getLogger());
+            if(error!=null)send(sender,error);
+        }catch(RuntimeException|LinkageError failure){
+            getLogger().log(Level.WARNING,"Dialog Lab request failed",failure);
+            send(sender,"Dialog Lab request failed; see console.");
+        }
+    }
+
     void network(CommandSender sender) {
         var network = bedrockNetwork;
         if (network == null) {

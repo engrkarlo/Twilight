@@ -22,3 +22,7 @@ Twilight can compile bitmap fonts into separate Bedrock UI textures and render s
 This is not yet a claim of visual parity. The dynamic JSON UI position/size bindings must be tested on the actual Bedrock versions and devices. Native text wrapping and colors are approximate, the canvas is bounded, and hover details currently use a separate native screen rather than a mouse hover overlay. Static registry dialogs, item bodies, dialogs with inputs, full font reference/filter support, proxy-only Geyser, external `server_form.json` conflicts (including OrionParity) and full Crop & Kettle content conversion still need follow-up. The prototype does not copy KaizerHUD-Studio code or package Crop & Kettle assets in the repository; it converts the administrator's own supplied assets.
 
 The original Twilight license and attribution are unchanged.
+
+## Crop & Kettle model compatibility
+
+The item resolver now expands dynamic children of composite models into combined layers with Geyser-compatible predicates. Repeated custom-model-data flags and ranges are combined, contradictory flags are pruned, and optional empty layers are retained. This addresses the scan failure seen with 17 Crop & Kettle item definitions (including Doughboy, Booze and faucet models). Unsupported client-only properties still use their usual branch; arbitrary runtime model conditions and exact dynamic display-entity state matching are not guaranteed. Expansion has a bounded work and variant limit, and errors name the failing definition.

@@ -30,11 +30,15 @@ public final class DatapackUseBridge implements Listener {
     public void interact(PlayerInteractEvent event){
         if(event.getAction()!=Action.RIGHT_CLICK_BLOCK||event.getHand()!=EquipmentSlot.HAND
             ||event.useItemInHand()==Event.Result.DENY||event.useInteractedBlock()==Event.Result.DENY
-            ||event.getClickedBlock()==null||event.getClickedBlock().getType().isInteractable())return;
+            ||event.getClickedBlock()==null)return;
+        var surface=event.getClickedBlock().getType();
+        // Farmland and dirt are valid planting targets even if a particular
+        // Paper version classifies a tool interaction on them as interactable.
+        if(surface!=org.bukkit.Material.FARMLAND&&surface!=org.bukkit.Material.DIRT&&surface.isInteractable())return;
         var player=event.getPlayer();
         if(!GeyserApi.api().isBedrockPlayer(player.getUniqueId()))return;
         ItemStack item=event.getItem();
-        if(item==null||item.getType().isAir()||item.getItemMeta()==null||!item.getItemMeta().hasItemModel())return;
+        if(item==null||item.getType().isAir()||!item.hasData(DataComponentTypes.ITEM_MODEL))return;
         var consumable=item.getData(DataComponentTypes.CONSUMABLE);
         if(consumable==null||consumable.consumeSeconds()<3600)return;
         // Let any genuine use-item packet arriving in the same tick win.

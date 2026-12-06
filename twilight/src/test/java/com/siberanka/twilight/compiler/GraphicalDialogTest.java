@@ -70,7 +70,11 @@ class GraphicalDialogTest {
         assertFalse(definition.getAsJsonObject("main_screen_content").has("controls"));
         assertTrue(definition.getAsJsonObject("long_form").has("modifications"));
         assertFalse(definition.has("custom_form"));
-        assertTrue(ui.contains("server_form_factory"));assertTrue(ui.contains("\"binding_condition\":\"always\""));
+        assertTrue(ui.contains("server_form_factory"));
+        var binding=definition.getAsJsonObject("twilight_dialog_slot").getAsJsonArray("controls")
+            .get(0).getAsJsonObject().getAsJsonObject("kind_i").getAsJsonArray("bindings");
+        assertEquals("always",binding.get(0).getAsJsonObject().get("binding_condition").getAsString());
+        assertEquals("always",binding.get(1).getAsJsonObject().get("binding_condition").getAsString());
         assertTrue(ui.contains("button.form_button_click"));assertTrue(ui.contains("#anchored_offset_value_x"));
         assertTrue(ui.contains("#size_binding_x_absolute"));assertTrue(ui.contains("#size_binding_y_absolute"));
         assertTrue(ui.contains("property_bag"));assertTrue(ui.contains("#form_button_contents"));

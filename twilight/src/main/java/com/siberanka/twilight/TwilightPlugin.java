@@ -111,12 +111,18 @@ public final class TwilightPlugin extends JavaPlugin {
             startCustomBlocks();
             startPlayerHeads();
             readConflictSettings();
+            Path root = getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
+            var service = new GeyserDeploymentService(root, getDataFolder().toPath(), TwilightConfig.read(getConfig(), root));
+            try {
+                int repaired = service.migrateConsumableAnimations();
+                if (repaired > 0) getLogger().info("Migrated " + repaired + " unsupported Geyser consumable animation(s) before registry startup; original mappings backed up.");
+            } catch (java.io.IOException | RuntimeException failure) {
+                getLogger().log(Level.WARNING, "Could not migrate deployed Geyser item mappings before startup", failure);
+            }
             if (!getConfig().getBoolean("geyser.retire-stale-files", true)) {
                 checkForeignMappings(true);
                 return;
             }
-            Path root = getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
-            var service = new GeyserDeploymentService(root, getDataFolder().toPath(), TwilightConfig.read(getConfig(), root));
             for (var file : service.retireStaleFiles()) {
                 getLogger().warning("Moved " + file.file() + " out of Geyser to "
                         + getDataFolder().toPath().toAbsolutePath().normalize().relativize(file.to().toAbsolutePath().normalize())

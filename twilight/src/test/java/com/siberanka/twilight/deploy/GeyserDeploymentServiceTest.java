@@ -168,4 +168,40 @@ class GeyserDeploymentServiceTest {
         return new TwilightConfig(false, true, false, true, 40, 100, 10_000_000, 1000,
                 true, true, List.of(), "auto", false, false, 3);
     }
+
+    @Test
+    void migratesPreviouslyDeployedAnimationsBeforeRegistryLoad() throws Exception {
+        Path geyser = Files.createDirectories(root.resolve("plugins/Geyser-Spigot/custom_mappings"));
+        Files.createDirectories(geyser.getParent().resolve("packs"));
+        Path data = Files.createDirectories(root.resolve("plugins/Twilight"));
+        Path mapping = geyser.resolve("twilight_item_mappings.json");
+        String original = """
+                {"format_version":2,"items":{"minecraft:poisonous_potato":[
+                  {"bedrock_identifier":"twilight:whistle","components":{"minecraft:consumable":{"animation":"toot_horn","consume_seconds":7}}},
+                  {"bedrock_identifier":"twilight:future","components":{"minecraft:consumable":{"animation":"future","consume_seconds":3}}},
+                  {"bedrock_identifier":"twilight:bow","components":{"minecraft:consumable":{"animation":"bow","consume_seconds":2}}},
+                  {"bedrock_identifier":"twilight:other","components":{"minecraft:consumable":{"consume_seconds":4}}}
+                ]}}
+                """;
+        Files.writeString(mapping, original);
+        Path foreign = geyser.resolve("other.json");
+        Files.writeString(foreign, original);
+        var service = new GeyserDeploymentService(root, data, config());
+        assertEquals(2, service.migrateConsumableAnimations());
+        var entries = com.google.gson.JsonParser.parseString(Files.readString(mapping)).getAsJsonObject()
+                .getAsJsonObject("items").getAsJsonArray("minecraft:poisonous_potato");
+        for (int i = 0; i < 4; i++) {
+            var item = entries.get(i).getAsJsonObject().getAsJsonObject("components").getAsJsonObject("minecraft:consumable");
+            assertEquals(new int[]{7,3,2,4}[i], item.get("consume_seconds").getAsInt());
+            if (i == 3) assertFalse(item.has("animation"));
+            else assertEquals(i == 2 ? "bow" : "none", item.get("animation").getAsString());
+        }
+        assertEquals(original, Files.readString(foreign));
+        try (var backups = Files.list(data.resolve("backups/mapping-migrations"))) {
+            var files = backups.toList();
+            assertEquals(1, files.size());
+            assertEquals(original, Files.readString(files.getFirst()));
+        }
+        assertEquals(0, service.migrateConsumableAnimations());
+    }
 }

@@ -10,9 +10,16 @@ import java.util.function.IntConsumer;
  * Paper/Floodgate can expose distinct copies of Cumulus with identical binary names. */
 final class RuntimeFormAccess {
     private RuntimeFormAccess(){}
+    record Button(String label,String image) {}
     static boolean send(Class<?> apiType,Object api,UUID uuid,String title,String content,String image,
                         IntConsumer selected,Runnable closed,Consumer<Throwable> callbackFailure)
             throws ReflectiveOperationException {
+        return sendButtons(apiType,api,uuid,title,content,java.util.List.of(new Button("Done",image)),selected,closed,callbackFailure);
+    }
+    static boolean sendButtons(Class<?> apiType,Object api,UUID uuid,String title,String content,java.util.List<Button> buttons,
+                        IntConsumer selected,Runnable closed,Consumer<Throwable> callbackFailure)
+            throws ReflectiveOperationException {
+        if(buttons.isEmpty()||buttons.size()>192)throw new IllegalArgumentException("Invalid form button count");
         Method send=null;
         for(Method method:apiType.getMethods()){
             Class<?>[] parameters=method.getParameterTypes();
@@ -33,11 +40,13 @@ final class RuntimeFormAccess {
         Object value=simple.getMethod("builder").invoke(null);
         builder.getMethod("title",String.class).invoke(value,title);
         builder.getMethod("content",String.class).invoke(value,content);
-        if(image==null)builder.getMethod("button",String.class).invoke(value,"Done");
-        else{
-            Class<?> imageType=Class.forName("org.geysermc.cumulus.util.FormImage$Type",true,loader);
-            Object path=imageType.getField("PATH").get(null);
-            builder.getMethod("button",String.class,imageType,String.class).invoke(value,"Done",path,image);
+        for(Button button:buttons){
+            if(button.image()==null)builder.getMethod("button",String.class).invoke(value,button.label());
+            else{
+                Class<?> imageType=Class.forName("org.geysermc.cumulus.util.FormImage$Type",true,loader);
+                Object path=imageType.getField("PATH").get(null);
+                builder.getMethod("button",String.class,imageType,String.class).invoke(value,button.label(),path,button.image());
+            }
         }
         Consumer<Object> result=raw->{
             try{selected.accept(((Number)clicked.invoke(raw)).intValue());}

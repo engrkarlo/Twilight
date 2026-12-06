@@ -38,12 +38,13 @@ class RuntimeFormAccessTest {
                     }
                     class B implements Builder,SimpleForm {
                         public String image;
+                        public java.util.List<String> labels=new java.util.ArrayList<>();
                         public Consumer<SimpleFormResponse> callback;
                         public Runnable closed;
                         public Builder title(String title){return this;}
                         public Builder content(String content){return this;}
-                        public Builder button(String text){return this;}
-                        public Builder button(String text,FormImage.Type type,String image){this.image=image;return this;}
+                        public Builder button(String text){labels.add(text);return this;}
+                        public Builder button(String text,FormImage.Type type,String image){this.image=image;labels.add(text);return this;}
                         public Builder validResultHandler(Consumer<SimpleFormResponse> callback){this.callback=callback;return this;}
                         public Builder closedOrInvalidResultHandler(Runnable callback){this.closed=callback;return this;}
                         public SimpleForm build(){return this;}
@@ -59,10 +60,12 @@ class RuntimeFormAccessTest {
                     public String image;
                     public boolean accept=true;
                     public boolean cancel=false;
+                    public int selection=0;
+                    public java.util.List<String> labels;
                     public boolean sendForm(UUID uuid,Form form){
-                        var b=(SimpleForm.B)form; image=b.image;
+                        var b=(SimpleForm.B)form; image=b.image;labels=b.labels;
                         if(!accept)return false;
-                        if(cancel)b.closed.run(); else b.callback.accept(()->0);
+                        if(cancel)b.closed.run(); else b.callback.accept(()->selection);
                         return true;
                     }
                 }
@@ -86,6 +89,14 @@ class RuntimeFormAccessTest {
             assertNull(type.getField("image").get(api));
             assertTrue(RuntimeFormAccess.send(type,api,uuid,"Icon","Test","textures/example",clicked::set,closed::incrementAndGet,t->fail(t)));
             assertEquals("textures/example",type.getField("image").get(api));
+            var labels=java.util.List.of("Tomato","Cornbread","Fried Rice","Carrot Cake","Previous","Next","Done");
+            var buttons=labels.stream().map(label->new RuntimeFormAccess.Button(label,null)).toList();
+            for(int i=0;i<labels.size();i++){
+                type.getField("selection").setInt(api,i);
+                assertTrue(RuntimeFormAccess.sendButtons(type,api,uuid,"Layout","Test",buttons,clicked::set,closed::incrementAndGet,t->fail(t)));
+                assertEquals(i,clicked.get());
+                assertEquals(labels,type.getField("labels").get(api));
+            }
             type.getField("cancel").setBoolean(api,true);
             clicked.set(-1);
             assertTrue(RuntimeFormAccess.send(type,api,uuid,"Close","Test",null,clicked::set,closed::incrementAndGet,t->fail(t)));

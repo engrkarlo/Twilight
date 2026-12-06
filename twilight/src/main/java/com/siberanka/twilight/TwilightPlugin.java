@@ -1419,10 +1419,14 @@ public final class TwilightPlugin extends JavaPlugin {
     void dialogTest(CommandSender sender, String test) {
         boolean enabled=getConfig().getBoolean("dialogs.lab-enabled",false);
         if ("status".equals(test)) {
-            send(sender,"Dialog Lab P2 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
+            send(sender,"Dialog Lab P3 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
             try{
-                var path=deployment.resolveGeyserDirectory().resolve("packs/dialog-lab-p2.zip");
-                send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(path));
+                var packs=deployment.resolveGeyserDirectory().resolve("packs");
+                var p3=packs.resolve("dialog-lab-p3.zip");
+                var p2=packs.resolve("dialog-lab-p2.zip");
+                if(java.nio.file.Files.exists(p2)&&java.nio.file.Files.exists(p3))
+                    send(sender,"Remove the P2 pack; P3 includes the P2 tests. Do not stack both.");
+                send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(java.nio.file.Files.exists(p3)?p3:p2));
             }catch(java.io.IOException | RuntimeException | LinkageError e){send(sender,"Lab pack status unavailable: "+e.getMessage());}
             return;
         }

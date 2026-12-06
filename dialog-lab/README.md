@@ -19,3 +19,15 @@ The font and glyph are configurable CLI inputs, not hardcoded production logic. 
 References: Mojang bedrock-samples resource_pack/ui/server_form.json; https://wiki.bedrock.dev/json-ui/modifying-server-forms ; https://geysermc.org/wiki/geyser/forms/ .
 
 Runtime fix after live build #74: Paper exposed conflicting copies of Cumulus, so the lab now constructs and submits forms using the exact form class loader from the Geyser API signature. No pack changes; reuse r1. Successful CI does not establish client rendering.
+
+
+## Phase 3 (r1) — fixed graphical targets
+
+P1/P2 passed live on the user's Bedrock client with build #75: all three responses index 0, both images visible (server times 16:40:42, 16:41:01, 16:41:26). Replace dialog-lab-p2.zip with dialog-lab-p3.zip; P3 includes P2 and uses a distinct manifest identity. Keep lab-enabled true; restart and reconnect. No conversion needed for the lab itself.
+
+- /twilight dialogtest indices: native seven-button control, no graphical overlay.
+- /twilight dialogtest layout: actual page artwork, four recipe icons, Previous, Next and Done in independently fixed positions. Exact title gating, no changes to the server form factory, native light buttons with collection_details and explicit collection_index.
+- Test each graphical target separately by reopening the form; simple forms close on selection. Expected mapping 0 Tomato, 1 Cornbread, 2 Fried Rice, 3 Carrot Cake, 4 Previous, 5 Next, 6 Done. The native list is retained below as a diagnostic fallback, not part of the target graphical design. Do not use it as evidence that overlay clicks work. No recipe or navigation actions yet.
+- Verify native/icon/texture still work, and close without selection. Send screenshot of layout and console index results. Proceed to P4 only when the graphical targets work.
+
+Generate using python dialog-lab/build_phase3.py dialog-lab-p2.zip pack.zip --output dialog-lab-p3.zip (original extracted pack required). Static fixture sprite keys can be replaced via --sprites. Reference technique: https://github.com/markeev/bedrock-tile-menu (manual indexed controls); no external plugin required. No production datapack-specific logic.

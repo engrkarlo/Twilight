@@ -7,7 +7,7 @@ import java.util.*;
 
 /** One large-container screen, updated by normal slot packets. Only Twilight's reserved title selects it. */
 public final class DialogPageUi {
-    public static final String TITLE="[tw:live-page:1]";
+    public static final String TITLE="[tw:live-page:2]";
     public static final int GROUP=8, TITLE_SLOT=24, ACTION_SLOT=25, SLOTS=54, W=248, H=168;
     private static final int RECORD=18;
     private DialogPageUi() {}
@@ -59,7 +59,7 @@ public final class DialogPageUi {
         }
         ui.add("large_chest_screen",screen);
         var root=obj("""
-            {type:'panel',controls:[
+            {type:'collection_panel',collection_name:'container_items',controls:[
               {shade:{type:'image',texture:'textures/twilight/dialog_ui/shade',size:['100%','100%'],keep_ratio:false}},
               {'close@common.close_button':{anchor_from:'top_right',anchor_to:'top_right',offset:[-4,4],layer:10}},
               {'title@chest.tw_page_label':{collection_index:24,anchor_from:'top_middle',anchor_to:'top_middle',offset:[0,5],size:[230,14]}},
@@ -68,14 +68,17 @@ public final class DialogPageUi {
                 $scroll_size:[5,'100% - 4px'],$scrolling_pane_size:['100% - 4px','100% - 2px'],$scrolling_pane_offset:[2,0]}}]}
             """);
         ui.add("tw_live_dialog",root);
-        var label=obj("{type:'label',text:'#hover_text',localize:false,shadow:true,text_alignment:'center',layer:4,bindings:[]}");
-        label.getAsJsonArray("bindings").add(nameBinding());ui.add("tw_page_label",label);
+        var label=obj("{type:'label',text:'#text',localize:false,shadow:true,text_alignment:'center',layer:4,bindings:[]}");
+        label.getAsJsonArray("bindings").add(nameBinding());
+        label.getAsJsonArray("bindings").add(view("(#hover_text - '[tw:caption]')","#text"));
+        label.getAsJsonArray("bindings").add(view("(not ((#hover_text - '[tw:caption]') = #hover_text))","#visible"));
+        ui.add("tw_page_label",label);
         var content=obj("{type:'stack_panel',orientation:'vertical',size:['100%','100%c'],controls:[]}");
         var controls=content.getAsJsonArray("controls");
-        var canvas=obj("{type:'panel',size:[248,168],controls:[]}");
+        var canvas=obj("{type:'collection_panel',collection_name:'container_items',size:[248,168],controls:[]}");
         var layers=canvas.getAsJsonArray("controls");
         for(int index=0;index<GROUP;index++){
-            var image=obj("{type:'image',size:[1,1],anchor_from:'top_left',anchor_to:'top_left',use_anchored_offset:true,keep_ratio:false,bindings:[]}");
+            var image=obj("{type:'image',texture:'#texture',size:[1,1],anchor_from:'top_left',anchor_to:'top_left',use_anchored_offset:true,keep_ratio:false,bindings:[]}");
             var bindings=image.getAsJsonArray("bindings");
             bindings.add(nameBinding());
             bindings.add(view("(((#hover_text - '§r') - '§f') - '§o')","#tw_raw"));
@@ -99,10 +102,7 @@ public final class DialogPageUi {
         controls.add(ref("art",canvas));
         // Fixed collection indices attach genuine vanilla container input to each server-owned button.
         for(int slot=ACTION_SLOT;slot<SLOTS;slot+=2){
-            var row=obj("{type:'panel',size:[248,22],controls:[],bindings:[]}");
-            row.addProperty("collection_index",slot);
-            row.getAsJsonArray("bindings").add(nameBinding());
-            row.getAsJsonArray("bindings").add(view("(not (#hover_text = ''))","#visible"));
+            var row=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],controls:[]}");
             for(int col=0;col<2 && slot+col<SLOTS;col++){
                 var button=obj("""
                     {type:'panel',size:[121,20],bindings:[],controls:[
@@ -116,7 +116,12 @@ public final class DialogPageUi {
                 button.getAsJsonArray("bindings").add(view("(not (#hover_text = ''))","#visible"));
                 row.getAsJsonArray("controls").add(ref("button_"+col,button));
             }
-            controls.add(ref("row_"+slot,row));
+            var wrapper=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],controls:[]}");
+            row.addProperty("collection_index",slot);
+            var visible=new JsonArray();visible.add(nameBinding());visible.add(view("(not (#hover_text = ''))","#visible"));
+            row.add("bindings",visible);
+            wrapper.getAsJsonArray("controls").add(ref("slots",row));
+            controls.add(ref("row_"+slot,wrapper));
         }
         ui.add("tw_page_content",content);
         files.put(JavaContainerUi.PATH,BedrockPackCompiler.jsonBytes(ui));

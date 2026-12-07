@@ -14,7 +14,7 @@ import java.util.zip.ZipFile;
 
 /** Resolve an already evaluated Java page using only assets in this session's deployed pack. */
 public final class DialogPageLayout {
-    public static final String PATH = "twilight/dialog-pages-v1.json";
+    public static final String PATH = "twilight/dialog-pages-v2.json";
     public static final int LIMIT = 192;
     public record Sprite(String texture, int x, int y, int width, int height, int rgb) {}
     public record Page(int width, int height, List<Sprite> sprites) {}
@@ -55,15 +55,27 @@ public final class DialogPageLayout {
         }
     }
 
+    public String failureDetail(List<GraphicalBody.Run> runs) {
+        for(var run:runs)for(int cp:run.text().codePoints().toArray()){
+            if(cp=='\n')continue;
+            var glyph=metrics.glyph(run.font(),cp);
+            String location=run.font()+" U+"+Integer.toHexString(cp).toUpperCase(java.util.Locale.ROOT);
+            if(glyph==null)return "missing glyph "+location;
+
+        }
+        return "layout "+com.siberanka.twilight.dialog.RuntimeGlyphLayout.layout(runs,metrics,1024,LIMIT).failure();
+    }
+
     public Page layout(List<GraphicalBody.Run> runs) {
-        var result=com.siberanka.twilight.dialog.RuntimeGlyphLayout.layout(runs,metrics,512,LIMIT);
+        var result=com.siberanka.twilight.dialog.RuntimeGlyphLayout.layout(runs,metrics,1024,LIMIT);
         if(!result.supported())return null;
         var layout=result.layout();
         var sprites=new ArrayList<Sprite>();
         for(var draw:layout.draws()){
             var colors=variants.get(draw.texture());
             String key=draw.rgb()==0xffffff?"texture":Integer.toHexString(draw.rgb());
-            if(!colors.has(key))return null;
+            // A tint omitted by the pack budget can still display the original artwork.
+            if(!colors.has(key))key="texture";
             sprites.add(new Sprite(colors.get(key).getAsString(),draw.x()-layout.minX(),draw.y()-layout.minY(),
                     draw.width(),draw.height(),draw.rgb()));
         }

@@ -63,7 +63,7 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         if(art==null || art.runs().stream().allMatch(r->r.font().equals("minecraft:default")))return false;
         var layout=catalog.layout(art.runs());
         if(layout==null){
-            DialogTrace.log(session,"live page declined: missing glyph, colour, or layout budget");
+            if(DialogTrace.enabled())DialogTrace.log(session,"live page declined: "+catalog.failureDetail(art.runs()));
             return false;
         }
         var buttons=new ArrayList<>(original.getList("actions",NbtType.COMPOUND));
@@ -113,8 +113,8 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         var inv=reuse?previous.inventory():Bukkit.createInventory(null,DialogPageUi.SLOTS,Component.text(DialogPageUi.TITLE));
         var items=new ItemStack[DialogPageUi.SLOTS];
         for(int i=0;i<encoded.size();i++)items[i]=paper(encoded.get(i));
-        items[DialogPageUi.TITLE_SLOT]=paper(title);
-        for(int i=0;i<captions.size();i++)items[DialogPageUi.ACTION_SLOT+i]=paper(captions.get(i));
+        items[DialogPageUi.TITLE_SLOT]=paper("[tw:caption]"+title);
+        for(int i=0;i<captions.size();i++)items[DialogPageUi.ACTION_SLOT+i]=paper("[tw:caption]"+captions.get(i));
         var view=new View(inv,session,holder,actions,new java.util.concurrent.atomic.AtomicLong());
         views.put(id,view);
         inv.setContents(items);

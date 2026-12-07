@@ -28,9 +28,15 @@ final class DialogPageAssets {
         }
         colors.remove(0xffffff);
         var catalog=fonts.deepCopy();
-        if (!catalog.has("minecraft:default")) {
-            var font=new JsonObject();
-            for(int cp=32;cp<=126;cp++){
+        {
+            var font=catalog.has("minecraft:default")?catalog.getAsJsonObject("minecraft:default"):new JsonObject();
+            var characters=new TreeSet<Integer>();
+            for(int cp=32;cp<=126;cp++)characters.add(cp);
+            // Localized recipe names can use accented Latin characters outside Java's ASCII cells.
+            for(String value:translations.values())value.codePoints().filter(cp->cp>=160 && cp<=0x024f)
+                    .forEach(characters::add);
+            for(int cp:characters){
+                if(font.has(Integer.toString(cp)))continue;
                 var cell=new java.awt.image.BufferedImage(10,10,java.awt.image.BufferedImage.TYPE_INT_ARGB);
                 var g=cell.createGraphics();
                 int width;
@@ -41,7 +47,7 @@ final class DialogPageAssets {
                     g.drawString(Character.toString(cp),0,8);
                 } finally {g.dispose();}
                 var glyph=new JsonObject();glyph.addProperty("advance",cp==32?4:width);
-                if(cp!=32){
+                if(!Character.isSpaceChar(cp)){
                     String texture="textures/twilight/dialog/a"+String.format(Locale.ROOT,"%04d",cp);
                     files.put(texture+".png",TextureSet.png(cell));
                     glyph.addProperty("texture",texture);glyph.addProperty("width",10);
@@ -50,7 +56,7 @@ final class DialogPageAssets {
                 font.add(Integer.toString(cp),glyph);
             }
             catalog.add("minecraft:default",font);
-            notices.add("live dialog pages use substitute printable ASCII; vanilla font unavailable");
+
         }
         var ascii=catalog.getAsJsonObject("minecraft:default");
         for(var entry:ascii.entrySet()){
@@ -69,7 +75,7 @@ final class DialogPageAssets {
             for (var font : catalog.entrySet()) for (var entry : font.getValue().getAsJsonObject().entrySet()) {
                 int cp=Integer.parseInt(entry.getKey());
                 var glyph=entry.getValue().getAsJsonObject();
-                if ((cp>=32 && cp<=126)!=printable || !glyph.has("texture") || colors.isEmpty()) continue;
+                if ((cp>=32 && cp<=0x024f)!=printable || !glyph.has("texture") || colors.isEmpty()) continue;
                 String texture=glyph.get("texture").getAsString();
                 byte[] png=files.get(texture+".png");
                 if (png==null || variants>=4096 || pixels>=4_000_000) continue;

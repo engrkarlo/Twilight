@@ -30,7 +30,7 @@ class DialogPageTest {
         assertEquals("Recipes",layout.translate("book.title","book.title"));
         assertEquals("Rezepte",layout.translate("book.title","Rezepte"));
         assertNull(layout.layout(List.of(new Run("book:art","Z"))));
-        assertNull(layout.layout(List.of(new Run("book:art","B",0xff0000))));
+        assertEquals("textures/twilight/dialog/g0002",layout.layout(List.of(new Run("book:art","B",0xff0000))).sprites().getFirst().texture());
     }
 
     @Test void everyDrawHasAUniqueIndexedSlotAndFieldsDecodeAtTheClientOffsets(){
@@ -51,6 +51,20 @@ class DialogPageTest {
         assertNull(layout.layout(List.of(new Run("book:art",("A".repeat(16)+"\n").repeat(12)+"A"))));
     }
 
+    @Test void translatedRecipeNameIncludesAccentsEvenWithExistingAsciiFont() throws Exception {
+        var config=new com.siberanka.twilight.config.TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        Map<String,byte[]> files=new HashMap<>();
+        var fonts=JsonParser.parseString("{'minecraft:default':{}}").getAsJsonObject();
+        try(var resources=com.siberanka.twilight.source.ResourceIndex.build(List.of(),config)){
+            DialogPageAssets.install(resources,fonts,Map.of("recipe.puree","Vegetable Purée"),files,new ArrayList<>());
+        }
+        var catalog=JsonParser.parseString(new String(files.get(DialogPageLayout.PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        var menu=new DialogPageLayout(catalog.getAsJsonObject("fonts"),Map.of());
+        var page=menu.layout(List.of(new Run("minecraft:default","Vegetable Purée",0x7b613a)));
+        assertNotNull(page);
+        assertTrue(page.sprites().stream().allMatch(sprite->files.containsKey(sprite.texture()+".png")));
+    }
+
     @Test void bothChestProfilesKeepTheirExistingRoutes(){
         var files=new HashMap<String,byte[]>();
         var chest=JavaContainerUi.chestScreen(true,true,true);
@@ -63,5 +77,9 @@ class DialogPageTest {
         assertTrue(routes.get(original.size()).toString().contains(DialogPageUi.TITLE));
         assertEquals(chest.get("small_chest_screen"),ui.get("small_chest_screen"));
         assertTrue(ui.has("tw_glyph_7"));
+        assertEquals("collection_panel",ui.getAsJsonObject("tw_live_dialog").get("type").getAsString());
+        var canvas=ui.getAsJsonObject("tw_page_content").getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("art");
+        assertEquals("container_items",canvas.get("collection_name").getAsString());
+        assertTrue(ui.getAsJsonObject("tw_page_label").toString().contains("[tw:caption]"));
     }
 }

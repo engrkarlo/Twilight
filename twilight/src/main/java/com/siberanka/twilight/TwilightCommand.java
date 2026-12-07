@@ -36,7 +36,10 @@ final class TwilightCommand implements CommandExecutor, TabCompleter {
             }
             case "reload" -> plugin.reloadTwilight(sender);
             case "network" -> plugin.network(sender);
-            case "diagnose", "doctor" -> plugin.diagnose(sender);
+            case "diagnose", "doctor" -> {
+                if(arguments.length==2&&arguments[1].equalsIgnoreCase("viewer"))plugin.diagnoseViewer(sender);
+                else plugin.diagnose(sender);
+            }
             case "menus" -> plugin.menus(sender, arguments.length > 1 && arguments[1].equalsIgnoreCase("reset"));
             default -> plugin.send(sender, "Usage: /twilight <status|scan|convert|deploy|rollback|reload|menus|network|diagnose>");
         }
@@ -49,6 +52,8 @@ final class TwilightCommand implements CommandExecutor, TabCompleter {
         if (arguments.length == 2 && arguments[0].equalsIgnoreCase("menus")) {
             return "reset".startsWith(arguments[1].toLowerCase(Locale.ROOT)) ? List.of("reset") : List.of();
         }
+        if(arguments.length==2&&arguments[0].equalsIgnoreCase("diagnose"))
+            return "viewer".startsWith(arguments[1].toLowerCase(Locale.ROOT))?List.of("viewer"):List.of();
         if (arguments.length != 1) return List.of();
         String prefix = arguments[0].toLowerCase(Locale.ROOT);
         return SUBCOMMANDS.stream().filter(value -> value.startsWith(prefix)).toList();

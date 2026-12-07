@@ -218,6 +218,24 @@ public final class TwilightPlugin extends JavaPlugin {
     }
 
     /** {@code /twilight diagnose}: the capability probe (which layers run, and why not) and every conflict finding. */
+    void diagnoseViewer(CommandSender sender) {
+        if(!(sender instanceof org.bukkit.entity.Player player)||dialogBridge==null||livePacks==null||
+                !getConfig().getBoolean("dialogs.trace",false)||!getConfig().getBoolean("dialogs.graphical-body",false)){
+            send(sender,"Viewer diagnostic requires a Bedrock player, graphical-body and trace.");return;
+        }
+        try{
+            var connection=org.geysermc.geyser.api.GeyserApi.api().connectionByUuid(player.getUniqueId());
+            if(!(connection instanceof org.geysermc.geyser.session.GeyserSession session)){
+                send(sender,"Viewer diagnostic is available on the local Bedrock connection only.");return;
+            }
+            var palette=livePacks.viewerPalette(session);
+            if(palette==null){send(sender,"No viewer palette in your offered pack. Reconvert and reconnect with Java container layout enabled.");return;}
+            dialogBridge.preview(session,palette,opened->send(sender,opened?
+                    "Viewer opened. Watch the glyph gallery change three times without closing. All slots are read-only.":
+                    "Viewer unavailable. Close any open form/inventory and try again in a clear area."));
+        }catch(RuntimeException|LinkageError failure){send(sender,"Viewer unavailable: "+failure.getClass().getSimpleName());}
+    }
+
     void diagnose(CommandSender sender) {
         var environment = conflictEnvironment();
         var assessment = com.siberanka.twilight.conflicts.Conflicts.assess(environment, conflictSettings);
@@ -903,7 +921,7 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
                         + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
-                        + "|dialog-graphical-runtime-v1=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-graphical-runtime-viewer-v1=" + getConfig().getBoolean("dialogs.graphical-body",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)

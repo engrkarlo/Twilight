@@ -35,6 +35,9 @@ public final class GeyserDialogBridge implements AutoCloseable {
     private final java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource;
     private volatile java.util.function.Function<GeyserSession,DialogGlyphCatalog> glyphSource=session->null;
     private volatile boolean closed;
+    private final ViewerTransactions viewerTransactions=new ViewerTransactions();
+    private final java.util.Set<GeyserSession> viewerSessions=java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
 
     private GeyserDialogBridge(Object owner, boolean normalLayout,
             java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource) {
@@ -65,8 +68,38 @@ public final class GeyserDialogBridge implements AutoCloseable {
         registry.attach();
         configuration.attach();
         if (DialogTrace.enabled()) {
-            clear.attach(); book.attach(); open.attach(); close.attach();
+            clear.attach(); book.attach(); open.attach(); close.attach(); viewerTransactions.attach();
         }
+    }
+    public void preview(GeyserSession session,ViewerPalette palette,java.util.function.Consumer<Boolean> result){
+        session.executeInEventLoop(()->{
+            if(closed||!DialogTrace.enabled()||!viewerTransactions.active()){
+                result.accept(false);return;
+            }
+            boolean opened=PersistentDialogViewer.open(session,palette);
+            if(opened)viewerSessions.add(session);
+            result.accept(opened);
+        });
+    }
+    private final class ViewerTransactions extends PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> implements TranslatorChain.Link{
+        private PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> downstream;
+        @SuppressWarnings("unchecked") void attach(){
+            var map=Registries.BEDROCK_PACKET_TRANSLATORS.get();
+            var current=map.get(org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class);
+            if(current==null||TranslatorChain.installed(current,this))return;
+            downstream=(PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket>)current;
+            map.put(org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class,this);
+        }
+        boolean active(){return downstream!=null&&TranslatorChain.installed(
+                Registries.BEDROCK_PACKET_TRANSLATORS.get().get(org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class),this);}
+        void detach(){if(downstream!=null)Registries.BEDROCK_PACKET_TRANSLATORS.get().replace(
+                org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class,this,downstream);}
+        @Override public void translate(GeyserSession session,org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket packet){
+            if(PersistentDialogViewer.owns(session)){PersistentDialogViewer.resync(session);return;}
+            downstream.translate(session,packet);
+        }
+        @Override public boolean shouldExecuteInEventLoop(){return downstream.shouldExecuteInEventLoop();}
+        @Override public Object next(){return downstream;}
     }
     private static String holder(GeyserSession session){
         var h=session.getInventoryHolder();
@@ -90,6 +123,9 @@ public final class GeyserDialogBridge implements AutoCloseable {
         @Override public void translate(GeyserSession session,P packet){
             P original = packet;
             try {
+                if(!closed && PersistentDialogViewer.owns(session) && (packet instanceof ClientboundShowDialogGamePacket
+                        ||packet instanceof ClientboundClearDialogPacket||packet instanceof ClientboundOpenBookPacket
+                        ||packet instanceof ClientboundOpenScreenPacket))PersistentDialogViewer.close(session);
                 if (!closed && normalLayout) packet = type.cast(decorate(session,packet));
                 if (!closed && DialogTrace.enabled()) {
                     String info = "java " + type.getSimpleName() + " holder=" + holder(session);
@@ -149,6 +185,8 @@ public final class GeyserDialogBridge implements AutoCloseable {
     @Override public synchronized void close(){
         closed=true;
         GeyserEvents.unregisterAll(registrar);
+        synchronized(viewerSessions){for(var session:viewerSessions)session.executeInEventLoop(()->PersistentDialogViewer.close(session));viewerSessions.clear();}
+        viewerTransactions.detach();
         configuration.detach();show.detach();clear.detach();book.detach();open.detach();close.detach();registry.detach();
     }
 }

@@ -793,6 +793,11 @@ public final class BedrockPackCompiler {
                 notices.add("bitmap dialog scenes unavailable; retaining standard dialog UI: "+failure.getMessage());
             }
         }
+        int viewerGlyphs=0;
+        if(normalDialogs&&graphicalBodies){
+            try{viewerGlyphs=DialogViewerUi.install(packFiles);}
+            catch(RuntimeException failure){notices.add("dialog viewer diagnostic unavailable: "+failure.getMessage());}
+        }
         String background = config.nametagBackground();
         if ("hidden".equals(background) || "auto".equals(background) && nameplatePlugin) {
             packFiles.put(NametagMaterial.PATH, NametagMaterial.hiddenBackground());
@@ -834,6 +839,7 @@ public final class BedrockPackCompiler {
         report.add("pack_texture_optimization", textureStats.json());
         report.addProperty("dialog_asset_glyphs",dialogGlyphs);
         report.addProperty("dialog_graphical_scenes",graphicalScenes);
+        report.addProperty("dialog_viewer_palette",viewerGlyphs);
         report.addProperty("dialog_renderer", normalDialogs ? "java_style_normal_v4" : "native_geyser");
         report.addProperty("dialog_button_sprites", dialogSpriteSource);
         report.addProperty("animated_equipment_attachables", packFiles.keySet().stream()

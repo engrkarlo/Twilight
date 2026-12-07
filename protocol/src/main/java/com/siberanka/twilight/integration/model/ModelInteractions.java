@@ -2,6 +2,7 @@
 package com.siberanka.twilight.integration.model;
 
 import com.siberanka.twilight.integration.display.GeyserDisplayBridge;
+import com.siberanka.twilight.geyser.TranslatorChain;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
@@ -54,7 +55,7 @@ final class ModelInteractions {
         static <T> Registration replace(java.util.function.Supplier<T> current, java.util.function.Consumer<T> register,
                                         T original, T wrapper) {
             register.accept(wrapper);
-            return new Registration(() -> current.get() == wrapper, () -> {
+            return new Registration(() -> TranslatorChain.installed(current.get(), wrapper), () -> {
                 if (current.get() == wrapper) register.accept(original);
             });
         }
@@ -79,7 +80,7 @@ final class ModelInteractions {
     private Registration transaction, interact;
     private final Counters counters = new Counters();
     private final ModelClickTrace trace = new ModelClickTrace();
-    private boolean closed;
+    private volatile boolean closed;
 
     ModelInteractions(BiFunction<GeyserSession, Source, ScopedTarget> markedTarget) {
         this.markedTarget = markedTarget;
@@ -129,9 +130,12 @@ final class ModelInteractions {
         @SuppressWarnings("unchecked")
         var original = (PacketTranslator<P>) registry.get(type);
         if (original == null) return null;
-        var wrapper = new PacketTranslator<P>() {
+        // Expose the immutable downstream to other Twilight packet hooks. A
+        // model wrapper installed at SessionJoin must not hide an existing viewer hook.
+        class Wrapper extends PacketTranslator<P> implements TranslatorChain.Link {
+            @Override public Object next(){return original;}
             @Override public void translate(GeyserSession session, P packet) {
-                if (!eligible.test(packet)) {
+                if (closed || !eligible.test(packet)) {
                     original.translate(session, packet);
                 } else if (session.getTickEventLoop().inEventLoop()) {
                     translateInteraction(session, packet);
@@ -142,11 +146,12 @@ final class ModelInteractions {
 
             private void translateInteraction(GeyserSession session, P packet) {
                 long originalId = id.applyAsLong(packet);
-                if (!retarget(session, originalId, packet, original)) {
+                if (closed || !retarget(session, originalId, packet, original)) {
                     original.translate(session, packet);
                 }
             }
-        };
+        }
+        var wrapper = new Wrapper();
         return Registration.replace(() -> registry.get(type), translator -> registry.register(type, translator), original, wrapper);
     }
 

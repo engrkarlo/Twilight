@@ -35,7 +35,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
     private final java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource;
     private volatile java.util.function.Function<GeyserSession,DialogGlyphCatalog> glyphSource=session->null;
     private volatile boolean closed;
-    private final ViewerTransactions viewerTransactions=new ViewerTransactions();
+    private volatile ViewerTransactions viewerTransactions;
     private final java.util.Set<GeyserSession> viewerSessions=java.util.Collections.synchronizedSet(
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
 
@@ -54,6 +54,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
         try{
             GeyserEvents.subscribe(bridge.registrar,GeyserPostInitializeEvent.class,e->bridge.attach());
             GeyserEvents.subscribe(bridge.registrar,GeyserPostReloadEvent.class,e->bridge.attach());
+            GeyserEvents.subscribe(bridge.registrar,org.geysermc.geyser.api.event.bedrock.SessionJoinEvent.class,e->bridge.attachViewer());
             bridge.attach();
             return bridge;
         }catch(RuntimeException|LinkageError failure){bridge.close();throw failure;}
@@ -68,7 +69,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
         registry.attach();
         configuration.attach();
         if (DialogTrace.enabled()) {
-            clear.attach(); book.attach(); open.attach(); close.attach(); viewerTransactions.attach();
+            clear.attach(); book.attach(); open.attach(); close.attach(); attachViewer();
         }
     }
     public void preview(GeyserSession session,ViewerPalette palette,
@@ -82,7 +83,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
         PersistentDialogViewer.OpenResult state;
         try{
             if(closed||!DialogTrace.enabled())state=PersistentDialogViewer.OpenResult.BRIDGE_CLOSED;
-            else if(!viewerTransactions.active())state=PersistentDialogViewer.OpenResult.HOOK_MISSING;
+            else if(!attachViewer())state=PersistentDialogViewer.OpenResult.HOOK_MISSING;
             else state=PersistentDialogViewer.open(session,palette);
         }catch(RuntimeException|LinkageError failure){
             DialogTrace.log(session,"viewer error="+failure.getClass().getSimpleName());
@@ -93,29 +94,46 @@ public final class GeyserDialogBridge implements AutoCloseable {
             return;
         }
         if(state==PersistentDialogViewer.OpenResult.OPENED)viewerSessions.add(session);
+        var transactionHead=Registries.BEDROCK_PACKET_TRANSLATORS.get(
+                org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class);
         DialogTrace.log(session,"viewer open result="+state+" holder="+holder(session)
                 +" form="+session.hasFormOpen()+" closing="+session.isClosingInventory()
-                +" pending="+session.getPendingOrCurrentBedrockInventoryId());
+                +" pending="+session.getPendingOrCurrentBedrockInventoryId()
+                +" hook="+(viewerTransactions!=null&&TranslatorChain.installed(transactionHead,viewerTransactions))
+                +" transactionHead="+(transactionHead==null?"none":transactionHead.getClass().getName()));
         result.accept(state);
     }
+    /** Recheck on join and on explicit preview, after other bridges may have registered.
+     * Use a fresh immutable wrapper when the registry was replaced. Repointing
+     * a previous wrapper can create a cycle if an opaque third-party wrapper
+     * already holds a reference to it. */
+    @SuppressWarnings("unchecked")
+    private synchronized boolean attachViewer(){
+        if(closed||!DialogTrace.enabled())return false;
+        var registry=Registries.BEDROCK_PACKET_TRANSLATORS;
+        var type=org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class;
+        var current=registry.get(type);
+        if(current==null)return false;
+        if(viewerTransactions!=null&&TranslatorChain.installed(current,viewerTransactions))return true;
+        var wrapper=new ViewerTransactions(
+                (PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket>)current);
+        registry.register(type,wrapper);
+        viewerTransactions=wrapper;
+        return TranslatorChain.installed(registry.get(type),wrapper);
+    }
     private final class ViewerTransactions extends PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> implements TranslatorChain.Link{
-        private PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> downstream;
-        @SuppressWarnings("unchecked") void attach(){
-            var map=Registries.BEDROCK_PACKET_TRANSLATORS.get();
-            var current=map.get(org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class);
-            if(current==null||TranslatorChain.installed(current,this))return;
-            downstream=(PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket>)current;
-            map.put(org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class,this);
+        private final PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> downstream;
+        ViewerTransactions(PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> downstream){
+            this.downstream=downstream;
         }
-        boolean active(){return downstream!=null&&TranslatorChain.installed(
-                Registries.BEDROCK_PACKET_TRANSLATORS.get().get(org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class),this);}
-        void detach(){if(downstream!=null)Registries.BEDROCK_PACKET_TRANSLATORS.get().replace(
+        void detach(){Registries.BEDROCK_PACKET_TRANSLATORS.get().replace(
                 org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket.class,this,downstream);}
         @Override public void translate(GeyserSession session,org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket packet){
             if(PersistentDialogViewer.owns(session)){PersistentDialogViewer.resync(session);return;}
             downstream.translate(session,packet);
         }
-        @Override public boolean shouldExecuteInEventLoop(){return downstream.shouldExecuteInEventLoop();}
+        // The viewer and its fake slots are owned by the session event loop.
+        @Override public boolean shouldExecuteInEventLoop(){return true;}
         @Override public Object next(){return downstream;}
     }
     private static String holder(GeyserSession session){
@@ -202,8 +220,22 @@ public final class GeyserDialogBridge implements AutoCloseable {
     @Override public synchronized void close(){
         closed=true;
         GeyserEvents.unregisterAll(registrar);
-        synchronized(viewerSessions){for(var session:viewerSessions)session.executeInEventLoop(()->PersistentDialogViewer.close(session));viewerSessions.clear();}
-        viewerTransactions.detach();
+        // Keep the guard installed until each owned fake inventory is closed on
+        // its session event loop. Do not detach ahead of those queued closes.
+        var guard=viewerTransactions;
+        var sessions=new java.util.ArrayList<GeyserSession>();
+        synchronized(viewerSessions){sessions.addAll(viewerSessions);viewerSessions.clear();}
+        if(sessions.isEmpty()){if(guard!=null)guard.detach();}
+        else{
+            var remaining=new java.util.concurrent.atomic.AtomicInteger(sessions.size());
+            for(var session:sessions){
+                Runnable finished=()->{if(remaining.decrementAndGet()==0&&guard!=null)guard.detach();};
+                if(session.isClosed()){finished.run();continue;}
+                try{session.executeInEventLoop(()->{
+                    try{PersistentDialogViewer.close(session);}finally{finished.run();}
+                });}catch(RuntimeException failure){finished.run();}
+            }
+        }
         configuration.detach();show.detach();clear.detach();book.detach();open.detach();close.detach();registry.detach();
     }
 }

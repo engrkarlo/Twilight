@@ -39,7 +39,7 @@ public final class DialogGlyphCatalog {
                 if(!Float.isFinite(advance)||Math.abs(advance)>2048)throw new IllegalArgumentException("glyph advance");
                 if(!obj.has("texture")){entries.put(cp,new Glyph(advance,null,0,0,0));continue;}
                 String texture=obj.get("texture").getAsString();
-                if(!texture.matches("textures/twilight/dialog/(?:g[0-9]+|ascii_[0-9]+)"))
+                if(!texture.matches("textures/twilight/dialog/(?:g[0-9]+|a[0-9]{4}|ascii_[0-9]+)"))
                     throw new IllegalArgumentException("glyph texture path");
                 int w=obj.get("width").getAsInt(),h=obj.get("height").getAsInt(),ascent=obj.get("ascent").getAsInt();
                 if(w<1||w>256||h<1||h>256||Math.abs((long)ascent)>512)

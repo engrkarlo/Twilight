@@ -149,6 +149,7 @@ public final class GraphicalBody {
             // Only preserve a simple literal or translation as a visible label. Never allow
             // a tooltip to introduce a new action, layout marker, or custom font.
             String caption="Action "+(actions.size()+1);
+            if(label instanceof List<?> lines && !lines.isEmpty())label=unwrap(lines.getFirst());
             if(label instanceof String text && !text.isBlank())caption=text;
             else if(label instanceof NbtMap text) {
                 if(text.get("text") instanceof String literal && !literal.isBlank())caption=literal;
@@ -255,7 +256,7 @@ public final class GraphicalBody {
         var result=styled.toBuilder();result.put("title",tagged);return result.build();
     }
 
-    private static boolean explicitEmpty(Object component){
+    public static boolean explicitEmpty(Object component){
         if(component instanceof String text)return text.isEmpty();
         if(component instanceof List<?> list)return list.stream().allMatch(GraphicalBody::explicitEmpty);
         if(component instanceof NbtMap map){

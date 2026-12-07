@@ -85,6 +85,13 @@ final class GraphicalBodyCompiler {
         // Persist the same metrics used by the static fallback for the runtime viewer.
         files.put(DialogGlyphCatalog.PATH,BedrockPackCompiler.jsonBytes(catalogJson));
         var glyphCatalog=DialogGlyphCatalog.parse(catalogJson,files::containsKey);
+        var pageFiles=new LinkedHashMap<>(files);
+        try {
+            DialogPageAssets.install(resources,fonts,translations,pageFiles,notices);
+            if(pageFiles.containsKey(DialogPageLayout.PATH))files.putAll(pageFiles);
+        } catch(IOException|RuntimeException failure) {
+            notices.add("live dialog pages unavailable: "+failure.getMessage());
+        }
         var sourceCandidates=DialogSceneSources.collect(resources,translations,notices);
         candidates.addAll(0,sourceCandidates);
         candidates.addAll(singles);

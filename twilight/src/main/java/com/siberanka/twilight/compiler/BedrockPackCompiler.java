@@ -847,6 +847,7 @@ public final class BedrockPackCompiler {
         report.addProperty("dialog_asset_glyphs",dialogGlyphs);
         report.addProperty("dialog_graphical_scenes",graphicalScenes);
         report.addProperty("dialog_viewer_palette",viewerGlyphs);
+        report.addProperty("dialog_live_pages",packFiles.containsKey(DialogPageLayout.PATH));
         report.addProperty("dialog_renderer", normalDialogs ? "java_style_normal_v4" : "native_geyser");
         report.addProperty("dialog_button_sprites", dialogSpriteSource);
         report.addProperty("animated_equipment_attachables", packFiles.keySet().stream()

@@ -101,6 +101,7 @@ public final class LivePacks implements AutoCloseable {
             }
             return dialogGlyphs;
         }
+        private final com.siberanka.twilight.compiler.DialogPageLayout pages;
 
         java.util.Set<String> dialogScenes() {
             var cached=dialogScenes;
@@ -115,7 +116,8 @@ public final class LivePacks implements AutoCloseable {
         }
 
         private Snapshot(Path file, UUID uuid, int[] version, ResourcePack pack, DisplayIndex index,
-                         EntityModelCatalog models, FileStamp stamp) {
+                         EntityModelCatalog models, FileStamp stamp, com.siberanka.twilight.compiler.DialogPageLayout pages) {
+            this.pages=pages;
             this.file = file;
             this.uuid = uuid;
             this.version = version;
@@ -216,7 +218,7 @@ public final class LivePacks implements AutoCloseable {
         // Hash and size now, not while the first player waits for the pack list.
         pack.codec().sha256();
         pack.codec().size();
-        current = new Snapshot(target, probe.uuid, probe.version, pack, probe.index, probe.models, FileStamp.read(target));
+        current = new Snapshot(target, probe.uuid, probe.version, pack, probe.index, probe.models, FileStamp.read(target),probe.pages);
         retire(target);
     }
 
@@ -266,6 +268,11 @@ public final class LivePacks implements AutoCloseable {
     public com.siberanka.twilight.dialog.DialogGlyphCatalog dialogGlyphs(GeyserConnection session){
         Snapshot offered=sessions.get(session);
         return offered==null?null:offered.dialogGlyphs();
+    }
+
+    public com.siberanka.twilight.compiler.DialogPageLayout dialogPages(GeyserConnection session) {
+        Snapshot offered=sessions.get(session);
+        return offered==null?null:offered.pages;
     }
 
     /** The text layout of the pack each session loaded. */
@@ -395,7 +402,10 @@ public final class LivePacks implements AutoCloseable {
         }
         DisplayIndex displays = DisplayIndex.read(file);
         if (!before.matches(file)) throw new IOException("The Twilight pack changed while reading it");
-        return new Snapshot(file, uuid, version, null, displays, models, before);
+        com.siberanka.twilight.compiler.DialogPageLayout pages=null;
+        try {pages=com.siberanka.twilight.compiler.DialogPageLayout.read(file);}
+        catch(IOException|RuntimeException e){logger.warning("Invalid live dialog page catalog: "+e.getMessage());}
+        return new Snapshot(file, uuid, version, null, displays, models, before,pages);
     }
 
     @Override

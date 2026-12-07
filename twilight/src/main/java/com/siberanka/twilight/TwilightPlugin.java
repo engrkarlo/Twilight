@@ -72,6 +72,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.pack.LivePacks livePacks;
     private com.siberanka.twilight.integration.text.GeyserTextLayoutBridge textBridge;
     private com.siberanka.twilight.dialog.GeyserDialogBridge dialogBridge;
+    private com.siberanka.twilight.integration.dialog.LiveDialogPages dialogPages;
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
     private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
@@ -625,7 +626,14 @@ public final class TwilightPlugin extends JavaPlugin {
                         session -> getConfig().getBoolean("dialogs.graphical-body",false) && livePacks!=null
                                 ? livePacks.dialogScenes(session):java.util.Set.of())
                         .withGlyphSource(session -> getConfig().getBoolean("dialogs.graphical-body",false)&&livePacks!=null
-                                ? livePacks.dialogGlyphs(session):null); }
+                                ? livePacks.dialogGlyphs(session):null);
+                    if(normalDialogs && getConfig().getBoolean("dialogs.graphical-body",false)
+                            && getConfig().getBoolean("dialogs.live-pages",true)) {
+                        dialogPages=new com.siberanka.twilight.integration.dialog.LiveDialogPages(this,
+                                session -> livePacks==null?null:livePacks.dialogPages(session));
+                        dialogBridge.withPages(dialogPages);
+                    }
+                }
                 catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Java dialog bridge unavailable; using native Geyser forms.",failure);}
             }
             warnLegacyDialogPack();
@@ -794,6 +802,7 @@ public final class TwilightPlugin extends JavaPlugin {
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close biome matching", failure); }
         }
         if(dialogBridge!=null)dialogBridge.close();
+        if(dialogPages!=null)dialogPages.close();
         com.siberanka.twilight.network.DialogTrace.configure(null);
         if (textBridge != null) {
             try { textBridge.close(); }
@@ -923,7 +932,7 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
                         + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
-                        + "|dialog-graphical-runtime-viewer-v2=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-graphical-runtime-pages-v3=" + getConfig().getBoolean("dialogs.graphical-body",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)

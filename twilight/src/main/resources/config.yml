@@ -33,6 +33,8 @@ dialogs:
   # Original bitmap artwork and compatible static compositions. Requires normal-layout.
   # Glyph extraction is automatic; unsupported or unmatched dialogs use native Geyser forms.
   graphical-body: false
+  # Reuse one read-only container for compatible graphical pages on Geyser-Spigot.
+  live-pages: true
   # Passive packet timeline for troubleshooting; restart to enable Java packet observation.
   trace: false
 

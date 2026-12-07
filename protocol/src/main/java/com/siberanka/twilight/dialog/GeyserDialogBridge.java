@@ -34,6 +34,16 @@ public final class GeyserDialogBridge implements AutoCloseable {
     private final boolean normalLayout;
     private final java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource;
     private volatile java.util.function.Function<GeyserSession,DialogGlyphCatalog> glyphSource=session->null;
+    public interface Pages {
+        boolean show(GeyserSession session, org.cloudburstmc.nbt.NbtMap dialog);
+        void clear(GeyserSession session);
+    }
+    private volatile Pages pages;
+    public GeyserDialogBridge withPages(Pages pages) {
+        this.pages=pages;
+        clear.attach();
+        return this;
+    }
     private volatile boolean closed;
     private volatile ViewerTransactions viewerTransactions;
     private final java.util.Set<GeyserSession> viewerSessions=java.util.Collections.synchronizedSet(
@@ -68,6 +78,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
         show.attach();
         registry.attach();
         configuration.attach();
+        if(pages!=null)clear.attach();
         if (DialogTrace.enabled()) {
             clear.attach(); book.attach(); open.attach(); close.attach(); attachViewer();
         }
@@ -161,6 +172,13 @@ public final class GeyserDialogBridge implements AutoCloseable {
                 if(!closed && PersistentDialogViewer.owns(session) && (packet instanceof ClientboundShowDialogGamePacket
                         ||packet instanceof ClientboundClearDialogPacket||packet instanceof ClientboundOpenBookPacket
                         ||packet instanceof ClientboundOpenScreenPacket))PersistentDialogViewer.close(session);
+                var live=pages;
+                if (!closed && live!=null) {
+                    if (packet instanceof ClientboundShowDialogGamePacket game) {
+                        if (!game.getDialog().isId() && live.show(session,game.getDialog().custom())) return;
+                        live.clear(session);
+                    } else if (packet instanceof ClientboundClearDialogPacket) live.clear(session);
+                }
                 if (!closed && normalLayout) packet = type.cast(decorate(session,packet));
                 if (!closed && DialogTrace.enabled()) {
                     String info = "java " + type.getSimpleName() + " holder=" + holder(session);

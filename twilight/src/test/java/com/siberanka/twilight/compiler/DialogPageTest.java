@@ -1,0 +1,67 @@
+/* Copyright (c) 2026 siberanka. Twilight License, see LICENSE. */
+package com.siberanka.twilight.compiler;
+
+import com.google.gson.JsonParser;
+import com.siberanka.twilight.dialog.GraphicalBody.Run;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class DialogPageTest {
+    private final DialogPageLayout layout=new DialogPageLayout(JsonParser.parseString("""
+        {"book:art":{
+          "65":{"advance":5,"ascent":3,"width":4,"height":4,"texture":"textures/twilight/dialog/g0001"},
+          "66":{"advance":5,"ascent":3,"width":4,"height":4,"texture":"textures/twilight/dialog/g0002",
+                "927359":"textures/twilight/dialog/t0001"},
+          "60":{"advance":-5}
+        }}
+        """).getAsJsonObject(), Map.of("book.title","Recipes"));
+
+    @Test void runtimeSubstitutionKeepsOverlaysTintAndLineOrigins(){
+        var first=layout.layout(List.of(new Run("book:art","A<"),new Run("book:art","B",0x927359)));
+        var next=layout.layout(List.of(new Run("book:art","AA\n"),new Run("book:art","B",0x927359)));
+        assertNotNull(first);
+        assertNotNull(next);
+        assertEquals(first.sprites().getFirst().x(),first.sprites().getLast().x());
+        assertEquals(0, first.sprites().getLast().y());
+        assertEquals(9, next.sprites().getLast().y());
+        assertEquals("textures/twilight/dialog/t0001",next.sprites().getLast().texture());
+        assertNotEquals(DialogPageUi.encode(first),DialogPageUi.encode(next));
+        assertEquals("Recipes",layout.translate("book.title","book.title"));
+        assertEquals("Rezepte",layout.translate("book.title","Rezepte"));
+        assertNull(layout.layout(List.of(new Run("book:art","Z"))));
+        assertNull(layout.layout(List.of(new Run("book:art","B",0xff0000))));
+    }
+
+    @Test void everyDrawHasAUniqueIndexedSlotAndFieldsDecodeAtTheClientOffsets(){
+        var full=layout.layout(List.of(new Run("book:art",("A".repeat(16)+"\n").repeat(12))));
+        assertNotNull(full);
+        var groups=DialogPageUi.encode(full);
+        assertEquals(DialogPageUi.TITLE_SLOT,groups.size());
+        for(String group:groups){
+            assertEquals(8*18,group.length());
+            for(int i=0;i<8;i++){
+                String record=group.substring(i*18,i*18+18);
+                assertEquals('A'+i,record.charAt(0));
+                assertTrue(Integer.parseInt(record.substring(1,4))<248);
+                assertTrue(Integer.parseInt(record.substring(4,7))<168);
+                assertEquals("004004g0001",record.substring(7));
+            }
+        }
+        assertNull(layout.layout(List.of(new Run("book:art",("A".repeat(16)+"\n").repeat(12)+"A"))));
+    }
+
+    @Test void bothChestProfilesKeepTheirExistingRoutes(){
+        var files=new HashMap<String,byte[]>();
+        var chest=JavaContainerUi.chestScreen(true,true,true);
+        var original=chest.getAsJsonObject("large_chest_screen").getAsJsonArray("variables").deepCopy();
+        files.put(JavaContainerUi.PATH,BedrockPackCompiler.jsonBytes(chest));
+        DialogPageUi.install(files);
+        var ui=JsonParser.parseString(new String(files.get(JavaContainerUi.PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        var routes=ui.getAsJsonObject("large_chest_screen").getAsJsonArray("variables");
+        for(int i=0;i<original.size();i++)assertEquals(original.get(i),routes.get(i));
+        assertTrue(routes.get(original.size()).toString().contains(DialogPageUi.TITLE));
+        assertEquals(chest.get("small_chest_screen"),ui.get("small_chest_screen"));
+        assertTrue(ui.has("tw_glyph_7"));
+    }
+}

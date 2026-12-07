@@ -15,12 +15,17 @@ import javax.imageio.ImageIO;
 /** Precompose bounded bitmap-only body scenes. No per-datapack rules or runtime image downloads. */
 final class GraphicalBodyCompiler {
     private static final int LIMIT=384, MAX_DIM=512;
-    private static final long MAX_PIXELS=4_000_000;
-    private record Draw(String texture,int x,int y,int w,int h) {}
+    private static final long MAX_PIXELS=6_000_000;
+    private record Draw(String texture,int x,int y,int w,int h,int rgb) {}
     private record Scene(String key,int width,int height,byte[] png) {}
     private GraphicalBodyCompiler(){}
 
     static int install(ResourceIndex resources,Map<String,byte[]> files,List<String> notices) throws IOException {
+        return install(resources,files,notices,null,List.of());
+    }
+
+    static int install(ResourceIndex resources,Map<String,byte[]> files,List<String> notices,
+                       VanillaAssetCache vanilla,List<List<GraphicalBody.Run>> learned) throws IOException {
         byte[] data=files.get(DialogCompiler.CATALOG_PATH), uiBytes=files.get(NormalDialogUi.PATH);
         if(data==null||uiBytes==null)return 0;
         var fonts=JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("fonts");
@@ -71,12 +76,20 @@ final class GraphicalBodyCompiler {
                 }
             }catch(RuntimeException ignored){notices.add("dialog scene language ignored: "+path);}
         }
+        // Add the actual Java ASCII font only after generic candidate generation.
+        // It is used for mixed compositions, not for hundreds of ordinary-text scenes.
+        try { addDefaultAscii(resources,vanilla,fonts,files); }
+        catch(IOException|RuntimeException failure){notices.add("dialog default ASCII unavailable: "+failure.getMessage());}
         var sourceCandidates=DialogSceneSources.collect(resources,translations,notices);
         candidates.addAll(0,sourceCandidates);
+        // Preserve source covers first; learned interiors get their own budget.
+        candidates.addAll(sourceCandidates.size(),learned);
         candidates.addAll(singles);
         Map<String,Scene> scenes=new LinkedHashMap<>();
-        long pixels=0,sourcePixels=0;
-        int sourceCount=0;
+        long pixels=0,sourcePixels=0,learnedPixels=0;
+        int sourceCount=0,learnedCount=0;
+        var learnedKeys=new HashSet<String>();
+        for(var runs:learned)learnedKeys.add(GraphicalBody.key(runs));
         var sourceKeys=new HashSet<String>();
         for(var run:sourceCandidates)sourceKeys.add(GraphicalBody.key(run));
         for(var runs:candidates){
@@ -84,13 +97,17 @@ final class GraphicalBodyCompiler {
             String key=GraphicalBody.key(runs);
             if(scenes.containsKey(key))continue;
             boolean source=sourceKeys.contains(key);
+            boolean observed=!source && learnedKeys.contains(key);
             if(source && (sourceCount>=64||sourcePixels>=2_500_000))continue;
+            if(observed && (learnedCount>=48||learnedPixels>=2_000_000))continue;
             Scene scene=compose(key,runs,fonts,files);
             if(scene==null||pixels+(long)scene.width*scene.height>MAX_PIXELS)continue;
             long area=(long)scene.width*scene.height;
             if(source && sourcePixels+area>2_500_000)continue;
             pixels+=area;
             if(source){sourcePixels+=area;sourceCount++;}
+            if(observed){if(learnedPixels+area>2_000_000){pixels-=area;continue;}
+                learnedPixels+=area;learnedCount++;}
             scenes.put(key,scene);
         }
         if(scenes.isEmpty())return 0;
@@ -137,9 +154,52 @@ final class GraphicalBodyCompiler {
         var catalog=new JsonObject();catalog.addProperty("format",1);catalog.add("keys",keys);
         files.put(GraphicalBody.PATH,BedrockPackCompiler.jsonBytes(catalog));
         files.put(NormalDialogUi.PATH,BedrockPackCompiler.jsonBytes(ui));
-        notices.add("experimental bitmap dialog scenes: "+scenes.size()+" ("+sourceCount+" source-derived)");
+        notices.add("experimental bitmap dialog scenes: "+scenes.size()+" ("+sourceCount+" source-derived, "+learnedCount+" learned)");
         return scenes.size();
     }
+    // Minecraft's bitmap provider uses the ASCII codepoint as its 16x16 cell index.
+    // Restrict this initial default-font support to printable ASCII, not Unihex or arbitrary overrides.
+    private static void addDefaultAscii(ResourceIndex resources,VanillaAssetCache vanilla,
+                                        JsonObject fonts,Map<String,byte[]> files) throws IOException{
+        String path="assets/minecraft/textures/font/ascii.png";
+        var asset=resources.find(path).orElse(null);
+        byte[] png=asset!=null && asset.size()<=1_000_000 ? asset.readBytes()
+                : vanilla!=null?vanilla.readTexture(path).orElse(null):null;
+        if(png==null||png.length<24||png.length>1_000_000)return;
+        var header=java.nio.ByteBuffer.wrap(png);
+        int width=header.getInt(16),height=header.getInt(20);
+        if(width<16||height<16||width>1024||height>1024||width%16!=0||height%16!=0)return;
+        var image=ImageIO.read(new ByteArrayInputStream(png));if(image==null)return;
+        int cw=width/16,ch=height/16;
+        var font=new JsonObject();
+        for(int cp=32;cp<=126;cp++){
+            var glyph=new JsonObject();
+            int x=(cp%16)*cw,y=(cp/16)*ch,ink=0;
+            for(int i=0;i<cw;i++)for(int j=0;j<ch;j++)
+                if((image.getRGB(x+i,y+j)>>>24)!=0)ink=Math.max(ink,i+1);
+            glyph.addProperty("advance",cp==32?4:Math.round(ink*8f/ch)+1);
+            if(cp!=32&&ink>0){
+                String texture="textures/twilight/dialog/ascii_"+cp;
+                glyph.addProperty("texture",texture);glyph.addProperty("width",Math.max(1,Math.round(cw*8f/ch)));
+                glyph.addProperty("height",8);glyph.addProperty("ascent",7);
+                files.put(texture+".png",TextureSet.png(image.getSubimage(x,y,cw,ch)));
+            }else if(cp!=32)continue;
+            font.add(Integer.toString(cp),glyph);
+        }
+        fonts.add("minecraft:default",font);
+    }
+
+    static BufferedImage tint(BufferedImage source,int rgb){
+        if(rgb==0xffffff)return source;
+        var out=new BufferedImage(source.getWidth(),source.getHeight(),BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<source.getHeight();y++)for(int x=0;x<source.getWidth();x++){
+            int p=source.getRGB(x,y);
+            int r=(p>>16&255)*(rgb>>16&255)/255,g=(p>>8&255)*(rgb>>8&255)/255,b=(p&255)*(rgb&255)/255;
+            out.setRGB(x,y,(p&0xff000000)|(r<<16)|(g<<8)|b);
+        }
+        return out;
+    }
+
     private static JsonArray visibility(String expression){
         return JsonParser.parseString("""
             [{"binding_name":"#form_text"},{"binding_type":"view","source_property_name":"%s","target_property_name":"#visible"}]
@@ -179,7 +239,7 @@ final class GraphicalBodyCompiler {
                     if(draws.size()>=128)return null;
                     int w=glyph.get("width").getAsInt(),h=glyph.get("height").getAsInt();
                     int x=Math.round(pen),y=baseline-glyph.get("ascent").getAsInt();
-                    draws.add(new Draw(glyph.get("texture").getAsString(),x,y,w,h));
+                    draws.add(new Draw(glyph.get("texture").getAsString(),x,y,w,h,run.rgb()));
                     minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x+w);maxY=Math.max(maxY,y+h);
                     if(maxX-minX>MAX_DIM||maxY-minY>MAX_DIM)return null;
                 }
@@ -196,7 +256,7 @@ final class GraphicalBodyCompiler {
             for(var draw:draws){
                 byte[] data=files.get(draw.texture+".png");if(data==null)return null;
                 var source=ImageIO.read(new ByteArrayInputStream(data));if(source==null)return null;
-                graphics.drawImage(source,draw.x-minX,draw.y-minY,draw.w,draw.h,null);
+                graphics.drawImage(tint(source,draw.rgb),draw.x-minX,draw.y-minY,draw.w,draw.h,null);
             }
         }finally{graphics.dispose();}
         return new Scene(key,w,h,TextureSet.png(result));

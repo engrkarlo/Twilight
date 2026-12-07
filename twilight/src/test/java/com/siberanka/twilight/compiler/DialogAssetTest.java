@@ -109,6 +109,35 @@ class DialogAssetTest {
         assertTrue(com.siberanka.twilight.dialog.GraphicalBody.read(zip).contains(key));
     }
 
+    @Test void learnedMixedCompositionUsesAsciiAndPreservesTint() throws Exception {
+        Path source=root.resolve("learned-scenes"),font=source.resolve("assets/demo/font/book.json"),
+                tex=source.resolve("assets/demo/textures/book.png"),
+                ascii=source.resolve("assets/minecraft/textures/font/ascii.png");
+        for(Path path:List.of(font,tex,ascii))Files.createDirectories(path.getParent());
+        Files.writeString(font,"""
+            {"providers":[{"type":"bitmap","file":"demo:book.png","height":24,"ascent":24,"chars":["A"]}]}
+            """);
+        var cover=new BufferedImage(24,24,BufferedImage.TYPE_INT_ARGB);cover.setRGB(0,0,0xffabcdef);
+        ImageIO.write(cover,"png",tex.toFile());
+        var atlas=new BufferedImage(128,128,BufferedImage.TYPE_INT_ARGB);atlas.setRGB(8,32,0xffffffff);
+        ImageIO.write(atlas,"png",ascii.toFile());
+        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        Map<String,byte[]> files=new LinkedHashMap<>();List<String> notices=new ArrayList<>();
+        NormalDialogUi.install(files);
+        var runs=List.of(new com.siberanka.twilight.dialog.GraphicalBody.Run("demo:book","A"),
+                new com.siberanka.twilight.dialog.GraphicalBody.Run("minecraft:default","A",0x7b613a));
+        try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
+            assertEquals(1,DialogCompiler.compile(index,files,notices));
+            assertTrue(GraphicalBodyCompiler.install(index,files,notices,null,List.of(runs))>=2);
+        }
+        String key=com.siberanka.twilight.dialog.GraphicalBody.key(runs);
+        var scene=ImageIO.read(new java.io.ByteArrayInputStream(files.get("textures/twilight/dialog_scene/"+key+".png")));
+        boolean tinted=false;for(int y=0;y<scene.getHeight();y++)for(int x=0;x<scene.getWidth();x++)
+            if(scene.getRGB(x,y)==0xff7b613a)tinted=true;
+        assertTrue(tinted);
+        assertTrue(notices.stream().anyMatch(n->n.contains("1 learned")));
+    }
+
     @Test void sourceTrailingCommaRemovalPreservesQuotedContent(){
         assertEquals("{text:'a,]',extra:[{text:'b'} ]}",DialogSceneSources.withoutTrailingCommas("{text:'a,]',extra:[{text:'b'}, ],}"));
     }

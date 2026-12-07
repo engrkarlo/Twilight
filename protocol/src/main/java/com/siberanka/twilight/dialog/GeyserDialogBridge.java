@@ -33,6 +33,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
             new Observer<>(ClientboundShowDialogConfigurationPacket.class);
     private final boolean normalLayout;
     private final java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource;
+    private volatile java.util.function.BiConsumer<GeyserSession,java.util.List<GraphicalBody.Run>> learn=(session,runs)->{};
     private volatile boolean closed;
 
     private GeyserDialogBridge(Object owner, boolean normalLayout,
@@ -53,6 +54,10 @@ public final class GeyserDialogBridge implements AutoCloseable {
             bridge.attach();
             return bridge;
         }catch(RuntimeException|LinkageError failure){bridge.close();throw failure;}
+    }
+    public GeyserDialogBridge onSceneMiss(java.util.function.BiConsumer<GeyserSession,java.util.List<GraphicalBody.Run>> listener){
+        learn=listener;
+        return this;
     }
     private synchronized void attach(){
         if(closed)return;
@@ -114,7 +119,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
                 key, session.locale()==null ? "en_us":session.locale());
         if (packet instanceof ClientboundShowDialogGamePacket show && !show.getDialog().isId()) {
             var original = show.getDialog().custom();
-            var marked = GraphicalBody.decorate(original,scenes,translation);
+            var marked = GraphicalBody.decorate(original,scenes,translation,runs->learn.accept(session,runs));
             if(DialogTrace.enabled()&&!scenes.isEmpty()){
                 Object title=marked.get("title");
                 String hint=title instanceof String text?text:title instanceof org.cloudburstmc.nbt.NbtMap component?component.getString("text"):"";

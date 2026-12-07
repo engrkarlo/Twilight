@@ -17,13 +17,19 @@ import java.util.zip.ZipFile;
 public final class GraphicalBody {
     public static final String PATH = "twilight/dialog-scenes.json";
     public static final String PREFIX = "[tw:art:v1:";
-    public record Run(String font, String text) {}
+    public record Run(String font, String text, int rgb) {
+        public Run(String font,String text){this(font,text,0xffffff);}
+    }
     private GraphicalBody() {}
 
     public static String key(List<Run> runs) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
+            // Keep existing white-only IDs stable for the accepted front covers.
+            boolean colored=runs.stream().anyMatch(r->r.rgb()!=0xffffff);
+            if(colored)digest.update((byte)0xff);
             for (Run run : runs) {
+                if(colored)digest.update(java.nio.ByteBuffer.allocate(4).putInt(run.rgb()).array());
                 byte[] font = run.font().getBytes(StandardCharsets.UTF_8);
                 byte[] text = run.text().getBytes(StandardCharsets.UTF_8);
                 digest.update(java.nio.ByteBuffer.allocate(8).putInt(font.length).putInt(text.length).array());
@@ -49,7 +55,7 @@ public final class GraphicalBody {
     private static Artwork collect(Object component, Function<String,String> translations,boolean events) {
         var collector = new Collector(translations,events);
         try {
-            collector.visit(component,"minecraft:default",0);
+            collector.visit(component,"minecraft:default",0xffffff,0);
             return new Artwork(List.copyOf(collector.runs),List.copyOf(collector.actions.values()));
         } catch (IllegalArgumentException rejected) { return null; }
     }
@@ -60,27 +66,27 @@ public final class GraphicalBody {
         final boolean events;
         int nodes, chars;
         Collector(Function<String,String> translations,boolean events) { this.translations=translations;this.events=events; }
-        void add(String font, String text) {
+        void add(String font, String text,int rgb) {
             if (text.isEmpty()) return;
             if ((chars += text.length()) > 2048 || text.indexOf('\u00a7') >= 0) throw new IllegalArgumentException("text budget");
-            if (!runs.isEmpty() && runs.getLast().font().equals(font)) {
-                Run old = runs.removeLast(); runs.add(new Run(font, old.text()+text));
-            } else runs.add(new Run(font,text));
+            if (!runs.isEmpty() && runs.getLast().font().equals(font) && runs.getLast().rgb()==rgb) {
+                Run old = runs.removeLast(); runs.add(new Run(font, old.text()+text,rgb));
+            } else runs.add(new Run(font,text,rgb));
         }
-        void visit(Object value, String font, int depth) {
+        void visit(Object value, String font,int rgb,int depth) {
             if (++nodes > 256 || depth > 16) throw new IllegalArgumentException("component budget");
-            if (value instanceof String text) { add(font,text); return; }
+            if (value instanceof String text) { add(font,text,rgb); return; }
             if (value instanceof List<?> list) {
                 if (list.isEmpty()) return;
                 Object first = unwrap(list.getFirst());
-                visit(first,font,depth+1);
+                visit(first,font,rgb,depth+1);
                 String inherited = first instanceof NbtMap map ? font(map,font) : font;
-                for (int i=1;i<list.size();i++) visit(unwrap(list.get(i)),inherited,depth+1);
+                for (int i=1;i<list.size();i++) visit(unwrap(list.get(i)),inherited,first instanceof NbtMap map ? color(map,rgb) : rgb,depth+1);
                 return;
             }
             if (!(value instanceof NbtMap map)) throw new IllegalArgumentException("component type");
-            if (map.size()==1 && map.containsKey("")) { visit(map.get(""),font,depth+1); return; }
-            // Only white, unmodified, noninteractive bitmap text is supported by this renderer.
+            if (map.size()==1 && map.containsKey("")) { visit(map.get(""),font,rgb,depth+1); return; }
+            // Only supported solid colors and unmodified bitmap text are rendered.
             for (String field : map.keySet()) {
                 if (!Set.of("text","translate","fallback","with","extra","font","color","shadow_color",
                         "bold","italic","underlined","strikethrough","obfuscated","type").contains(field)
@@ -89,13 +95,12 @@ public final class GraphicalBody {
             }
             for (String style : List.of("bold","italic","underlined","strikethrough","obfuscated"))
                 if (map.getBoolean(style,false)) throw new IllegalArgumentException("style");
-            if (map.containsKey("color") && !Set.of("white","#ffffff","#FFFFFF").contains(map.getString("color")))
-                throw new IllegalArgumentException("color");
+            rgb=color(map,rgb);
             if (map.containsKey("shadow_color") && !(map.get("shadow_color") instanceof Number n && n.intValue()==0))
                 throw new IllegalArgumentException("shadow");
             if(events) collectEvent(map);
             font=font(map,font);
-            if (map.get("text") instanceof String literal) add(font,literal);
+            if (map.get("text") instanceof String literal) add(font,literal,rgb);
             else if (map.get("translate") instanceof String key) {
                 String translated=translations.apply(key);
                 if (translated==null || translated.equals(key)) translated=map.get("fallback") instanceof String fallback ? fallback:null;
@@ -106,21 +111,21 @@ public final class GraphicalBody {
                 while(matcher.find()) {
                     String part=translated.substring(end,matcher.start());
                     if(part.indexOf('%')>=0)throw new IllegalArgumentException("format");
-                    add(font,part);
-                    if(matcher.group(2).equals("%"))add(font,"%");
+                    add(font,part,rgb);
+                    if(matcher.group(2).equals("%"))add(font,"%",rgb);
                     else {
                         int index=matcher.group(1)==null?implicit++:Integer.parseInt(matcher.group(1))-1;
                         if(index<0||index>=args.size())throw new IllegalArgumentException("argument");
-                        visit(unwrap(args.get(index)),font,depth+1);
+                        visit(unwrap(args.get(index)),font,rgb,depth+1);
                     }
                     end=matcher.end();
                 }
                 String tail=translated.substring(end);
                 if(tail.indexOf('%')>=0)throw new IllegalArgumentException("format");
-                add(font,tail);
+                add(font,tail,rgb);
             } else throw new IllegalArgumentException("component content");
             if(map.get("extra") instanceof List<?> children)
-                for(Object child:children)visit(unwrap(child),font,depth+1);
+                for(Object child:children)visit(unwrap(child),font,rgb,depth+1);
         }
         void collectEvent(NbtMap map) {
             Object label=null;
@@ -159,6 +164,20 @@ public final class GraphicalBody {
                             .putString("command",command).build()).build());
         }
         Object unwrap(Object v) { return v instanceof NbtMap m && m.size()==1 && m.containsKey("") ? m.get(""):v; }
+        int color(NbtMap map,int inherited){
+            if(!map.containsKey("color"))return inherited;
+            String value=map.getString("color");
+            if(value.matches("#[0-9a-fA-F]{6}"))return Integer.parseInt(value.substring(1),16);
+            return switch(value){
+                case "black"->0; case "dark_blue"->0x0000aa; case "dark_green"->0x00aa00;
+                case "dark_aqua"->0x00aaaa; case "dark_red"->0xaa0000; case "dark_purple"->0xaa00aa;
+                case "gold"->0xffaa00; case "gray"->0xaaaaaa; case "dark_gray"->0x555555;
+                case "blue"->0x5555ff; case "green"->0x55ff55; case "aqua"->0x55ffff;
+                case "red"->0xff5555; case "light_purple"->0xff55ff; case "yellow"->0xffff55;
+                case "white"->0xffffff;
+                default->throw new IllegalArgumentException("color");
+            };
+        }
         String font(NbtMap map,String inherited) {
             String f=map.getString("font",inherited);
             return f.contains(":")?f:"minecraft:"+f;
@@ -189,7 +208,12 @@ public final class GraphicalBody {
     }
 
     static NbtMap decorate(NbtMap original, Set<String> scenes, Function<String,String> translations) {
-        if(scenes.isEmpty()||!original.getList("inputs",NbtType.COMPOUND).isEmpty())return NormalDialog.decorate(original);
+        return decorate(original,scenes,translations,runs->{});
+    }
+
+    static NbtMap decorate(NbtMap original, Set<String> scenes, Function<String,String> translations,
+                           java.util.function.Consumer<List<Run>> learn) {
+        if(!original.getList("inputs",NbtType.COMPOUND).isEmpty())return NormalDialog.decorate(original);
         Object raw=original.get("body");
         List<?> bodies=raw instanceof NbtMap map?List.of(map):raw instanceof List<?> list?list:List.of();
         if(bodies.size()>16)return NormalDialog.decorate(original);
@@ -205,7 +229,13 @@ public final class GraphicalBody {
         }
         if(body==null||artwork==null||artwork.runs().isEmpty())return NormalDialog.decorate(original);
         String key=key(artwork.runs());
-        if(!scenes.contains(key))return NormalDialog.decorate(original);
+        if(!scenes.contains(key)){
+            if(artwork.runs().stream().anyMatch(r->!r.font().equals("minecraft:default"))
+                    && (artwork.actions().isEmpty() || (Set.of("multi_action","minecraft:multi_action")
+                    .contains(original.getString("type")) && "none".equals(original.getString("after_action")))))
+                learn.accept(artwork.runs());
+            return NormalDialog.decorate(original);
+        }
         var replacement=body.toBuilder().putString("contents",PREFIX+key+"]").build();
         var copy=original.toBuilder();
         // A graphical composition can expose existing Java click commands as additional

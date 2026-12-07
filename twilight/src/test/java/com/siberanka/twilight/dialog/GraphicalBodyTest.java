@@ -10,6 +10,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GraphicalBodyTest {
+    @Test void mixedColorFontInheritanceAndLearningAreBounded(){
+        var text=NbtMap.builder().putString("text","Heading").putString("font","minecraft:default")
+                .putString("color","#7b613a").build();
+        var root=NbtMap.builder().putString("text","A").putString("font","demo:book")
+                .putList("extra",NbtType.COMPOUND,List.of(text)).build();
+        var runs=GraphicalBody.resolve(root,k->null);
+        assertEquals(List.of(new GraphicalBody.Run("demo:book","A"),
+                new GraphicalBody.Run("minecraft:default","Heading",0x7b613a)),runs);
+        assertNotEquals(GraphicalBody.key(runs),GraphicalBody.key(List.of(
+                new GraphicalBody.Run("demo:book","A"),new GraphicalBody.Run("minecraft:default","Heading"))));
+        var learner=new SceneLearning();
+        assertTrue(learner.observe(runs));assertFalse(learner.observe(runs));
+        for(int i=0;i<63;i++)assertTrue(learner.observe(List.of(new GraphicalBody.Run("demo:book","A"+i))));
+        assertFalse(learner.observe(List.of(new GraphicalBody.Run("demo:book","overflow"))));
+        assertEquals(64,learner.snapshot().size());learner.clear();assertTrue(learner.snapshot().isEmpty());
+    }
+    @Test void uncompiledSceneCanBeLearnedWithoutChangingNativeFallback(){
+        var contents=NbtMap.builder().putString("font","demo:book").putString("text","A").build();
+        var body=NbtMap.builder().putString("type","plain_message").putCompound("contents",contents).build();
+        var dialog=NbtMap.builder().putString("type","notice").putString("title","Book").putCompound("body",body).build();
+        var learner=new SceneLearning();
+        assertSame(dialog,GraphicalBody.decorate(dialog,Set.of(),k->null,learner::observe));
+        assertEquals(1,learner.snapshot().size());
+    }
+
     @Test void resolvesInheritedFontsAndNestedTranslationArguments() {
         var arg=NbtMap.builder().putString("translate","inner").build();
         var root=NbtMap.builder().putString("font","demo:book").putString("translate","outer")

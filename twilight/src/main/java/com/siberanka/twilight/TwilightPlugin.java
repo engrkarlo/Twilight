@@ -71,6 +71,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.pack.LivePacks livePacks;
     private com.siberanka.twilight.integration.text.GeyserTextLayoutBridge textBridge;
     private com.siberanka.twilight.dialog.GeyserDialogBridge dialogBridge;
+    private final com.siberanka.twilight.dialog.SceneLearning dialogLearning=new com.siberanka.twilight.dialog.SceneLearning();
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
     private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
@@ -607,7 +608,13 @@ public final class TwilightPlugin extends JavaPlugin {
             if (normalDialogs || getConfig().getBoolean("dialogs.trace", false)) {
                 try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this, normalDialogs,
                         session -> getConfig().getBoolean("dialogs.graphical-body",false) && livePacks!=null
-                                ? livePacks.dialogScenes(session):java.util.Set.of()); }
+                                ? livePacks.dialogScenes(session):java.util.Set.of())
+                        .onSceneMiss((session,runs)->{
+                            if(getConfig().getBoolean("dialogs.graphical-body",false)
+                                    && getConfig().getBoolean("dialogs.learn-scenes",false)
+                                    && dialogLearning.observe(runs))
+                                com.siberanka.twilight.network.DialogTrace.log(session,"new graphical scene candidate captured; convert before restart");
+                        }); }
                 catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Java dialog bridge unavailable; using native Geyser forms.",failure);}
             }
             warnLegacyDialogPack();
@@ -897,6 +904,8 @@ public final class TwilightPlugin extends JavaPlugin {
                 List<ContentSource> sources = new SourceDiscovery(serverRoot, config).discover(worlds);
                 operationLog.info("source-discovery", sources);
                 WorldInputs world = buildRequested ? worldInputs(operationLog) : WorldInputs.NONE;
+                var learnedDialogScenes=getConfig().getBoolean("dialogs.learn-scenes",false)
+                        ? dialogLearning.snapshot():java.util.List.<java.util.List<com.siberanka.twilight.dialog.GraphicalBody.Run>>of();
                 // Build options that change the pack without changing its sources.
                 String inputFingerprint = SourceFingerprint.compute(sources, liveItems, config) + world.fingerprint()
                         + "|displays=" + displays + "|shown=" + (shownItems == null ? "all"
@@ -905,7 +914,8 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
                         + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
                         + "|dialog-assets=" + getConfig().getBoolean("dialogs.extract-assets",false)
-                        + "|dialog-graphical-v2=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-graphical-v3=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-learned=" + learnedDialogScenes.stream().map(com.siberanka.twilight.dialog.GraphicalBody::key).toList()
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
@@ -944,6 +954,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
                                 .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
+                                .withLearnedScenes(learnedDialogScenes)
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -966,6 +977,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
                                 .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
+                                .withLearnedScenes(learnedDialogScenes)
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);

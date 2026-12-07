@@ -111,7 +111,8 @@ final class DialogSceneSources {
         if(at==domains.size()){out.add(text);return;}
         var domain=domains.get(at);
         boolean state=domain.getValue().size()==2&&domain.getValue().contains("idle")&&domain.getValue().contains("active");
-        for(String value:domain.getValue()){
+        List<String> choices=state && active==0?List.of("active","idle"):domain.getValue();
+        for(String value:choices){
             int next=active+(state&&value.equals("active")?1:0);
             if(next>1)continue;
             expand(text.replace("$("+domain.getKey()+")",value),domains,at+1,next,out);
@@ -173,6 +174,6 @@ final class DialogSceneSources {
             var children=new ArrayList<NbtMap>();for(Object child:list)children.add((NbtMap)child);
             return NbtMap.builder().putList("",NbtType.COMPOUND,children).build();
         }
-        return NbtMap.builder().put("",converted).build();
+        var builder=NbtMap.builder();builder.put("",converted);return builder.build();
     }
 }

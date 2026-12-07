@@ -84,7 +84,7 @@ final class GraphicalBodyCompiler {
         catch(IOException|RuntimeException failure){notices.add("dialog default ASCII unavailable: "+failure.getMessage());}
         // Persist the same metrics used by the static fallback for the runtime viewer.
         files.put(DialogGlyphCatalog.PATH,BedrockPackCompiler.jsonBytes(catalogJson));
-        var catalog=DialogGlyphCatalog.parse(catalogJson,files::containsKey);
+        var glyphCatalog=DialogGlyphCatalog.parse(catalogJson,files::containsKey);
         var sourceCandidates=DialogSceneSources.collect(resources,translations,notices);
         candidates.addAll(0,sourceCandidates);
         candidates.addAll(singles);
@@ -99,7 +99,7 @@ final class GraphicalBodyCompiler {
             if(scenes.containsKey(key))continue;
             boolean source=sourceKeys.contains(key);
             if(source && (sourceCount>=64||sourcePixels>=2_500_000))continue;
-            Scene scene=compose(key,runs,catalog,files);
+            Scene scene=compose(key,runs,glyphCatalog,files);
             if(scene==null||pixels+(long)scene.width*scene.height>MAX_PIXELS)continue;
             long area=(long)scene.width*scene.height;
             if(source && sourcePixels+area>2_500_000)continue;

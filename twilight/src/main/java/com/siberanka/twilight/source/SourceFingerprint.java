@@ -21,14 +21,15 @@ public final class SourceFingerprint {
                                  TwilightConfig config) throws IOException {
         MessageDigest digest = sha256();
         token(digest, "datapack-discovery=5");
+        token(digest, "overlay-parser=2");
         token(digest, "display-contract=" + com.siberanka.twilight.integration.display.DisplayIndex.FORMAT);
         List<ContentSource> orderedSources = sources.stream()
                 .sorted(Comparator.comparingInt(ContentSource::priority)
-                        .thenComparing(ContentSource::provider)
                         .thenComparing(source -> source.path().toString()))
                 .toList();
         for (ContentSource source : orderedSources) {
             token(digest, source.provider());
+            token(digest, source.path().toString());
             token(digest, source.kind().name());
             token(digest, Integer.toString(source.priority()));
             if (Files.isDirectory(source.path())) hashDirectory(digest, source.path(), config,

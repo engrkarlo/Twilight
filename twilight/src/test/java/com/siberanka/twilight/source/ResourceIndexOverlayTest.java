@@ -164,6 +164,102 @@ class ResourceIndexOverlayTest {
         assertThrows(java.io.IOException.class, () -> ResourceIndex.build(sources, limited));
     }
 
+    @Test void modernSingleElementAndDottedGeneratorVersionsKeepMinorPrecision() throws Exception {
+        Path pack = root.resolve("modern");
+        Files.createDirectories(pack);
+        Files.writeString(pack.resolve("pack.mcmeta"), """
+                {"overlays":{"entries":[
+                  {"directory":"all75","min_format":[75],"max_format":[75]},
+                  {"directory":"minor","min_format":97.1,"max_format":"97.10"},
+                  {"directory":"exact","min_format":[97,10],"max_format":[97,10]}]}}
+                """);
+        for (String prefix : List.of("", "all75/", "minor/", "exact/")) {
+            Path file = pack.resolve(prefix + ASSET);
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, prefix.isEmpty() ? "base" : prefix);
+        }
+        for (var sample : Map.of(new ResourceIndex.PackFormat(75,9), "all75/",
+                new ResourceIndex.PackFormat(97,0), "base", new ResourceIndex.PackFormat(97,1), "minor/",
+                new ResourceIndex.PackFormat(97,10), "exact/", new ResourceIndex.PackFormat(97,11), "base").entrySet()) {
+            try (ResourceIndex index = ResourceIndex.build(sources(pack), config(), ignored -> sample.getKey())) {
+                assertEquals(sample.getValue(), index.find(ASSET).orElseThrow().readUtf8());
+            }
+        }
+    }
+
+    @Test void usesDataAndResourceVersionsSeparatelyForBothServerGenerations() throws Exception {
+        Path rp = root.resolve("resource"), dp = root.resolve("datapack");
+        String data = "data/demo/function/test.mcfunction";
+        for (Path pack : List.of(rp, dp)) {
+            Files.createDirectories(pack);
+            Files.writeString(pack.resolve("pack.mcmeta"), """
+                    {"overlays":{"entries":[
+                      {"directory":"old_rp","min_format":[75,0],"max_format":[75,0]},
+                      {"directory":"old_dp","min_format":[94,1],"max_format":[94,1]},
+                      {"directory":"new_rp","min_format":[97,1],"max_format":[97,1]},
+                      {"directory":"new_dp","min_format":[121,0],"max_format":[121,0]}]}}
+                    """);
+            for (String prefix : List.of("old_rp", "old_dp", "new_rp", "new_dp")) {
+                Path file = pack.resolve(prefix + "/" + (pack.equals(rp) ? ASSET : data));
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, prefix);
+            }
+        }
+        var sources = List.of(new ContentSource("rp", ContentSource.Kind.RESOURCE_PACK, rp, 1),
+                new ContentSource("dp", ContentSource.Kind.DATAPACK, dp, 2));
+        for (boolean modern : List.of(false, true)) {
+            try (ResourceIndex index = ResourceIndex.build(sources, config(), kind ->
+                    kind == ContentSource.Kind.DATAPACK ? new ResourceIndex.PackFormat(modern ? 121 : 94, modern ? 0 : 1)
+                            : new ResourceIndex.PackFormat(modern ? 97 : 75, modern ? 1 : 0))) {
+                assertEquals(modern ? "new_rp" : "old_rp", index.find(ASSET).orElseThrow().readUtf8());
+                assertEquals(modern ? "new_dp" : "old_dp", index.find(data).orElseThrow().readUtf8());
+            }
+        }
+    }
+
+    @Test void conversionIsolatesInvalidMetadataAndIdentifiesArchiveEntryAndValue() throws Exception {
+        Path bad = root.resolve("bad.zip"), good = root.resolve("good");
+        Files.createDirectories(good.resolve("assets/demo/models"));
+        Files.writeString(good.resolve(ASSET), "good");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(bad))) {
+            for (var file : Map.of("pack.mcmeta", """
+                    {"overlays":{"entries":[{"directory":"invalid","min_format":[75,-1],"max_format":97}]}}
+                    """, ASSET, "must not leak", "invalid/" + ASSET, "must not leak either").entrySet()) {
+                zip.putNextEntry(new ZipEntry(file.getKey()));
+                zip.write(file.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        var sources = List.of(new ContentSource("good", ContentSource.Kind.RESOURCE_PACK, good, 1),
+                new ContentSource("bad", ContentSource.Kind.RESOURCE_PACK, bad, 2));
+        try (ResourceIndex index = ResourceIndex.buildForConversion(sources, config(), ignored -> new ResourceIndex.PackFormat(75,0))) {
+            assertEquals("good", index.find(ASSET).orElseThrow().readUtf8());
+            assertEquals(1, index.findAll(ASSET).size());
+            assertEquals(1, index.sourceProblems().size());
+            String problem = index.sourceProblems().getFirst();
+            assertTrue(problem.contains("bad.zip!/pack.mcmeta"), problem);
+            assertTrue(problem.contains("overlays.entries[0]"), problem);
+            assertTrue(problem.contains("min_format[1]: -1"), problem);
+        }
+        assertThrows(java.io.IOException.class, () -> ResourceIndex.build(sources, config(), ignored -> new ResourceIndex.PackFormat(75,0)));
+    }
+
+    @Test void conversionDoesNotHideVanillaLookupFailure() throws Exception {
+        Files.writeString(root.resolve("pack.mcmeta"), METADATA);
+        var error = assertThrows(java.io.IOException.class, () -> ResourceIndex.buildForConversion(sources(root), config(),
+                ignored -> { throw new java.io.IOException("vanilla unavailable"); }));
+        assertEquals("vanilla unavailable", error.getMessage());
+    }
+
+    @Test void malformedModernRangeDoesNotFallBackToLegacyFormats() throws Exception {
+        Files.writeString(root.resolve("pack.mcmeta"), """
+                {"overlays":{"entries":[{"directory":"bad","formats":75,"min_format":[75]}]}}
+                """);
+        var error = assertThrows(java.io.IOException.class, () -> ResourceIndex.build(sources(root), config(),
+                ignored -> new ResourceIndex.PackFormat(75,0)));
+        assertTrue(error.getMessage().contains("max_format"), error.getMessage());
+    }
+
     private static Map<String,String> entries() {
         Map<String,String> entries = new LinkedHashMap<>();
         entries.put("pack.mcmeta", METADATA);

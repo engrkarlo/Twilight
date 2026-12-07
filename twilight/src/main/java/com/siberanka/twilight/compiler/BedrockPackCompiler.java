@@ -229,13 +229,16 @@ public final class BedrockPackCompiler {
         try (VanillaAssetCache vanillaAssets = minecraftVersion == null ? null : new VanillaAssetCache(
                      dataDirectory, minecraftVersion, config.downloadVanillaAssets());
              ResourceIndex resources = vanillaAssets == null ? ResourceIndex.build(sources, config)
-                     : ResourceIndex.build(sources, config, vanillaAssets::packFormat)) {
+                     : ResourceIndex.buildForConversion(sources, config, vanillaAssets::packFormat)) {
             return build(resources, liveItems, vanillaAssets);
         }
     }
 
     private BuildResult build(ResourceIndex resources, List<CustomItemDescriptor> liveItems,
                               VanillaAssetCache vanillaAssets) throws IOException {
+        if (!resources.sourceProblems().isEmpty() && resources.paths().isEmpty()) {
+            throw new ConversionException("No usable content sources remain after pack metadata validation: " + resources.sourceProblems().getFirst(), resources.sourceProblems());
+        }
         TextureAnimation.MODE.set(TextureAnimation.Mode.of(config.animatedTextures()));
         TextureSet.MAX_ANIMATED_FRAME.set(maxAnimatedFrame);
         var datapack = com.siberanka.twilight.source.DatapackItemCollector.collect(resources);
@@ -266,7 +269,7 @@ public final class BedrockPackCompiler {
         Map<String, byte[]> packFiles = new LinkedHashMap<>();
         JsonObject textureData = new JsonObject();
         JsonObject mappedItems = new JsonObject();
-        List<String> problems = new ArrayList<>();
+        List<String> problems = new ArrayList<>(resources.sourceProblems());
         List<String> notices = new ArrayList<>(datapack.notices());
         DisplayEntityResources displays = new DisplayEntityResources();
         DisplayModels displayModels = new DisplayModels(resources, vanillaAssets, resolver);

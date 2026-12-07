@@ -55,6 +55,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private final AtomicBoolean operationRunning = new AtomicBoolean();
     private final AtomicReference<ContentReport> lastReport = new AtomicReference<>();
     private final AtomicReference<String> lastSuccessfulInputFingerprint = new AtomicReference<>();
+    private final AtomicReference<String> lastRejectedMetadataFingerprint = new AtomicReference<>();
     private final AtomicBoolean automaticBuildPending = new AtomicBoolean();
     private ExecutorService worker;
     private ServerScheduler scheduler;
@@ -916,6 +917,7 @@ public final class TwilightPlugin extends JavaPlugin {
                 WorldInputs world = buildRequested ? worldInputs(operationLog) : WorldInputs.NONE;
                 // Build options that change the pack without changing its sources.
                 String inputFingerprint = SourceFingerprint.compute(sources, liveItems, config) + world.fingerprint()
+                        + "|minecraft=" + minecraftVersion + "|strict=" + config.strict()
                         + "|displays=" + displays + "|shown=" + (shownItems == null ? "all"
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
@@ -943,6 +945,14 @@ public final class TwilightPlugin extends JavaPlugin {
                 boolean unchanged = buildRequested && skipUnchanged &&
                         inputFingerprint.equals(lastSuccessfulInputFingerprint.get())
                         && (!config.deployAfterBuild() || !localGeyser() || java.nio.file.Files.isRegularFile(servedPack()));
+                boolean rejectedUnchanged = buildRequested && skipUnchanged
+                        && inputFingerprint.equals(lastRejectedMetadataFingerprint.get());
+                if (rejectedUnchanged) {
+                    operationLog.warn("build-skip", "same rejected pack metadata; repair the source or run /twilight convert manually");
+                    send(sender, "Automatic build skipped: unchanged rejected pack metadata. Run /twilight convert to retry manually.");
+                    return new ScanOutcome(report, null, null, inputFingerprint, false);
+                }
+                if (buildRequested && !skipUnchanged) lastRejectedMetadataFingerprint.set(null);
                 if (unchanged) operationLog.info("build-skip", "normalized inputs are unchanged");
                 BuildResult build = null;
                 if (buildRequested && !unchanged) {
@@ -963,7 +973,11 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
                     } catch (ConversionException rejected) {
-                        if (!firstPack) throw rejected;
+                        if (!firstPack) {
+                            if (rejected.problems().stream().anyMatch(problem -> problem.startsWith("Rejected pack metadata:")))
+                                lastRejectedMetadataFingerprint.set(inputFingerprint);
+                            throw rejected;
+                        }
                         operationLog.warn("first-pack", rejected.problems());
                         getLogger().warning("Strict conversion found " + rejected.problems().size() + " problem(s) and no "
                                 + "Bedrock pack is deployed yet: deploying a first pack without that content. Later builds "
@@ -985,7 +999,10 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .build(sources, liveItems);
                     }
                 }
-                if (build != null) operationLog.info("build-result", build);
+                if (build != null) {
+                    operationLog.info("build-result", build);
+                    for (String problem : build.problems()) operationLog.warn("conversion-problem", problem);
+                }
                 DeploymentResult deployed = null;
                 if (build != null) {
                     com.siberanka.twilight.deploy.PackExport.write(build.outputDirectory(), getDataFolder().toPath());
@@ -1014,7 +1031,7 @@ public final class TwilightPlugin extends JavaPlugin {
                     for (String problem : conversion.problems()) operationLog.warn("conversion-problem", problem);
                 }
                 operationLog.failure("operation-failed", root);
-                getLogger().log(Level.SEVERE, "Twilight content scan failed", failure);
+                getLogger().log(Level.SEVERE, "Twilight " + operation + " failed", failure);
                 send(sender, "Twilight " + operation + " failed: " + rootMessage(failure) + ". Log: " + operationLog.path());
                 scheduler.execute(() -> Bukkit.getPluginManager().callEvent(
                         new TwilightOperationFailedEvent(operation, operationLog.path(), root)));
@@ -1030,6 +1047,7 @@ public final class TwilightPlugin extends JavaPlugin {
                 if (outcome.build() != null) {
                     BuildResult build = outcome.build();
                     lastSuccessfulInputFingerprint.set(outcome.inputFingerprint());
+                    lastRejectedMetadataFingerprint.set(null);
                     send(sender, "Build passed: " + build.converted() + "/" + build.candidates() + " custom items, " +
                             build.threeDimensional() + " volumetric models, " + build.glyphs() + " glyphs/" +
                             build.fontPages() + " font pages, " + build.vanillaFallbackTextures() + " vanilla texture fallbacks, " +

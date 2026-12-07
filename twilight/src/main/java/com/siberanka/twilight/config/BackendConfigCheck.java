@@ -46,6 +46,10 @@ public final class BackendConfigCheck implements ConfigMaintenance.Validator {
         return bundled.replaceFirst("(?m)^  render: auto$", "  render: display");
     }
 
+    @Override public Set<String> retiredPaths() {
+        return Set.of("dialogs.enabled", "dialogs.extract-assets", "dialogs.learn-scenes", "dialogs.lab-enabled");
+    }
+
     @Override public void syntax(String text) throws Exception {
         new YamlConfiguration().loadFromString(text);
     }

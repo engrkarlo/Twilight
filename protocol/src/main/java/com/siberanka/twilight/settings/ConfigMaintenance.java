@@ -62,6 +62,9 @@ public final class ConfigMaintenance {
 
         /** Throws when any value would be refused. */
         void validate(String text) throws Exception;
+
+        /** Explicitly retired scalar paths; unknown administrator keys otherwise remain untouched. */
+        default Set<String> retiredPaths() { return Set.of(); }
     }
 
     /** What a run did. */
@@ -220,7 +223,8 @@ public final class ConfigMaintenance {
         defaults = defaults.replace("\r\n", "\n");
         YamlOutline wanted = YamlOutline.parse(defaults);
         List<String> repaired = new ArrayList<>();
-        String current = repair(text, defaults, wanted, validator, freeForm, repaired);
+        String current = retire(text, wanted, validator.retiredPaths(), freeForm, repaired);
+        current = repair(current, defaults, wanted, validator, freeForm, repaired);
         List<String> added = new ArrayList<>();
         current = add(current, wanted, freeForm, added);
         List<String> unknown = new ArrayList<>();
@@ -231,6 +235,25 @@ public final class ConfigMaintenance {
             unknown.add(entry.path());
         }
         return new Plan(current, List.copyOf(added), List.copyOf(repaired), List.copyOf(unknown));
+    }
+
+    private static String retire(String text, YamlOutline wanted, Set<String> retired, Set<String> freeForm,
+                                 List<String> repaired) {
+        if (retired.isEmpty()) return text;
+        YamlOutline outline = YamlOutline.parse(text);
+        List<String> lines = new ArrayList<>(outline.lines);
+        var entries = new ArrayList<>(outline.entries);
+        entries.sort(Comparator.comparingInt(YamlOutline.Entry::line).reversed());
+        boolean changed = false;
+        for (var entry : entries) {
+            if (!retired.contains(entry.path()) || wanted.get(entry.path()) != null
+                    || freeForm(entry.path(), freeForm) || entry.kind() != YamlOutline.Kind.SCALAR) continue;
+            // Leave administrator comments and unknown keys intact. The verified backup retains the old value.
+            lines.remove(entry.line());
+            repaired.add(entry.path() + " is retired; removed");
+            changed = true;
+        }
+        return changed ? join(lines) : text;
     }
 
     private static boolean freeForm(String path, Set<String> freeForm) {

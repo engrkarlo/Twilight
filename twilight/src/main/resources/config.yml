@@ -30,17 +30,9 @@ generation:
 dialogs:
   # Enable Java-style standard dialogs, then rebuild the pack and restart Geyser.
   normal-layout: false
-  # Retired graphical cookbook setting (ignored).
-  enabled: false
-  # Optional offline glyph/sprite extraction for future renderer experiments. No UI override.
-  extract-assets: false
-  # Experimental bitmap-only inline dialog bodies. Requires normal-layout and a regenerated pack.
-  # Requires a tracked pack offer; interactive components and unmatched compositions stay native.
+  # Original bitmap artwork and compatible static compositions. Requires normal-layout.
+  # Glyph extraction is automatic; unsupported or unmatched dialogs use native Geyser forms.
   graphical-body: false
-  # Test only: retain up to 64 unmatched graphical compositions in memory until restart.
-  # May include player-specific displayed text in the generated resource pack after conversion.
-  # No commands or player identifiers are captured. Enable only on a private test server.
-  learn-scenes: false
   # Passive packet timeline for troubleshooting; restart to enable Java packet observation.
   trace: false
 

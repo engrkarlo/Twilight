@@ -208,16 +208,7 @@ public final class GraphicalBody {
     }
 
     static NbtMap decorate(NbtMap original, Set<String> scenes, Function<String,String> translations) {
-        return decorate(original,scenes,translations,runs->{},reason->{});
-    }
-
-    static NbtMap decorate(NbtMap original, Set<String> scenes, Function<String,String> translations,
-                           java.util.function.Consumer<List<Run>> learn) {
-        return decorate(original,scenes,translations,learn,reason->{});
-    }
-
-    static NbtMap decorate(NbtMap original, Set<String> scenes, Function<String,String> translations,
-                           java.util.function.Consumer<List<Run>> learn, java.util.function.Consumer<String> diagnostic) {
+        if(scenes.isEmpty())return NormalDialog.decorate(original);
         if(!original.getList("inputs",NbtType.COMPOUND).isEmpty())return NormalDialog.decorate(original);
         Object raw=original.get("body");
         List<?> bodies=raw instanceof NbtMap map?List.of(map):raw instanceof List<?> list?list:List.of();
@@ -230,25 +221,11 @@ public final class GraphicalBody {
             if(explicitEmpty(map.get("contents")))continue; // Java packs add a zero-width spacer body.
             if(body!=null)return NormalDialog.decorate(original); // multiple nonempty bodies need a new layout transport
             body=map;
-            var collector=new Collector(translations,true);
-            try{
-                collector.visit(map.get("contents"),"minecraft:default",0xffffff,0);
-                artwork=new Artwork(List.copyOf(collector.runs),List.copyOf(collector.actions.values()));
-            }catch(IllegalArgumentException rejected){
-                diagnostic.accept("component rejected: "+rejected.getMessage());
-            }
+            artwork=resolveArtwork(map.get("contents"),translations);
         }
         if(body==null||artwork==null||artwork.runs().isEmpty())return NormalDialog.decorate(original);
         String key=key(artwork.runs());
-        if(!scenes.contains(key)){
-            if(artwork.runs().stream().anyMatch(r->!r.font().equals("minecraft:default")))
-                diagnostic.accept("scene missing "+key.substring(0,12)+"; catalog="+scenes.size());
-            if(artwork.runs().stream().anyMatch(r->!r.font().equals("minecraft:default"))
-                    && (artwork.actions().isEmpty() || (Set.of("multi_action","minecraft:multi_action")
-                    .contains(original.getString("type")) && "none".equals(original.getString("after_action")))))
-                learn.accept(artwork.runs());
-            return NormalDialog.decorate(original);
-        }
+        if(!scenes.contains(key))return NormalDialog.decorate(original);
         var replacement=body.toBuilder().putString("contents",PREFIX+key+"]").build();
         var copy=original.toBuilder();
         // A graphical composition can expose existing Java click commands as additional

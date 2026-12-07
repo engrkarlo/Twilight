@@ -15,17 +15,17 @@ import javax.imageio.ImageIO;
 /** Precompose bounded bitmap-only body scenes. No per-datapack rules or runtime image downloads. */
 final class GraphicalBodyCompiler {
     private static final int LIMIT=384, MAX_DIM=512;
-    private static final long MAX_PIXELS=9_000_000;
+    private static final long MAX_PIXELS=6_000_000;
     private record Draw(String texture,int x,int y,int w,int h,int rgb) {}
     private record Scene(String key,int width,int height,byte[] png) {}
     private GraphicalBodyCompiler(){}
 
     static int install(ResourceIndex resources,Map<String,byte[]> files,List<String> notices) throws IOException {
-        return install(resources,files,notices,null,List.of());
+        return install(resources,files,notices,null);
     }
 
     static int install(ResourceIndex resources,Map<String,byte[]> files,List<String> notices,
-                       VanillaAssetCache vanilla,List<List<GraphicalBody.Run>> learned) throws IOException {
+                       VanillaAssetCache vanilla) throws IOException {
         byte[] data=files.get(DialogCompiler.CATALOG_PATH), uiBytes=files.get(NormalDialogUi.PATH);
         if(data==null||uiBytes==null)return 0;
         var fonts=JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("fonts");
@@ -82,14 +82,10 @@ final class GraphicalBodyCompiler {
         catch(IOException|RuntimeException failure){notices.add("dialog default ASCII unavailable: "+failure.getMessage());}
         var sourceCandidates=DialogSceneSources.collect(resources,translations,notices);
         candidates.addAll(0,sourceCandidates);
-        // Preserve source covers first; learned interiors get their own budget.
-        candidates.addAll(sourceCandidates.size(),learned);
         candidates.addAll(singles);
         Map<String,Scene> scenes=new LinkedHashMap<>();
-        long pixels=0,sourcePixels=0,learnedPixels=0,interiorPixels=0;
-        int sourceCount=0,learnedCount=0,interiorCount=0;
-        var learnedKeys=new HashSet<String>();
-        for(var runs:learned)learnedKeys.add(GraphicalBody.key(runs));
+        long pixels=0,sourcePixels=0;
+        int sourceCount=0;
         var sourceKeys=new HashSet<String>();
         for(var run:sourceCandidates)sourceKeys.add(GraphicalBody.key(run));
         for(var runs:candidates){
@@ -97,27 +93,13 @@ final class GraphicalBodyCompiler {
             String key=GraphicalBody.key(runs);
             if(scenes.containsKey(key))continue;
             boolean source=sourceKeys.contains(key);
-            boolean observed=!source && learnedKeys.contains(key);
-            boolean interior=source && runs.stream().anyMatch(r->r.rgb()!=0xffffff);
-            if(source && !interior && (sourceCount>=64||sourcePixels>=2_500_000))continue;
-            if(interior && (interiorCount>=64||interiorPixels>=3_000_000))continue;
-            if(observed && (learnedCount>=48||learnedPixels>=2_000_000))continue;
-            String reason=(source||observed)?unsupportedGlyph(runs,fonts):null;
-            if(reason!=null){
-                if(observed)notices.add("learned dialog scene "+key.substring(0,12)+" unavailable: "+reason);
-                continue;
-            }
+            if(source && (sourceCount>=64||sourcePixels>=2_500_000))continue;
             Scene scene=compose(key,runs,fonts,files);
-            if(scene==null && observed)notices.add("learned dialog scene "+key.substring(0,12)+" exceeds layout bounds or has missing texture");
             if(scene==null||pixels+(long)scene.width*scene.height>MAX_PIXELS)continue;
             long area=(long)scene.width*scene.height;
-            if(source && !interior && sourcePixels+area>2_500_000)continue;
-            if(interior && interiorPixels+area>3_000_000)continue;
+            if(source && sourcePixels+area>2_500_000)continue;
             pixels+=area;
-            if(interior){interiorPixels+=area;interiorCount++;}
-            else if(source){sourcePixels+=area;sourceCount++;}
-            if(observed){if(learnedPixels+area>2_000_000){pixels-=area;continue;}
-                learnedPixels+=area;learnedCount++;}
+            if(source){sourcePixels+=area;sourceCount++;}
             scenes.put(key,scene);
         }
         if(scenes.isEmpty())return 0;
@@ -164,7 +146,7 @@ final class GraphicalBodyCompiler {
         var catalog=new JsonObject();catalog.addProperty("format",1);catalog.add("keys",keys);
         files.put(GraphicalBody.PATH,BedrockPackCompiler.jsonBytes(catalog));
         files.put(NormalDialogUi.PATH,BedrockPackCompiler.jsonBytes(ui));
-        notices.add("experimental bitmap dialog scenes: "+scenes.size()+" ("+sourceCount+" source-derived, "+interiorCount+" mixed source, "+learnedCount+" learned)");
+        notices.add("experimental bitmap dialog scenes: "+scenes.size()+" ("+sourceCount+" source-derived)");
         return scenes.size();
     }
     // Minecraft's bitmap provider uses the ASCII codepoint as its 16x16 cell index.
@@ -197,16 +179,6 @@ final class GraphicalBodyCompiler {
             font.add(Integer.toString(cp),glyph);
         }
         fonts.add("minecraft:default",font);
-    }
-
-    private static String unsupportedGlyph(List<GraphicalBody.Run> runs,JsonObject fonts){
-        for(var run:runs){
-            if(!fonts.has(run.font()))return "font unavailable "+run.font();
-            var font=fonts.getAsJsonObject(run.font());
-            for(int cp:run.text().codePoints().toArray())
-                if(cp!='\n'&&!font.has(Integer.toString(cp)))return "glyph unavailable "+run.font()+" U+"+Integer.toHexString(cp);
-        }
-        return null;
     }
 
     static BufferedImage tint(BufferedImage source,int rgb){

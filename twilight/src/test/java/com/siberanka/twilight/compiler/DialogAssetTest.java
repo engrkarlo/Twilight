@@ -109,8 +109,8 @@ class DialogAssetTest {
         assertTrue(com.siberanka.twilight.dialog.GraphicalBody.read(zip).contains(key));
     }
 
-    @Test void learnedMixedCompositionUsesAsciiAndPreservesTint() throws Exception {
-        Path source=root.resolve("learned-scenes"),font=source.resolve("assets/demo/font/book.json"),
+    @Test void sourceMixedCompositionUsesAsciiAndPreservesTint() throws Exception {
+        Path source=root.resolve("mixed-scenes"),font=source.resolve("assets/demo/font/book.json"),
                 tex=source.resolve("assets/demo/textures/book.png"),
                 ascii=source.resolve("assets/minecraft/textures/font/ascii.png");
         for(Path path:List.of(font,tex,ascii))Files.createDirectories(path.getParent());
@@ -119,6 +119,11 @@ class DialogAssetTest {
             """);
         var cover=new BufferedImage(24,24,BufferedImage.TYPE_INT_ARGB);cover.setRGB(0,0,0xffabcdef);
         ImageIO.write(cover,"png",tex.toFile());
+        Path fn=source.resolve("data/demo/function/mixed.mcfunction");
+        Files.createDirectories(fn.getParent());
+        Files.writeString(fn,"""
+            dialog show @s {body:[{contents:[{font:"demo:book",text:"A"},{font:"minecraft:default",text:"A",color:"#7b613a"}]}]}
+            """);
         var atlas=new BufferedImage(128,128,BufferedImage.TYPE_INT_ARGB);atlas.setRGB(8,32,0xffffffff);
         ImageIO.write(atlas,"png",ascii.toFile());
         var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
@@ -128,32 +133,14 @@ class DialogAssetTest {
                 new com.siberanka.twilight.dialog.GraphicalBody.Run("minecraft:default","A",0x7b613a));
         try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
             assertEquals(1,DialogCompiler.compile(index,files,notices));
-            assertTrue(GraphicalBodyCompiler.install(index,files,notices,null,List.of(runs))>=2);
+            assertTrue(GraphicalBodyCompiler.install(index,files,notices,null)>=2);
         }
         String key=com.siberanka.twilight.dialog.GraphicalBody.key(runs);
         var scene=ImageIO.read(new java.io.ByteArrayInputStream(files.get("textures/twilight/dialog_scene/"+key+".png")));
         boolean tinted=false;for(int y=0;y<scene.getHeight();y++)for(int x=0;x<scene.getWidth();x++)
             if(scene.getRGB(x,y)==0xff7b613a)tinted=true;
         assertTrue(tinted);
-        assertTrue(notices.stream().anyMatch(n->n.contains("1 learned")));
-    }
-
-    @Test void orderedRegistrationSuppliesExactDisplayedPageNumber() throws Exception {
-        Path source=root.resolve("numbered"), data=source.resolve("data/demo");
-        Map<String,String> entries=Map.of(
-                "function/book/register_pages.mcfunction","scoreboard players set $global demo 1\nfunction #demo:book/pages",
-                "function/book/open.mcfunction","execute store result storage demo:tmp book.data.current_page int 1 run scoreboard players remove $display demo 1",
-                "tags/function/book/pages.json","{\"values\":[\"demo:book/front/register\",\"demo:book/inside/register\"]}",
-                "function/book/front/register.mcfunction","execute store result storage demo:tmp register.page_number int 1 run scoreboard players get $global demo\ndata modify storage demo:tmp register.dialog_function set value \"demo:book/front/page\"",
-                "function/book/inside/register.mcfunction","execute store result storage demo:tmp register.page_number int 1 run scoreboard players get $global demo\ndata modify storage demo:tmp register.dialog_function set value \"demo:book/inside/page\"",
-                "function/book/inside/page.mcfunction","$dialog show @s {body:[{contents:{font:\"demo:book\",text:\"A$(current_page)\",color:\"#7b613a\"}}]}");
-        for(var e:entries.entrySet()){Path path=data.resolve(e.getKey());Files.createDirectories(path.getParent());Files.writeString(path,e.getValue());}
-        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
-        var notices=new ArrayList<String>();
-        try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
-            var candidates=DialogSceneSources.collect(index,Map.of(),notices);
-            assertTrue(candidates.contains(List.of(new com.siberanka.twilight.dialog.GraphicalBody.Run("demo:book","A1",0x7b613a))),notices.toString());
-        }
+        assertTrue(notices.stream().anyMatch(n->n.contains("dialog source candidates")));
     }
 
     @Test void sourceTrailingCommaRemovalPreservesQuotedContent(){

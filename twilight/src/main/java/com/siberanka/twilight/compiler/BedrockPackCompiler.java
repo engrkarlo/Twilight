@@ -205,14 +205,8 @@ public final class BedrockPackCompiler {
         normalDialogs = enabled;
         return this;
     }
-    private boolean dialogAssets;
     private boolean graphicalBodies;
-    private java.util.List<java.util.List<com.siberanka.twilight.dialog.GraphicalBody.Run>> learnedScenes=java.util.List.of();
-    public BedrockPackCompiler withLearnedScenes(java.util.List<java.util.List<com.siberanka.twilight.dialog.GraphicalBody.Run>> scenes){
-        learnedScenes=java.util.List.copyOf(scenes);return this;
-    }
     public BedrockPackCompiler withGraphicalBodies(boolean enabled){graphicalBodies=enabled;return this;}
-    public BedrockPackCompiler withDialogAssets(boolean enabled) {dialogAssets=enabled;return this;}
 
     public BedrockPackCompiler withMaxAnimatedFrame(int pixels) {
         maxAnimatedFrame = pixels == 0 ? 0 : Math.clamp(pixels, 64, 2048);
@@ -786,13 +780,13 @@ public final class BedrockPackCompiler {
 
         String dialogSpriteSource = normalDialogs
                 ? NormalDialogUi.install(packFiles, resources, vanillaAssets, notices) : "disabled";
-        int dialogGlyphs=(dialogAssets||graphicalBodies)?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
+        int dialogGlyphs=(normalDialogs&&graphicalBodies)?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
         int graphicalScenes=0;
         if(normalDialogs&&graphicalBodies){
             // A failed optional bitmap build must never prevent the known-good R4 pack from publishing.
             Map<String,byte[]> stagedScenes=new java.util.LinkedHashMap<>(packFiles);
             try{
-                graphicalScenes=GraphicalBodyCompiler.install(resources,stagedScenes,notices,vanillaAssets,learnedScenes);
+                graphicalScenes=GraphicalBodyCompiler.install(resources,stagedScenes,notices,vanillaAssets);
                 if(graphicalScenes>0)packFiles.putAll(stagedScenes);
             }catch(IOException|RuntimeException failure){
                 notices.add("bitmap dialog scenes unavailable; retaining standard dialog UI: "+failure.getMessage());

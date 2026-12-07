@@ -46,6 +46,30 @@ class BackendConfigCheckTest {
         assertTrue(warn.isEmpty(), warn.toString());
     }
 
+    @Test void retiredDialogOptionsAreRemovedWithBackupAndOtherValuesPreserved() throws Exception {
+        String defaults = resource("/config.yml");
+        String old = defaults.replace("  normal-layout: false", "  normal-layout: true")
+                .replace("  graphical-body: false", "  graphical-body: true")
+                .replace("  trace: false", "  trace: true")
+                .replace("  normal-layout: true", "  normal-layout: true\n  enabled: true\n  extract-assets: true\n  learn-scenes: true\n  lab-enabled: true\n  local-note: keep")
+                .replace("  backups-to-keep: 3", "  backups-to-keep: 5");
+        Path file = root.resolve("config.yml");
+        Files.writeString(file, old);
+        var report = maintain(file);
+        assertTrue(report.written());
+        assertEquals(old, Files.readString(report.backup()));
+        var yaml = new YamlConfiguration();
+        yaml.loadFromString(Files.readString(file));
+        for (String key : List.of("enabled","extract-assets","learn-scenes","lab-enabled"))
+            assertFalse(yaml.contains("dialogs."+key));
+        assertTrue(yaml.getBoolean("dialogs.normal-layout"));
+        assertTrue(yaml.getBoolean("dialogs.graphical-body"));
+        assertTrue(yaml.getBoolean("dialogs.trace"));
+        assertEquals("keep", yaml.getString("dialogs.local-note"));
+        assertEquals(5, yaml.getInt("geyser.backups-to-keep"));
+        assertFalse(maintain(file).written());
+    }
+
     @Test void invalidValuesAreSetBackOneByOne() throws Exception {
         String defaults = resource("/config.yml");
         String broken = defaults.replace("  backups-to-keep: 3", "  backups-to-keep: 50")

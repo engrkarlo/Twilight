@@ -12,34 +12,34 @@ base {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
-    compileOnly("org.geysermc.geyser:api:2.11.2-SNAPSHOT")
+    compileOnly("org.geysermc.geyser:api:2.12.1-SNAPSHOT")
     // Item-display translation is not exposed by Geyser's public API yet.
     // Pin the adapter to a reviewed core build; never bundle Geyser classes.
-    compileOnly("org.geysermc.geyser:core:2.11.3-20260925.135253-13")
+    compileOnly("org.geysermc.geyser:core:2.12.1-20261207.030839-49")
     // Bukkit's YAML for the configuration checks.
     testImplementation("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT") { isTransitive = false }
-    testImplementation("org.geysermc.geyser:api:2.11.2-SNAPSHOT") { isTransitive = false }
+    testImplementation("org.geysermc.geyser:api:2.12.1-SNAPSHOT") { isTransitive = false }
     testRuntimeOnly("net.md-5:bungeecord-chat:1.20-R0.2-deprecated+build.19") { isTransitive = false }
     testImplementation("org.yaml:snakeyaml:2.2")
     testImplementation("com.google.guava:guava:33.3.1-jre") { isTransitive = false }
     // Title layout tests drive the reflective Adventure bridge with unrelocated components.
-    testImplementation("net.kyori:adventure-api:4.17.0")
-    testRuntimeOnly("net.kyori:adventure-text-minimessage:4.17.0") { isTransitive = false }
-    testRuntimeOnly("net.kyori:adventure-text-logger-slf4j:4.17.0") { isTransitive = false }
+    testImplementation("net.kyori:adventure-api:5.2.0")
+    testRuntimeOnly("net.kyori:adventure-text-minimessage:5.2.0") { isTransitive = false }
+    testRuntimeOnly("net.kyori:adventure-text-logger-slf4j:5.2.0") { isTransitive = false }
     testRuntimeOnly("org.slf4j:slf4j-api:2.0.9")
     testRuntimeOnly("org.apache.logging.log4j:log4j-api:2.17.1")
     // Text surface tests rewrite real protocol packets.
-    testImplementation("org.geysermc.mcprotocollib:protocol:26.2-20260824.124638-17") { isTransitive = false }
-    testImplementation("io.netty:netty-buffer:4.2.7.Final")
+    testImplementation("org.geysermc.mcprotocollib:protocol:26.3-4") { isTransitive = false }
+    testImplementation("io.netty:netty-buffer:4.2.20.Final")
     testImplementation("org.cloudburstmc:nbt:3.0.5.Final")
     // The Bedrock network layer is tested in a real Netty pipeline with Geyser's Bedrock packets.
     for (module in listOf("bedrock-connection", "bedrock-codec", "common")) {
-        testImplementation("org.cloudburstmc.protocol:$module:3.0.0.Beta13-20260917.001841-27") { isTransitive = false }
+        testImplementation("org.cloudburstmc.protocol:$module:3.0.0.Beta15-20261026.210753-2") { isTransitive = false }
     }
     testImplementation("org.cloudburstmc.math:api:2.0") { isTransitive = false }
     testImplementation("org.cloudburstmc.math:immutable:2.0") { isTransitive = false }
     testImplementation("it.unimi.dsi:fastutil:8.5.15")
-    testImplementation("io.netty:netty-transport:4.2.7.Final")
+    testImplementation("io.netty:netty-transport:4.2.20.Final")
 
     testImplementation(platform("org.junit:junit-bom:5.14.1"))
     testImplementation("org.junit.jupiter:junit-jupiter")

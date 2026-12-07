@@ -3,6 +3,8 @@ package com.siberanka.twilight.compiler;
 
 import com.google.gson.*;
 import com.siberanka.twilight.dialog.GraphicalBody;
+import com.siberanka.twilight.dialog.DialogGlyphCatalog;
+import com.siberanka.twilight.dialog.RuntimeGlyphLayout;
 import com.siberanka.twilight.source.ResourceIndex;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -16,7 +18,6 @@ import javax.imageio.ImageIO;
 final class GraphicalBodyCompiler {
     private static final int LIMIT=384, MAX_DIM=512;
     private static final long MAX_PIXELS=6_000_000;
-    private record Draw(String texture,int x,int y,int w,int h,int rgb) {}
     private record Scene(String key,int width,int height,byte[] png) {}
     private GraphicalBodyCompiler(){}
 
@@ -28,7 +29,8 @@ final class GraphicalBodyCompiler {
                        VanillaAssetCache vanilla) throws IOException {
         byte[] data=files.get(DialogCompiler.CATALOG_PATH), uiBytes=files.get(NormalDialogUi.PATH);
         if(data==null||uiBytes==null)return 0;
-        var fonts=JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("fonts");
+        var catalogJson=JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject();
+        var fonts=catalogJson.getAsJsonObject("fonts");
         var ui=JsonParser.parseString(new String(uiBytes,StandardCharsets.UTF_8)).getAsJsonObject();
         var candidates=new ArrayList<List<GraphicalBody.Run>>();
         // Prefer full-sized artwork first, then smaller bitmap glyphs. Limit scan and output.
@@ -80,6 +82,9 @@ final class GraphicalBodyCompiler {
         // It is used for mixed compositions, not for hundreds of ordinary-text scenes.
         try { addDefaultAscii(resources,vanilla,fonts,files); }
         catch(IOException|RuntimeException failure){notices.add("dialog default ASCII unavailable: "+failure.getMessage());}
+        // Persist the same metrics used by the static fallback for the runtime viewer.
+        files.put(DialogGlyphCatalog.PATH,BedrockPackCompiler.jsonBytes(catalogJson));
+        var catalog=DialogGlyphCatalog.parse(catalogJson,files::containsKey);
         var sourceCandidates=DialogSceneSources.collect(resources,translations,notices);
         candidates.addAll(0,sourceCandidates);
         candidates.addAll(singles);
@@ -94,7 +99,7 @@ final class GraphicalBodyCompiler {
             if(scenes.containsKey(key))continue;
             boolean source=sourceKeys.contains(key);
             if(source && (sourceCount>=64||sourcePixels>=2_500_000))continue;
-            Scene scene=compose(key,runs,fonts,files);
+            Scene scene=compose(key,runs,catalog,files);
             if(scene==null||pixels+(long)scene.width*scene.height>MAX_PIXELS)continue;
             long area=(long)scene.width*scene.height;
             if(source && sourcePixels+area>2_500_000)continue;
@@ -199,56 +204,19 @@ final class GraphicalBodyCompiler {
     }
 
     /** Coordinates in Java logical units; negative advances move the pen, not the canvas. */
-    private static Scene compose(String key,List<GraphicalBody.Run> runs,JsonObject fonts,Map<String,byte[]> files) throws IOException {
-        List<Draw> draws=new ArrayList<>();float pen=0;int baseline=0;
-        int minX=0,minY=0,maxX=0,maxY=0;
-        // Java centers each plain-message line by its measured advance, not the ink box.
-        // A line may draw well left or right of its pen through negative spacers.
-        var widths=new ArrayList<Float>();
-        float lineWidth=0;
-        for(var run:runs){
-            if(!fonts.has(run.font()))return null;
-            var font=fonts.getAsJsonObject(run.font());
-            for(int cp:run.text().codePoints().toArray()){
-                if(cp=='\n'){widths.add(lineWidth);lineWidth=0;continue;}
-                var glyph=font.getAsJsonObject(Integer.toString(cp));
-                if(glyph==null)return null;
-                lineWidth+=glyph.get("advance").getAsFloat();
-                if(!Float.isFinite(lineWidth)||Math.abs(lineWidth)>MAX_DIM*2)return null;
-            }
-        }
-        widths.add(lineWidth);
-        int line=0;
-        pen=-(int)Math.floor(widths.getFirst()/2);
-        for(var run:runs){
-            if(!fonts.has(run.font()))return null;
-            var font=fonts.getAsJsonObject(run.font());
-            for(int cp:run.text().codePoints().toArray()){
-                if(cp=='\n'){pen=-(int)Math.floor(widths.get(++line)/2);baseline+=9;if(baseline>MAX_DIM)return null;continue;}
-                var glyph=font.getAsJsonObject(Integer.toString(cp));
-                if(glyph==null)return null;
-                if(glyph.has("texture")){
-                    if(draws.size()>=128)return null;
-                    int w=glyph.get("width").getAsInt(),h=glyph.get("height").getAsInt();
-                    int x=Math.round(pen),y=baseline-glyph.get("ascent").getAsInt();
-                    draws.add(new Draw(glyph.get("texture").getAsString(),x,y,w,h,run.rgb()));
-                    minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x+w);maxY=Math.max(maxY,y+h);
-                    if(maxX-minX>MAX_DIM||maxY-minY>MAX_DIM)return null;
-                }
-                pen+=glyph.get("advance").getAsFloat();
-                if(!Float.isFinite(pen)||Math.abs(pen)>MAX_DIM*2)return null;
-            }
-        }
-        int w=maxX-minX,h=maxY-minY;
-        if(draws.isEmpty()||w<1||h<1||w>MAX_DIM||h>MAX_DIM)return null;
+    private static Scene compose(String key,List<GraphicalBody.Run> runs,DialogGlyphCatalog catalog,Map<String,byte[]> files) throws IOException {
+        var resolved=RuntimeGlyphLayout.layout(runs,catalog,MAX_DIM,128);
+        if(!resolved.supported())return null;
+        var layout=resolved.layout();
+        int w=layout.width(),h=layout.height();
         var result=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
         var graphics=result.createGraphics();
         try{
             graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            for(var draw:draws){
-                byte[] data=files.get(draw.texture+".png");if(data==null)return null;
+            for(var draw:layout.draws()){
+                byte[] data=files.get(draw.texture()+".png");if(data==null)return null;
                 var source=ImageIO.read(new ByteArrayInputStream(data));if(source==null)return null;
-                graphics.drawImage(tint(source,draw.rgb),draw.x-minX,draw.y-minY,draw.w,draw.h,null);
+                graphics.drawImage(tint(source,draw.rgb()),draw.x()-layout.minX(),draw.y()-layout.minY(),draw.width(),draw.height(),null);
             }
         }finally{graphics.dispose();}
         return new Scene(key,w,h,TextureSet.png(result));

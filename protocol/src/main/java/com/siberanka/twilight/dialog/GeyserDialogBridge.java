@@ -33,6 +33,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
             new Observer<>(ClientboundShowDialogConfigurationPacket.class);
     private final boolean normalLayout;
     private final java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource;
+    private volatile java.util.function.Function<GeyserSession,DialogGlyphCatalog> glyphSource=session->null;
     private volatile boolean closed;
 
     private GeyserDialogBridge(Object owner, boolean normalLayout,
@@ -53,6 +54,10 @@ public final class GeyserDialogBridge implements AutoCloseable {
             bridge.attach();
             return bridge;
         }catch(RuntimeException|LinkageError failure){bridge.close();throw failure;}
+    }
+    /** Stage 2: passive runtime layout verification; no changes to form responses. */
+    public GeyserDialogBridge withGlyphSource(java.util.function.Function<GeyserSession,DialogGlyphCatalog> source){
+        glyphSource=java.util.Objects.requireNonNull(source);return this;
     }
     private synchronized void attach(){
         if(closed)return;
@@ -114,6 +119,15 @@ public final class GeyserDialogBridge implements AutoCloseable {
                 key, session.locale()==null ? "en_us":session.locale());
         if (packet instanceof ClientboundShowDialogGamePacket show && !show.getDialog().isId()) {
             var original = show.getDialog().custom();
+            if(DialogTrace.enabled()){
+                // A layout failure cannot prevent the accepted form path from running.
+                try{
+                    var result=RuntimeDialogLayout.resolve(original,glyphSource.apply(session),translation);
+                    if(result.status()!=RuntimeDialogLayout.Status.NOT_GRAPHICAL && result.status()!=RuntimeDialogLayout.Status.NO_CATALOG)
+                        DialogTrace.log(session,"runtime glyph layout="+result.status()+(result.page()==null?"":
+                                " bodies="+result.page().bodies().size()+" draws="+result.page().drawCount()));
+                }catch(RuntimeException|LinkageError invalid){DialogTrace.log(session,"runtime glyph layout unavailable");}
+            }
             var marked = GraphicalBody.decorate(original,scenes,translation);
             if(DialogTrace.enabled()&&!scenes.isEmpty()){
                 Object title=marked.get("title");

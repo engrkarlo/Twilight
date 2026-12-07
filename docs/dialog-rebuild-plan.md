@@ -35,3 +35,5 @@ R4 accepted as the standard-dialog baseline; smooth close/reopen accepted as nat
 
 ## New staged continuation (Build #98 baseline)
 Stage 1: restore #98 source, remove #99 ordered registration guesswork and temporary scene learning; keep R4 and source-derived front covers, mixed-color resolution and reusable extracted glyphs. Preserve unrelated commands and settings. Stage 2: extract a transport-neutral runtime glyph layout model and pack-backed assets, test actual mixed interiors. Stage 3: investigate opt-in persistent virtual inventory transport with isolated UI, safe session ownership and fallback. Stage 4: preserve original Geyser/Java actions, close/clear lifecycle and prevent stale responses. Stage 5: clickable regions and live cookbook regressions, then lectern conflicts. No claim of a completed persistent viewer until real client validation.
+
+Stage 2 implements the shared catalog and ordered runtime draw model, stores ASCII metrics in the pack, and adds passive per-session inline-layout diagnostics. Stage 3 remains the new viewer transport; Stage 4 owns action execution. Do not confuse READY layout diagnostics with client rendering.

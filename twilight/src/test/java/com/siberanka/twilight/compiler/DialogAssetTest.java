@@ -141,6 +141,11 @@ class DialogAssetTest {
             if(scene.getRGB(x,y)==0xff7b613a)tinted=true;
         assertTrue(tinted);
         assertTrue(notices.stream().anyMatch(n->n.contains("dialog source candidates")));
+        var catalog=com.siberanka.twilight.dialog.DialogGlyphCatalog.parse(
+                JsonParser.parseString(new String(files.get(DialogCompiler.CATALOG_PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject(),
+                files::containsKey);
+        assertNotNull(catalog.glyph("minecraft:default",'A'));
+        assertTrue(com.siberanka.twilight.dialog.RuntimeGlyphLayout.layout(runs,catalog).supported());
     }
 
     @Test void sourceTrailingCommaRemovalPreservesQuotedContent(){

@@ -75,6 +75,19 @@ public final class LivePacks implements AutoCloseable {
         private volatile GeyserTextLayoutBridge.Layout layout;
         private volatile boolean layoutRead;
         private volatile java.util.Set<String> dialogScenes;
+        private volatile com.siberanka.twilight.dialog.DialogGlyphCatalog dialogGlyphs;
+        private volatile boolean dialogGlyphsRead;
+
+        com.siberanka.twilight.dialog.DialogGlyphCatalog dialogGlyphs(){
+            if(!dialogGlyphsRead)synchronized(this){
+                if(!dialogGlyphsRead){
+                    try{dialogGlyphs=com.siberanka.twilight.dialog.DialogGlyphCatalog.read(file);}
+                    catch(IOException|RuntimeException invalid){dialogGlyphs=null;}
+                    dialogGlyphsRead=true;
+                }
+            }
+            return dialogGlyphs;
+        }
 
         java.util.Set<String> dialogScenes() {
             var cached=dialogScenes;
@@ -229,6 +242,12 @@ public final class LivePacks implements AutoCloseable {
     public java.util.Set<String> dialogScenes(GeyserConnection session){
         Snapshot offered=sessions.get(session);
         return offered==null?java.util.Set.of():offered.dialogScenes();
+    }
+
+    /** Runtime metrics only from the archive offered to this connection. */
+    public com.siberanka.twilight.dialog.DialogGlyphCatalog dialogGlyphs(GeyserConnection session){
+        Snapshot offered=sessions.get(session);
+        return offered==null?null:offered.dialogGlyphs();
     }
 
     /** The text layout of the pack each session loaded. */

@@ -787,7 +787,8 @@ public final class BedrockPackCompiler {
             Map<String,byte[]> stagedScenes=new java.util.LinkedHashMap<>(packFiles);
             try{
                 graphicalScenes=GraphicalBodyCompiler.install(resources,stagedScenes,notices,vanillaAssets);
-                if(graphicalScenes>0)packFiles.putAll(stagedScenes);
+                // Runtime glyph metrics are useful even if no static scene matches.
+                packFiles.putAll(stagedScenes);
             }catch(IOException|RuntimeException failure){
                 notices.add("bitmap dialog scenes unavailable; retaining standard dialog UI: "+failure.getMessage());
             }

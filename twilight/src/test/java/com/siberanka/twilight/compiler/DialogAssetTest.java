@@ -109,6 +109,41 @@ class DialogAssetTest {
         assertTrue(com.siberanka.twilight.dialog.GraphicalBody.read(zip).contains(key));
     }
 
+    @Test void sourceTemplatesResolveLiteralMacroStatesAndCenteredLayers() throws Exception {
+        Path source=root.resolve("source-scenes");
+        Path font=source.resolve("assets/demo/font/book.json"),texture=source.resolve("assets/demo/textures/book.png");
+        Path lang=source.resolve("assets/demo/lang/en_us.json"),fn=source.resolve("data/demo/function/book.mcfunction");
+        for(Path path:List.of(font,texture,lang,fn))Files.createDirectories(path.getParent());
+        Files.writeString(font,"""
+            {"providers":[{"type":"bitmap","file":"demo:book.png","height":24,"ascent":24,"chars":["AB"]},
+              {"type":"space","advances":{"X":-25}}]}
+            """);
+        var image=new BufferedImage(48,24,BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(23,23,0xffff0000);image.setRGB(24,0,0xff00ff00);
+        ImageIO.write(image,"png",texture.toFile());
+        Files.writeString(lang,"""
+            {"demo.template":"AX%1$s","demo.tab.idle":"B","demo.tab.active":"A"}
+            """);
+        Files.writeString(fn,"""
+            data merge storage demo:tmp {state:"idle"}
+            data modify storage demo:tmp state set value "active"
+            $dialog show @s {type:"multi_action",title:"Book",body:[{type:"plain_message",contents:[{translate:"demo.template",font:"demo:book",with:[{translate:demo.tab.$(state)}]}]}]}
+            """);
+        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        Map<String,byte[]> files=new LinkedHashMap<>();List<String> notices=new ArrayList<>();
+        NormalDialogUi.install(files);
+        try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
+            assertEquals(2,DialogCompiler.compile(index,files,notices));
+            assertTrue(GraphicalBodyCompiler.install(index,files,notices)>=4);
+        }
+        for(String text:List.of("AXB","AXA")){
+            String key=com.siberanka.twilight.dialog.GraphicalBody.key(List.of(
+                    new com.siberanka.twilight.dialog.GraphicalBody.Run("demo:book",text)));
+            assertTrue(files.containsKey("textures/twilight/dialog_scene/"+key+".png"),text);
+        }
+        assertTrue(notices.stream().anyMatch(n->n.contains("dialog source candidates")));
+    }
+
     @Test void stabilizesPlateRimWithoutMovingUvOrSolidGeometry(){
         var rim=JsonParser.parseString("""
             {"origin":[-6,1,-6],"size":[12,0,12],"pivot":[-1,1,1],"rotation":[0,0,0],

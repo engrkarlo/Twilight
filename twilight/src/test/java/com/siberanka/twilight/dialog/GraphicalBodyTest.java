@@ -21,6 +21,32 @@ class GraphicalBodyTest {
         assertTrue(GraphicalBody.resolve(clicked,dictionary::get).isEmpty());
     }
 
+    @Test void sourceArtworkPreservesClickCommandAndOriginalButtonsWithEmptySpacer() {
+        var tooltip=NbtMap.builder().putString("action","show_text")
+                .putCompound("value",NbtMap.builder().putString("text","Next page").build()).build();
+        var click=NbtMap.builder().putString("action","run_command").putString("command","trigger page set 2").build();
+        var content=NbtMap.builder().putString("font","demo:book").putString("text","A")
+                .putCompound("hover_event",tooltip).putCompound("click_event",click).build();
+        var body=NbtMap.builder().putString("type","plain_message").putCompound("contents",content).build();
+        var spacer=NbtMap.builder().putString("type","plain_message").putInt("width",1)
+                .putString("contents","").build();
+        var done=NbtMap.builder().putString("label","Done").build();
+        var dialog=NbtMap.builder().putString("type","multi_action").putString("title","Book")
+                .putString("after_action","none").putList("body",NbtType.COMPOUND,List.of(body,spacer))
+                .putList("actions",NbtType.COMPOUND,List.of(done)).build();
+        String key=GraphicalBody.key(List.of(new GraphicalBody.Run("demo:book","A")));
+        var result=GraphicalBody.decorate(dialog,Set.of(key),k->null);
+        var actions=result.getList("actions",NbtType.COMPOUND);
+        assertEquals(2,actions.size());assertEquals(done,actions.getFirst());
+        assertEquals("Next page",actions.getLast().getString("label"));
+        assertEquals("trigger page set 2",actions.getLast().getCompound("action").getString("command"));
+        assertEquals("none",result.getString("after_action"));
+        assertEquals(1,result.getList("body",NbtType.COMPOUND).size());
+        assertEquals(1,dialog.getList("actions",NbtType.COMPOUND).size());
+        var unsupported=dialog.toBuilder().putString("after_action","close").build();
+        assertSame(unsupported,GraphicalBody.decorate(unsupported,Set.of(key),k->null));
+    }
+
     @Test void exactSceneMatchRetainsNativeActionAndUnsupportedContentFallsBack() {
         var content=NbtMap.builder().putString("font","demo:book").putString("text","A").build();
         var body=NbtMap.builder().putString("type","minecraft:plain_message").putCompound("contents",content).build();

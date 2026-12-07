@@ -41,6 +41,15 @@ final class GraphicalBodyCompiler {
         // Static pack translations can compose many bitmap glyphs and negative advances.
         // Argument-dependent scenes are not guessed or expanded combinatorially.
         int scanned=0;
+        var translations=new LinkedHashMap<String,String>();
+        // Compile literal/finite macro bodies before the small generic glyph candidates.
+        // Preserve the large individual glyphs used by the accepted 3A test.
+        var language=files.get("twilight/lang/en_us.json");
+        if(language!=null){
+            var root=JsonParser.parseString(new String(language,StandardCharsets.UTF_8)).getAsJsonObject();
+            for(var entry:root.entrySet())if(entry.getValue().isJsonPrimitive())
+                translations.put(entry.getKey(),entry.getValue().getAsString());
+        }
         for(String path:new TreeSet<>(resources.paths())){
             if(!path.matches("assets/[^/]+/lang/en_us\\.json")||++scanned>128)continue;
             var asset=resources.find(path).orElseThrow();
@@ -48,6 +57,8 @@ final class GraphicalBodyCompiler {
             String ns=path.split("/")[1]+":";
             try{
                 var lang=JsonParser.parseString(asset.readUtf8()).getAsJsonObject();
+                for(var entry:lang.entrySet())if(entry.getValue().isJsonPrimitive())
+                    translations.putIfAbsent(entry.getKey(),entry.getValue().getAsString());
                 for(var font:fonts.entrySet()){
                     if(!font.getKey().startsWith(ns))continue;
                     for(var entry:lang.entrySet()){
@@ -60,16 +71,26 @@ final class GraphicalBodyCompiler {
                 }
             }catch(RuntimeException ignored){notices.add("dialog scene language ignored: "+path);}
         }
+        var sourceCandidates=DialogSceneSources.collect(resources,translations,notices);
+        candidates.addAll(0,sourceCandidates);
         candidates.addAll(singles);
         Map<String,Scene> scenes=new LinkedHashMap<>();
-        long pixels=0;
+        long pixels=0,sourcePixels=0;
+        int sourceCount=0;
+        var sourceKeys=new HashSet<String>();
+        for(var run:sourceCandidates)sourceKeys.add(GraphicalBody.key(run));
         for(var runs:candidates){
             if(scenes.size()>=LIMIT||pixels>=MAX_PIXELS)break;
             String key=GraphicalBody.key(runs);
             if(scenes.containsKey(key))continue;
+            boolean source=sourceKeys.contains(key);
+            if(source && (sourceCount>=64||sourcePixels>=2_500_000))continue;
             Scene scene=compose(key,runs,fonts,files);
             if(scene==null||pixels+(long)scene.width*scene.height>MAX_PIXELS)continue;
-            pixels+=(long)scene.width*scene.height;
+            long area=(long)scene.width*scene.height;
+            if(source && sourcePixels+area>2_500_000)continue;
+            pixels+=area;
+            if(source){sourcePixels+=area;sourceCount++;}
             scenes.put(key,scene);
         }
         if(scenes.isEmpty())return 0;
@@ -116,7 +137,7 @@ final class GraphicalBodyCompiler {
         var catalog=new JsonObject();catalog.addProperty("format",1);catalog.add("keys",keys);
         files.put(GraphicalBody.PATH,BedrockPackCompiler.jsonBytes(catalog));
         files.put(NormalDialogUi.PATH,BedrockPackCompiler.jsonBytes(ui));
-        notices.add("experimental bitmap dialog scenes: "+scenes.size());
+        notices.add("experimental bitmap dialog scenes: "+scenes.size()+" ("+sourceCount+" source-derived)");
         return scenes.size();
     }
     private static JsonArray visibility(String expression){
@@ -129,11 +150,29 @@ final class GraphicalBodyCompiler {
     private static Scene compose(String key,List<GraphicalBody.Run> runs,JsonObject fonts,Map<String,byte[]> files) throws IOException {
         List<Draw> draws=new ArrayList<>();float pen=0;int baseline=0;
         int minX=0,minY=0,maxX=0,maxY=0;
+        // Java centers each plain-message line by its measured advance, not the ink box.
+        // A line may draw well left or right of its pen through negative spacers.
+        var widths=new ArrayList<Float>();
+        float lineWidth=0;
         for(var run:runs){
             if(!fonts.has(run.font()))return null;
             var font=fonts.getAsJsonObject(run.font());
             for(int cp:run.text().codePoints().toArray()){
-                if(cp=='\n'){pen=0;baseline+=9;if(baseline>MAX_DIM)return null;continue;}
+                if(cp=='\n'){widths.add(lineWidth);lineWidth=0;continue;}
+                var glyph=font.getAsJsonObject(Integer.toString(cp));
+                if(glyph==null)return null;
+                lineWidth+=glyph.get("advance").getAsFloat();
+                if(!Float.isFinite(lineWidth)||Math.abs(lineWidth)>MAX_DIM*2)return null;
+            }
+        }
+        widths.add(lineWidth);
+        int line=0;
+        pen=-(int)Math.floor(widths.getFirst()/2);
+        for(var run:runs){
+            if(!fonts.has(run.font()))return null;
+            var font=fonts.getAsJsonObject(run.font());
+            for(int cp:run.text().codePoints().toArray()){
+                if(cp=='\n'){pen=-(int)Math.floor(widths.get(++line)/2);baseline+=9;if(baseline>MAX_DIM)return null;continue;}
                 var glyph=font.getAsJsonObject(Integer.toString(cp));
                 if(glyph==null)return null;
                 if(glyph.has("texture")){

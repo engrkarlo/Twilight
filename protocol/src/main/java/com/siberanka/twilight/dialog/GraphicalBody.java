@@ -34,17 +34,32 @@ public final class GraphicalBody {
     }
 
     public static List<Run> resolve(Object component, Function<String,String> translations) {
-        var collector = new Collector(translations);
+        var result = collect(component,translations,false);
+        return result==null?List.of():result.runs();
+    }
+
+    public record Artwork(List<Run> runs, List<NbtMap> actions) {}
+
+    /** Used by the source compiler and inline runtime; commands come only from the real
+     * component. A tooltip becomes the action label, never a command supplied by the pack. */
+    public static Artwork resolveArtwork(Object component, Function<String,String> translations) {
+        return collect(component,translations,true);
+    }
+
+    private static Artwork collect(Object component, Function<String,String> translations,boolean events) {
+        var collector = new Collector(translations,events);
         try {
-            collector.visit(component, "minecraft:default", 0);
-            return List.copyOf(collector.runs);
-        } catch (IllegalArgumentException rejected) { return List.of(); }
+            collector.visit(component,"minecraft:default",0);
+            return new Artwork(List.copyOf(collector.runs),List.copyOf(collector.actions.values()));
+        } catch (IllegalArgumentException rejected) { return null; }
     }
     private static final class Collector {
         final Function<String,String> translations;
         final List<Run> runs = new ArrayList<>();
+        final Map<String,NbtMap> actions=new LinkedHashMap<>();
+        final boolean events;
         int nodes, chars;
-        Collector(Function<String,String> translations) { this.translations=translations; }
+        Collector(Function<String,String> translations,boolean events) { this.translations=translations;this.events=events; }
         void add(String font, String text) {
             if (text.isEmpty()) return;
             if ((chars += text.length()) > 2048 || text.indexOf('\u00a7') >= 0) throw new IllegalArgumentException("text budget");
@@ -68,7 +83,8 @@ public final class GraphicalBody {
             // Only white, unmodified, noninteractive bitmap text is supported by this renderer.
             for (String field : map.keySet()) {
                 if (!Set.of("text","translate","fallback","with","extra","font","color","shadow_color",
-                        "bold","italic","underlined","strikethrough","obfuscated","type").contains(field))
+                        "bold","italic","underlined","strikethrough","obfuscated","type").contains(field)
+                        && !(events && Set.of("click_event","hover_event").contains(field)))
                     throw new IllegalArgumentException("unsupported component field");
             }
             for (String style : List.of("bold","italic","underlined","strikethrough","obfuscated"))
@@ -77,6 +93,7 @@ public final class GraphicalBody {
                 throw new IllegalArgumentException("color");
             if (map.containsKey("shadow_color") && !(map.get("shadow_color") instanceof Number n && n.intValue()==0))
                 throw new IllegalArgumentException("shadow");
+            if(events) collectEvent(map);
             font=font(map,font);
             if (map.get("text") instanceof String literal) add(font,literal);
             else if (map.get("translate") instanceof String key) {
@@ -104,6 +121,42 @@ public final class GraphicalBody {
             } else throw new IllegalArgumentException("component content");
             if(map.get("extra") instanceof List<?> children)
                 for(Object child:children)visit(unwrap(child),font,depth+1);
+        }
+        void collectEvent(NbtMap map) {
+            Object label=null;
+            if(map.containsKey("hover_event")){
+                if(!(map.get("hover_event") instanceof NbtMap hover)
+                        || !Set.of("show_text","minecraft:show_text").contains(hover.getString("action")))
+                    throw new IllegalArgumentException("hover event");
+                label=hover.get("value");
+                if(label==null)label=hover.get("contents");
+                if(label==null)throw new IllegalArgumentException("missing hover text");
+            }
+            if(!map.containsKey("click_event"))return;
+            if(!(map.get("click_event") instanceof NbtMap click)
+                    || !Set.of("run_command","minecraft:run_command").contains(click.getString("action")))
+                throw new IllegalArgumentException("click event");
+            String command=click.getString("command");
+            if(command.isBlank()||command.length()>2048||command.indexOf('\n')>=0||command.indexOf('\r')>=0)
+                throw new IllegalArgumentException("click command");
+            if(actions.containsKey(command))return;
+            if(actions.size()>=16)throw new IllegalArgumentException("click budget");
+            // Only preserve a simple literal or translation as a visible label. Never allow
+            // a tooltip to introduce a new action, layout marker, or custom font.
+            String caption="Action "+(actions.size()+1);
+            if(label instanceof String text && !text.isBlank())caption=text;
+            else if(label instanceof NbtMap text) {
+                if(text.get("text") instanceof String literal && !literal.isBlank())caption=literal;
+                else if(text.get("translate") instanceof String key) {
+                    String translated=translations.apply(key);
+                    if(translated!=null&&!translated.isBlank())caption=translated;
+                }
+            }
+            if(caption.length()>128||caption.contains("[tw:")||caption.indexOf('\u00a7')>=0)
+                caption="Action "+(actions.size()+1);
+            actions.put(command,NbtMap.builder().putString("label",caption)
+                    .putCompound("action",NbtMap.builder().putString("type","minecraft:run_command")
+                            .putString("command",command).build()).build());
         }
         Object unwrap(Object v) { return v instanceof NbtMap m && m.size()==1 && m.containsKey("") ? m.get(""):v; }
         String font(NbtMap map,String inherited) {
@@ -138,17 +191,34 @@ public final class GraphicalBody {
     static NbtMap decorate(NbtMap original, Set<String> scenes, Function<String,String> translations) {
         if(scenes.isEmpty()||!original.getList("inputs",NbtType.COMPOUND).isEmpty())return NormalDialog.decorate(original);
         Object raw=original.get("body");
-        NbtMap body;
-        if(raw instanceof NbtMap map)body=map;
-        else if(raw instanceof List<?> list && list.size()==1 && list.getFirst() instanceof NbtMap map)body=map;
-        else return NormalDialog.decorate(original);
-        if(!Set.of("plain_message","minecraft:plain_message").contains(body.getString("type")))return NormalDialog.decorate(original);
-        List<Run> runs=resolve(body.get("contents"),translations);
-        if(runs.isEmpty())return NormalDialog.decorate(original);
-        String key=key(runs);
+        List<?> bodies=raw instanceof NbtMap map?List.of(map):raw instanceof List<?> list?list:List.of();
+        if(bodies.size()>16)return NormalDialog.decorate(original);
+        NbtMap body=null;
+        Artwork artwork=null;
+        for(Object part:bodies){
+            if(!(part instanceof NbtMap map)||!Set.of("plain_message","minecraft:plain_message").contains(map.getString("type")))
+                return NormalDialog.decorate(original);
+            if(explicitEmpty(map.get("contents")))continue; // Java packs add a zero-width spacer body.
+            if(body!=null)return NormalDialog.decorate(original); // multiple nonempty bodies need a new layout transport
+            body=map;
+            artwork=resolveArtwork(map.get("contents"),translations);
+        }
+        if(body==null||artwork==null||artwork.runs().isEmpty())return NormalDialog.decorate(original);
+        String key=key(artwork.runs());
         if(!scenes.contains(key))return NormalDialog.decorate(original);
         var replacement=body.toBuilder().putString("contents",PREFIX+key+"]").build();
         var copy=original.toBuilder();
+        // A graphical composition can expose existing Java click commands as additional
+        // native action buttons, but only for non-closing multi-action dialogs.
+        if(!artwork.actions().isEmpty()){
+            if(!Set.of("multi_action","minecraft:multi_action").contains(original.getString("type"))
+                    || !"none".equals(original.getString("after_action")))
+                return NormalDialog.decorate(original);
+            var buttons=new ArrayList<>(original.getList("actions",NbtType.COMPOUND));
+            if(buttons.size()+artwork.actions().size()>64)return NormalDialog.decorate(original);
+            buttons.addAll(artwork.actions());
+            copy.putList("actions",NbtType.COMPOUND,buttons);
+        }
         if(raw instanceof List<?>)copy.putList("body",NbtType.COMPOUND,List.of(replacement));
         else copy.putCompound("body",replacement);
         NbtMap modified=copy.build();
@@ -163,6 +233,16 @@ public final class GraphicalBody {
             tagged=map.toBuilder().putString("text",artMarker(map.getString("text"))).build();
         else return NormalDialog.decorate(original);
         var result=styled.toBuilder();result.put("title",tagged);return result.build();
+    }
+
+    private static boolean explicitEmpty(Object component){
+        if(component instanceof String text)return text.isEmpty();
+        if(component instanceof List<?> list)return list.stream().allMatch(GraphicalBody::explicitEmpty);
+        if(component instanceof NbtMap map){
+            if(map.size()==1 && map.containsKey(""))return explicitEmpty(map.get(""));
+            return map.size()==1 && map.get("text") instanceof String text && text.isEmpty();
+        }
+        return false;
     }
 
     public static String artMarker(String value){

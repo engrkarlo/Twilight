@@ -1,28 +1,22 @@
-# Dialog rebuild
-Phase 0: retire failed renderer, preserve offline extraction, native Geyser pass-through, clean pack deployment and existing config. CI and live regression gate.
-Phase 1: isolated native form baseline/test command.
-Phase 2: one original texture and working native button.
-Phase 3: multiple independent positioned controls, verify response indices.
-Phase 4: real cookbook prototype, navigation.
-Phase 5: dynamic content and state.
-Phase 6: original Java dialog bridge on proven renderer.
-Phase 7: universal standard datapack and plugin dialog translation.
-Phase 8: lifecycle, safety, caching and performance.
-Phase 9: compatibility, documentation, regression tests.
-Only proceed after live client verification of each milestone. No datapack-specific production hardcoding, client mods or Geyser fork required by the preferred approach. If rendering fails, isolate alternatives before expanding scope. Preserve existing conversions and config. Keep PR #2 on feat/dialog-support; no merge until validated.
+# Java-dialog-first rebuild
 
-P0 CI #73 passed; live verification remains unrecorded. P1 native control and P2 static artwork fixture are implemented in the opt-in [dialog lab](../dialog-lab/README.md); live client gate remains mandatory before P3.
+## Reset baseline
 
-Build #74 live log: native, icon and texture calls all hit Cumulus loader constraint violation before sending. Runtime form access now resolves API-owned classes; P1/P2 remain unverified on client. No P3 work.
+The Phase 1–5 laboratory is retired from the active source tree at the user's request (December 7, 2026). The previous Phase 0 cleanup commit 208189d is the code baseline. The old experiments remain in Git history; 9f963495c7847a79648d3d97926c51abf8cea435 is the last lab commit. No force push or merge. Existing production conversions, optional offline dialog asset extraction and read-only Geyser/Bedrock packet tracing remain intact. No new renderer or production dialog interception is enabled.
 
-Build #75 passed CI and P1/P2 live: native, icon and texture each returned index 0; both artwork tests visible per user. P3 fixed indexed controls and native comparison fixture added, client verification required. P0 full unrelated-content regression remains outstanding. No P4 work.
+Deployment: remove all dialog-lab-p*.zip/.mcpack copies from Geyser's packs directory manually, preserve other packs, replace the JAR, rebuild the clean Twilight pack if necessary, restart Geyser/server and reconnect. Existing configuration can remain; dialogs.lab-enabled is obsolete and ignored. The old /twilight dialogtest command no longer exists. Verify ordinary forms, registered and inline Java dialogs as handled by stock Geyser, ordinary written books and unrelated content. Full live regression is pending.
 
-P3 r1 live: positions, background, native indices and cancellation work; graphical clicks all index 0 and icons hidden. P3 r2 changes only the resource pack: direct indexed click controls and explicit art in each button state. No new server protocol or translator changes. Client verification pending.
+## New goal
 
-P3 r2 accepted live: user reported 0–6 graphical and fallback; latest (10).log 15 selections and clean close, all four recipe sprites visible. Preserve exact reference commit 2d56ae6 and archive SHA-256 b5fd44fe9e55ce456667d301c7adef6708a2da047625cd93d33e50d65d568db2. P4 isolated two-page prototype with eight details, Back/Done, framed diagnostic and experimental frameless mode; live gate pending. No Phase 5 work or real recipe data translation. Full P0 unrelated regression still outstanding.
+Start from actual standard Java dialogs (registered and inline) rather than hand-authored Bedrock cookbook layouts. The visual target is the Novaic BedrockGen demonstration: original Java-style controls, columns, title, scroll area, transparent surroundings and original Crop & Kettle font artwork. The demonstration is evidence of appearance only, not proof of its private implementation, arbitrary action support or persistent UI. No BedrockGen code is included. KaizerHUD Studio is a reference for native JSON UI factory routing and collection-generated controls; its GPL-3.0 source must not be copied without license review. Keep stock Geyser/Floodgate compatibility, no mandatory client mods or fork, no datapack-specific production rules.
 
-P4 r1 live: layout, bookframe and controls/navigation work per user; native panel overlaps frameless book. P4 r2 replaces only native long_form definition and visibility filter; preserves all scenes, buttons and artwork, no Java changes. Visual suppression still requires client test. P5 not started.
+## New sequence (proposed, no implementation in this reset)
 
-P4 r2 accepted live Dec 7, user confirmed all buttons and screenshot shows no native overlap. P5 isolated runtime-bound lab screens implemented; client verification pending, no P6. P0 full regression still pending.
+1. Audit the actual Java dialog protocol and Geyser's native translator against the pinned and deployed versions: registry IDs, inline definitions, types, body, inputs, action payloads, close/escape, chaining, localization and lifecycle. Use real Java dialog commands or plugin fixtures; do not introduce an independent fake cookbook.
+2. Implement a transport-neutral normalized dialog model and tests using real protocol structures. Preserve original server action semantics and player authority. Establish native fallback for unsupported content and verify ordinary dialogs with actual responses.
+3. Build a minimal Java-style graphical renderer for real notice, confirmation and multi-action dialogs, including columns, widths, text, title and scroll behavior. Evaluate one exclusive form router and native collection generation rather than competing factories. Live-test native form compatibility. Keep graphical UI opt-in until proven.
+4. Extend general component layout and original resource-pack font handling: nested translations, font inheritance, bitmap providers, advances/ascent, spacing, sprites and interactive components. Test actual Crop & Kettle and Stellarity when available; no namespace-specific production branches.
+5. Support real input/response semantics, close behavior, chained dialogs, registered dialogs and larger grids. Investigate written-book/virtual lectern conflict with actual packet and item-use-statistic evidence; preserve ordinary books and lecterns.
+6. Hardening, pack coexistence, version compatibility, caching, performance and regression tests. Client-side navigation is useful only for preloaded local data; server-authoritative changes must not be skipped. Persistent server-reactive UI is a separate unproven capability; do not promise it from SimpleForm.
 
-P5 r1 live gate failed: button interactions work, native overlay recurs in P4/P5; navigation still closes/reopens SimpleForm. P5 r2 pack-only visibility regression candidate (same P4 r2 subtraction technique), live gate pending. Separate persistent in-place UI transport experiment required before claiming seamless page changes; no Phase 6. Do not modify global animations or production conversion as a shortcut.
+Keep PR #2 on feat/dialog-support. Require explicit live evidence for each new milestone. Do not claim universal or pixel-perfect conversion until demonstrated. The previous Phase 1–5 roadmap is superseded.

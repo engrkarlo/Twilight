@@ -1,6 +1,6 @@
-# Java dialog rebuild — Phase 0
+# Java dialog rebuild — clean baseline
 
-The previous experimental graphical renderer failed live client tests and has been retired. Stock Geyser receives the original Java dialog, registry, book and close packets. No title marker, form override, action rewriting, suppression, deferral or form replay remains. Graphical cookbooks are **not** supported in this baseline.
+The previous experimental graphical renderer and the subsequent Phase 1–5 laboratory have been retired. The new [Java-dialog-first plan](dialog-rebuild-plan.md) supersedes the laboratory roadmap. Remove old dialog-lab packs manually from Geyser's packs directory; they are not part of the generated production pack. Stock Geyser receives the original Java dialog, registry, book and close packets. No title marker, form override, action rewriting, suppression, deferral or form replay remains. Graphical cookbooks are **not** supported in this baseline.
 
 - Existing `dialogs.enabled` is ignored; config maintenance adds `dialogs.extract-assets: false` without changing other settings. Optional offline glyph/sprite extraction is retained, without a UI override or runtime catalog.
 - Run `/twilight convert` if automatic startup conversion is disabled. After the clean pack deploys, restart Geyser/server and reconnect before testing. Check for old pack copies or client UI packs if native forms are still broken.

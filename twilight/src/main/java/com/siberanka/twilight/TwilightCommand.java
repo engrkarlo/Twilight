@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 
 final class TwilightCommand implements CommandExecutor, TabCompleter {
-    private static final List<String> SUBCOMMANDS = List.of("status", "scan", "convert", "build", "deploy", "rollback", "reload", "menus", "network", "diagnose", "dialogtest");
+    private static final List<String> SUBCOMMANDS = List.of("status", "scan", "convert", "build", "deploy", "rollback", "reload", "menus", "network", "diagnose");
     private final TwilightPlugin plugin;
 
     TwilightCommand(TwilightPlugin plugin) {
@@ -36,10 +36,9 @@ final class TwilightCommand implements CommandExecutor, TabCompleter {
             }
             case "reload" -> plugin.reloadTwilight(sender);
             case "network" -> plugin.network(sender);
-            case "dialogtest" -> plugin.dialogTest(sender, arguments.length > 1 ? arguments[1].toLowerCase(Locale.ROOT) : "status");
             case "diagnose", "doctor" -> plugin.diagnose(sender);
             case "menus" -> plugin.menus(sender, arguments.length > 1 && arguments[1].equalsIgnoreCase("reset"));
-            default -> plugin.send(sender, "Usage: /twilight <status|scan|convert|deploy|rollback|reload|menus|network|diagnose|dialogtest>");
+            default -> plugin.send(sender, "Usage: /twilight <status|scan|convert|deploy|rollback|reload|menus|network|diagnose>");
         }
         return true;
     }
@@ -47,10 +46,6 @@ final class TwilightCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
                                       @NotNull String alias, @NotNull String[] arguments) {
-        if (arguments.length == 2 && arguments[0].equalsIgnoreCase("dialogtest")) {
-            String prefix=arguments[1].toLowerCase(Locale.ROOT);
-            return List.of("native","icon","texture","layout","indices","book","bookframe","dynamic","dynamicalt","dynamicempty","dynamicframe","dynamicnative","status").stream().filter(v->v.startsWith(prefix)).toList();
-        }
         if (arguments.length == 2 && arguments[0].equalsIgnoreCase("menus")) {
             return "reset".startsWith(arguments[1].toLowerCase(Locale.ROOT)) ? List.of("reset") : List.of();
         }

@@ -746,8 +746,6 @@ public final class TwilightPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        com.siberanka.twilight.dialog.CookbookLab.cancelAll();
-        com.siberanka.twilight.dialog.DynamicLab.cancelAll();
         if (updates != null) updates.close();
         if (entityModels != null) entityModels.close();
         if (entityModelBridge != null) entityModelBridge.close();
@@ -1414,49 +1412,6 @@ public final class TwilightPlugin extends JavaPlugin {
         } catch (IllegalArgumentException invalid) {
             getLogger().severe(invalid.getMessage() + "; the previous bedrock-network settings stay.");
             return false;
-        }
-    }
-
-    /** Developer lab is independent of the production dialog bridge and pack compiler. */
-    void dialogTest(CommandSender sender, String test) {
-        boolean enabled=getConfig().getBoolean("dialogs.lab-enabled",false);
-        if ("status".equals(test)) {
-            send(sender,"Dialog Lab P5 r1: "+(enabled?"enabled":"disabled")+"; production Java dialogs are unchanged.");
-            try{
-                var packs=deployment.resolveGeyserDirectory().resolve("packs");
-                var present=com.siberanka.twilight.dialog.LabPackSelection.present(packs);
-                if(present.isEmpty())send(sender,"Lab pack missing: install one supported lab ZIP in "+packs+" and restart.");
-                if(present.size()>1)send(sender,"Install only one lab pack; P5 includes P4 r2 and earlier fixtures.");
-                for(var pack:present)send(sender,com.siberanka.twilight.dialog.DialogLab.packStatus(pack));
-            }catch(java.io.IOException | RuntimeException | LinkageError e){send(sender,"Lab pack status unavailable: "+e.getMessage());}
-            return;
-        }
-        if(!enabled){send(sender,"Enable dialogs.lab-enabled in config.yml and restart or /twilight reload.");return;}
-        if(!(sender instanceof org.bukkit.entity.Player player)){send(sender,"Run this test in-game on Bedrock.");return;}
-        if(getServer().getPluginManager().getPlugin("Geyser-Spigot")==null){send(sender,"The lab requires local Geyser-Spigot.");return;}
-        try{
-            com.siberanka.twilight.dialog.CookbookLab.cancel(player.getUniqueId());
-            com.siberanka.twilight.dialog.DynamicLab.cancel(player.getUniqueId());
-            String error;
-            if(java.util.Set.of("dynamic","dynamicalt","dynamicempty","dynamicframe","dynamicnative").contains(test)){
-                if(!test.equals("dynamicnative")){
-                    var present=com.siberanka.twilight.dialog.LabPackSelection.present(deployment.resolveGeyserDirectory().resolve("packs"));
-                    if(present.size()!=1||!com.siberanka.twilight.dialog.LabPackSelection.supports(present.getFirst(),5)){
-                        send(sender,"Install only dialog-lab-p5.zip and restart before graphical P5 testing.");return;
-                    }
-                }
-                error=com.siberanka.twilight.dialog.DynamicLab.start(this,player.getUniqueId(),test);
-            }else if(test.equals("book")||test.equals("bookframe")){
-                var present=com.siberanka.twilight.dialog.LabPackSelection.present(deployment.resolveGeyserDirectory().resolve("packs"));
-                if(present.size()!=1||!com.siberanka.twilight.dialog.LabPackSelection.supports(present.getFirst(),4)){
-                    send(sender,"Install only dialog-lab-p4.zip, dialog-lab-p4-r2.zip or dialog-lab-p5.zip and restart.");return;
-                }
-                error=com.siberanka.twilight.dialog.CookbookLab.start(this,player.getUniqueId(),test.equals("bookframe"));
-            }else error=com.siberanka.twilight.dialog.DialogLab.open(player.getUniqueId(),test,getLogger());
-            if(error!=null)send(sender,error);
-        }catch(java.io.IOException|RuntimeException|LinkageError failure){
-            getLogger().log(Level.WARNING,"Dialog Lab request failed",failure);
-            send(sender,"Dialog Lab request failed; see console.");
         }
     }
 

@@ -66,6 +66,47 @@ class DialogAssetTest {
         assertEquals(2,glyphs.getAsJsonObject("66").get("advance").getAsInt());
     }
 
+    @Test void graphicalScenesKeepR4ActionsAndCompositeNegativeAdvances() throws Exception {
+        Path source=root.resolve("scene"),font=source.resolve("assets/demo/font/book.json"),
+                texture=source.resolve("assets/demo/textures/book.png"),
+                lang=source.resolve("assets/demo/lang/en_us.json");
+        Files.createDirectories(font.getParent());Files.createDirectories(texture.getParent());
+        Files.createDirectories(lang.getParent());
+        Files.writeString(font,"""
+            {"providers":[{"type":"bitmap","file":"demo:book.png","height":24,"ascent":24,"chars":["AB"]},
+             {"type":"space","advances":{"X":-25}}]}
+            """);
+        Files.writeString(lang,"{\"demo.overlay\":\"AXB\"}");
+        var image=new BufferedImage(48,24,BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(23,23,0xffff0000);image.setRGB(24,0,0xff00ff00);
+        ImageIO.write(image,"png",texture.toFile());
+        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        Map<String,byte[]> files=new LinkedHashMap<>();List<String> notices=new ArrayList<>();
+        NormalDialogUi.install(files);
+        var before=JsonParser.parseString(new String(files.get(NormalDialogUi.PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
+            assertEquals(2,DialogCompiler.compile(index,files,notices));
+            assertEquals(3,GraphicalBodyCompiler.install(index,files,notices));
+        }
+        String key=com.siberanka.twilight.dialog.GraphicalBody.key(List.of(
+                new com.siberanka.twilight.dialog.GraphicalBody.Run("demo:book","AXB")));
+        var scene=ImageIO.read(new java.io.ByteArrayInputStream(files.get("textures/twilight/dialog_scene/"+key+".png")));
+        assertEquals(24,scene.getWidth());assertEquals(24,scene.getHeight());
+        assertEquals(0xffff0000,scene.getRGB(23,23));assertEquals(0xff00ff00,scene.getRGB(0,0));
+        var after=JsonParser.parseString(new String(files.get(NormalDialogUi.PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        assertEquals(before.get("tw_cell"),after.get("tw_cell"));
+        assertEquals(before.get("tw_exit_2"),after.get("tw_exit_2"));
+        assertEquals(before.get("tw_inputs"),after.get("tw_inputs"));
+        assertTrue(after.getAsJsonObject("tw_grid_2_page").toString().contains("tw_graphic_body"));
+        assertTrue(after.getAsJsonObject("tw_graphic_body").toString().contains(key));
+        Path zip=root.resolve("scenes.zip");
+        try(var out=new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))){
+            out.putNextEntry(new java.util.zip.ZipEntry(com.siberanka.twilight.dialog.GraphicalBody.PATH));
+            out.write(files.get(com.siberanka.twilight.dialog.GraphicalBody.PATH));out.closeEntry();
+        }
+        assertTrue(com.siberanka.twilight.dialog.GraphicalBody.read(zip).contains(key));
+    }
+
     @Test void stabilizesPlateRimWithoutMovingUvOrSolidGeometry(){
         var rim=JsonParser.parseString("""
             {"origin":[-6,1,-6],"size":[12,0,12],"pivot":[-1,1,1],"rotation":[0,0,0],

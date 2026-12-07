@@ -95,3 +95,11 @@ Live #103 reported 99-character internal scene paths and a generic viewer reject
 
 ## Stage 3A revision 3 — shared Bedrock transaction hook
 The #104 live trace reports HOOK_MISSING with holder=none, form=false, closing=false and pending=-1. Twilight's ModelInteractions installs an opaque wrapper for the same InventoryTransactionPacket on SessionJoin, which can hide the viewer safety guard and cause the chain check to fail. Both wrappers now expose their downstream through TranslatorChain.Link, and the model registration recognizes itself anywhere in the chain. The viewer rechecks on join and immediately before opening; a replaced registry receives a fresh immutable wrapper rather than repointing an old delegate, avoiding cycles even with opaque wrappers. The guard is retained until owned diagnostic inventories close on their session loops. Normal transactions still reach the original translator. The trace includes the registry head class and hook presence. No pack changes or config changes in this revision. Actual server wrapper order still needs live verification.
+
+## Server-driven page turns on Geyser-Spigot
+
+With `dialogs.normal-layout` and `dialogs.graphical-body` enabled, rebuild and deploy the generated pack and reconnect. The conversion report records `dialog_live_pages`. The default `dialogs.live-pages: true` enables the viewer for players offered that pack.
+
+For an inline, input-free multi-action dialog with one graphical body, Escape enabled, no exit action and `after_action: none`, Twilight resolves the actual Java text and displays its bitmap layers in a read-only inventory. Navigation buttons below the artwork use Geyser's original command and custom-action handlers. The datapack supplies the next page after evaluating the player's trigger, score or storage. A compatible response replaces the contents of the open inventory. Command confirmations can temporarily open a separate screen.
+
+Test with `/function cnk:cookbook/open` and `/function cnk:distiller_book/open`. With tracing enabled, look for `live page container opened` followed by `live page updated in the existing container`. Missing assets, unsupported dialog structures, or pages exceeding 192 draws or 29 actions use the existing rendering paths. The gallery command remains available for diagnosing the pack independently.

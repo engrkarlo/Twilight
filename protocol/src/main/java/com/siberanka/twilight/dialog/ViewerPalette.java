@@ -24,24 +24,11 @@ public final class ViewerPalette {
         this.textures=List.copyOf(textures);
     }
     public List<String> textures(){return textures;}
-    /** Zero means empty. 1 is intentionally unused: Bedrock hides a single-item count. */
-    public int count(String texture){int i=textures.indexOf(texture);return i<0?0:i+2;}
     public int[] frame(int phase){
         int[] result=new int[SLOTS];
         int n=Math.min(18,textures.size());
         for(int i=0;i<n;i++)result[i]=2+Math.floorMod(i+phase,textures.size());
         return result;
-    }
-    /** Future callers can carry complete supported draw lists without silently dropping layers. */
-    public Optional<int[]> frame(List<RuntimeGlyphLayout.Draw> draws){
-        if(draws.isEmpty()||draws.size()>SLOTS)return Optional.empty();
-        int[] result=new int[SLOTS];
-        for(int i=0;i<draws.size();i++){
-            int count=count(draws.get(i).texture());
-            if(count==0)return Optional.empty();
-            result[i]=count;
-        }
-        return Optional.of(result);
     }
     public JsonObject json(){
         var root=new JsonObject();root.addProperty("format",1);

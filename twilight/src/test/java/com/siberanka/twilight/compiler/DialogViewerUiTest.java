@@ -29,7 +29,5 @@ class DialogViewerUiTest {
         assertArrayEquals(new byte[]{2},files.get(ViewerPalette.TEXTURES+"3.png"));
         var palette=new ViewerPalette(List.of("textures/twilight/dialog/g0001","textures/twilight/dialog/g0002"));
         assertEquals(54,palette.frame(0).length);assertEquals(2,palette.frame(0)[0]);assertEquals(3,palette.frame(1)[0]);
-        assertTrue(palette.frame(List.of(new com.siberanka.twilight.dialog.RuntimeGlyphLayout.Draw("missing",65,0,0,1,1,0xffffff))).isEmpty());
-        assertFalse(palette.frame(List.of(new com.siberanka.twilight.dialog.RuntimeGlyphLayout.Draw("textures/twilight/dialog/g0001",65,0,0,1,1,0xffffff))).isEmpty());
     }
 }

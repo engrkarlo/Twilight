@@ -24,7 +24,7 @@ class NormalDialogTest {
                 .putCompound("exit_action", button).putBoolean("can_close_with_escape", false)
                 .putString("after_action", "wait_for_response").build();
         var result = NormalDialog.decorate(original);
-        assertEquals(DialogLayout.marker(3) + DialogLayout.EXIT + "Settings", result.getString("title"));
+        assertEquals(DialogLayout.exitMarker(3) + "Settings", result.getString("title"));
         assertEquals("Settings", result.getString("external_title"));
         assertEquals(original.get("actions"), result.get("actions"));
         assertEquals(action, result.getCompound("exit_action").getCompound("action"));
@@ -43,12 +43,12 @@ class NormalDialogTest {
                     .putString("external_title", "Link").putList("inputs", NbtType.COMPOUND, List.of(field)).build();
             var result = NormalDialog.decorate(src);
             var marked = result.getCompound("title");
-            assertEquals(DialogLayout.marker(type.equals("notice") ? 1 : 2), marked.getString("text"));
+            assertEquals(DialogLayout.inputMarker(), marked.getString("text"));
             assertEquals(List.of(title), marked.getList("extra", NbtType.COMPOUND));
             assertEquals(src.get("inputs"), result.get("inputs"));
             assertEquals("Link", result.getString("external_title"));
         }
-        assertTrue(NormalDialog.decorate(dialog("notice")).getString("title").contains(DialogLayout.FOOTER));
+        assertTrue(NormalDialog.decorate(dialog("notice")).getString("title").contains(DialogLayout.footerMarker(1)));
     }
 
     @Test void leavesGraphicalBodiesUnknownTypesAndUnsupportedLayoutsToGeyser() {

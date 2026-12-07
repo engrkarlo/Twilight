@@ -1,18 +1,19 @@
 /* Copyright (c) 2026 siberanka. Twilight License, see LICENSE. */
 package com.siberanka.twilight.dialog;
 
-/** Wire hints shared by the pack compiler on Paper and the Geyser adapter on the session host. */
+/** Presentation-only wire hints; the UI strips them before drawing any text. */
 public final class DialogLayout {
-    // Invisible even when the player uses the native form without the matching UI pack.
-    public static final String PREFIX = "\u2063\u2060\u2063";
-    // Distinct zero-width delimiters keep style hints out of localized text and command payloads.
-    public static final String FOOTER = "\u2064\u2063\u2064";
-    public static final String EXIT = "\u2064\u2060\u2064";
+    public static final String PREFIX = "[tw:dialog:v2:";
+    public static final String EXIT = "[tw:exit:v2]";
     public static final int MAX_COLUMNS = 4;
 
-    public static String marker(int columns) {
-        return PREFIX + "\u200B".repeat(columns) + "\u2063";
+    public static String marker(int columns) { return route("grid", columns); }
+    public static String footerMarker(int columns) { return route("footer", columns); }
+    public static String exitMarker(int columns) { return route("exit", columns); }
+    public static String inputMarker() { return PREFIX + "input]"; }
+    private static String route(String mode, int columns) {
+        if (columns < 1 || columns > MAX_COLUMNS) throw new IllegalArgumentException("columns");
+        return PREFIX + mode + columns + "]";
     }
-
     private DialogLayout() {}
 }

@@ -24,16 +24,16 @@ final class NormalDialog {
         boolean footerActions = type.equals("notice") || type.equals("minecraft:notice")
                 || type.equals("confirmation") || type.equals("minecraft:confirmation");
         var copy = dialog.toBuilder();
-        String hint = DialogLayout.marker(columns);
+        String hint = inputForm ? DialogLayout.inputMarker() : DialogLayout.marker(columns);
         if (!inputForm && footerActions) {
-            hint += DialogLayout.FOOTER;
+            hint = DialogLayout.footerMarker(columns);
         } else if (!inputForm && dialog.get("exit_action") instanceof NbtMap exit) {
             Object label = prefix(exit.get("label"), DialogLayout.EXIT);
             if (label != null) {
                 var markedExit = exit.toBuilder();
                 markedExit.put("label", label);
                 copy.putCompound("exit_action", markedExit.build());
-                hint += DialogLayout.EXIT;
+                hint = DialogLayout.exitMarker(columns);
             }
         }
         Object marked = prefix(title, hint);

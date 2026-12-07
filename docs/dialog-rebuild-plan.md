@@ -26,3 +26,5 @@ Keep PR #2 on feat/dialog-support. Require explicit live evidence for each new m
 The standard-dialog path in [the setup and live checks](GRAPHICAL_DIALOGS.md) uses the pinned Geyser 2.12.1 translator, its registry, and the existing Bedrock server-form factory. The bridge changes presentation fields on copies of eligible definitions. Missing registry data and unsupported bodies pass through. Native input controls share one form and one submit handler. Tests cover registry ordering, retained actions and input fields, fallback selection, UI routing and button assets.
 
 Next, capture the same ordinary dialogs on Java and Android. Use those comparisons to refine sizing, focus and wrapping before adding bitmap layout and cookbook-specific test fixtures.
+
+R2 standard renderer accepted for tested notice, multi-action and confirmation actions on Android (build #88). R3 is a visual polish and lifecycle revision before custom font/component work. Real widget extraction, locked routes and inline chain support implemented; live validation remains pending. Do not label native form reopening as persistent navigation.

@@ -51,7 +51,8 @@ class BedrockPackCompilerTest {
             assertNotNull(zip.getEntry("textures/twilight/dialog_ui/button.png"));
         }
         var report = JsonParser.parseString(Files.readString(result.outputDirectory().resolve("build-report.json"))).getAsJsonObject();
-        assertEquals("java_style_normal_v1", report.get("dialog_renderer").getAsString());
+        assertEquals("java_style_normal_v3", report.get("dialog_renderer").getAsString());
+        assertEquals("generated_fallback", report.get("dialog_button_sprites").getAsString());
     }
 
     @Test

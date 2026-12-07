@@ -15,5 +15,8 @@ public final class DialogLayout {
         if (columns < 1 || columns > MAX_COLUMNS) throw new IllegalArgumentException("columns");
         return PREFIX + mode + columns + "]";
     }
+    public static String locked(String marker) {
+        return marker.substring(0, marker.length() - 1) + ":locked]";
+    }
     private DialogLayout() {}
 }

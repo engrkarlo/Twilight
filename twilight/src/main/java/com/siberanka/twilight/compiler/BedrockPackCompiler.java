@@ -778,7 +778,8 @@ public final class BedrockPackCompiler {
                     new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)));
         }
 
-        if (normalDialogs) NormalDialogUi.install(packFiles);
+        String dialogSpriteSource = normalDialogs
+                ? NormalDialogUi.install(packFiles, resources, vanillaAssets, notices) : "disabled";
         int dialogGlyphs=dialogAssets?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
         String background = config.nametagBackground();
         if ("hidden".equals(background) || "auto".equals(background) && nameplatePlugin) {
@@ -820,7 +821,8 @@ public final class BedrockPackCompiler {
         JsonObject report = new JsonObject();
         report.add("pack_texture_optimization", textureStats.json());
         report.addProperty("dialog_asset_glyphs",dialogGlyphs);
-        report.addProperty("dialog_renderer", normalDialogs ? "java_style_normal_v1" : "native_geyser");
+        report.addProperty("dialog_renderer", normalDialogs ? "java_style_normal_v3" : "native_geyser");
+        report.addProperty("dialog_button_sprites", dialogSpriteSource);
         report.addProperty("animated_equipment_attachables", packFiles.keySet().stream()
                 .filter(p -> p.startsWith("render_controllers/") && p.endsWith("_equipment.json")).count());
         report.addProperty("custom_wearable_rigs", packFiles.keySet().stream()

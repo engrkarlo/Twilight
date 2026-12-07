@@ -24,7 +24,7 @@ class NormalDialogTest {
                 .putCompound("exit_action", button).putBoolean("can_close_with_escape", false)
                 .putString("after_action", "wait_for_response").build();
         var result = NormalDialog.decorate(original);
-        assertEquals(DialogLayout.exitMarker(3) + "Settings", result.getString("title"));
+        assertEquals(DialogLayout.locked(DialogLayout.exitMarker(3)) + "Settings", result.getString("title"));
         assertEquals("Settings", result.getString("external_title"));
         assertEquals(original.get("actions"), result.get("actions"));
         assertEquals(action, result.getCompound("exit_action").getCompound("action"));
@@ -60,6 +60,21 @@ class NormalDialogTest {
                 dialog("multi_action").toBuilder().putInt("columns", 5).build())) {
             assertSame(src, NormalDialog.decorate(src));
         }
+    }
+
+    @Test void inlineDialogChainKeepsNativeActionsAndDecoratesChild() {
+        var child = dialog("notice").toBuilder().putString("title", "Page 2").build();
+        var action = NbtMap.builder().putString("type", "minecraft:show_dialog").putCompound("dialog", child).build();
+        var button = NbtMap.builder().putString("label", "Next").putCompound("action", action).build();
+        var original = dialog("notice").toBuilder().putCompound("action", button).build();
+        var marked = NormalDialog.decorate(original);
+        var next = marked.getCompound("action").getCompound("action");
+        assertEquals("minecraft:show_dialog", next.getString("type"));
+        assertEquals(DialogLayout.footerMarker(1) + "Page 2", next.getCompound("dialog").getString("title"));
+        assertEquals("Page 2", original.getCompound("action").getCompound("action").getCompound("dialog").getString("title"));
+        var reference = action.toBuilder().putString("dialog", "demo:next").build();
+        var registered = original.toBuilder().putCompound("action", button.toBuilder().putCompound("action", reference).build()).build();
+        assertEquals(reference, NormalDialog.decorate(registered).getCompound("action").getCompound("action"));
     }
 
     @Test void registryKeepsKeysOrdinalsAndKnownPackPlaceholders() throws Exception {

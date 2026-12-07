@@ -9,6 +9,11 @@ import org.cloudburstmc.nbt.NbtType;
 /** Presentation metadata only. Geyser still parses the complete original actions and opens one form. */
 final class NormalDialog {
     static NbtMap decorate(NbtMap dialog) {
+        return decorate(dialog, 0, new int[]{256});
+    }
+
+    private static NbtMap decorate(NbtMap dialog, int depth, int[] remaining) {
+        if (depth > 8 || remaining[0]-- <= 0) return dialog;
         if (!plainBody(dialog.get("body"))) return dialog;
         int columns = switch (dialog.getString("type")) {
             case "notice", "minecraft:notice" -> 1;
@@ -36,12 +41,46 @@ final class NormalDialog {
                 hint = DialogLayout.exitMarker(columns);
             }
         }
+        if (!dialog.getBoolean("can_close_with_escape", true)) hint = DialogLayout.locked(hint);
         Object marked = prefix(title, hint);
         if (marked == null) return dialog;
         copy.put("title", marked);
         // Dialog lists use the external title when present, otherwise the original title.
         if (!dialog.containsKey("external_title")) copy.put("external_title", title);
-        return copy.build();
+        // Inline show_dialog children do not pass through a new Java packet:
+        // mark those definitions too, leaving the native action and all payloads intact.
+        NbtMap decorated = copy.build();
+        var children = decorated.toBuilder();
+        boolean changed = false;
+        for (String field : List.of("action", "yes", "no", "exit_action")) {
+            if (decorated.get(field) instanceof NbtMap button) {
+                NbtMap nested = decorateButton(button, depth, remaining);
+                if (nested != button) { children.putCompound(field, nested); changed = true; }
+            }
+        }
+        var actions = decorated.getList("actions", NbtType.COMPOUND);
+        java.util.ArrayList<NbtMap> updated = null;
+        for (int i = 0; i < actions.size() && remaining[0] > 0; i++) {
+            NbtMap original = actions.get(i);
+            NbtMap nested = decorateButton(original, depth, remaining);
+            if (nested != original) {
+                if (updated == null) updated = new java.util.ArrayList<>(actions);
+                updated.set(i, nested);
+            }
+        }
+        if (updated != null) { children.putList("actions", NbtType.COMPOUND, updated); changed = true; }
+        return changed ? children.build() : decorated;
+    }
+
+    private static NbtMap decorateButton(NbtMap button, int depth, int[] remaining) {
+        if (!(button.get("action") instanceof NbtMap action)) return button;
+        String kind = action.getString("type");
+        if (!(kind.equals("show_dialog") || kind.equals("minecraft:show_dialog"))
+                || !(action.get("dialog") instanceof NbtMap child)) return button;
+        NbtMap marked = decorate(child, depth + 1, remaining);
+        if (marked == child) return button;
+        return button.toBuilder().putCompound("action",
+                action.toBuilder().putCompound("dialog", marked).build()).build();
     }
 
     private static Object prefix(Object value, String hint) {

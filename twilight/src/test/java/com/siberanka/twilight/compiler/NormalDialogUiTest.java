@@ -11,6 +11,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NormalDialogUiTest {
+    @Test void importsExactJavaSpriteAndItsNineSlice() throws Exception {
+        var files = new HashMap<String, byte[]>();
+        var image = new java.awt.image.BufferedImage(200, 20, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(4, 4, 0xffabcdef);
+        var png = TextureSet.png(image);
+        byte[] meta = """
+            {"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}
+            """.getBytes(StandardCharsets.UTF_8);
+        NormalDialogUi.writeSprite(files, "button", png, meta, true);
+        assertArrayEquals(png, files.get("textures/twilight/dialog_ui/button.png"));
+        var sizing = JsonParser.parseString(new String(files.get("textures/twilight/dialog_ui/button.json"),
+                StandardCharsets.UTF_8)).getAsJsonObject();
+        assertEquals(3, sizing.get("nineslice_size").getAsInt());
+        assertEquals(200, sizing.getAsJsonArray("base_size").get(0).getAsInt());
+        assertThrows(java.io.IOException.class, () -> NormalDialogUi.writeSprite(files, "bad", new byte[24], meta, true));
+    }
+
     @Test void routesAndCollectionsUseNativeBindingsAndCleanLabels() throws Exception {
         var files = new HashMap<String, byte[]>();
         NormalDialogUi.install(files);
@@ -49,6 +66,13 @@ class NormalDialogUiTest {
         assertTrue(ui.getAsJsonObject("tw_cell").toString().contains("collection_details"));
         assertTrue(ui.getAsJsonObject("tw_button_label").toString().contains("#tw_raw_label - '" + DialogLayout.EXIT + "'"));
         assertFalse(text.contains("#form_button_contents"));
+        assertEquals(126, ui.getAsJsonObject("tw_cell").getAsJsonArray("size").get(0).getAsInt());
+        assertEquals("default", ui.getAsJsonObject("tw_button_label").getAsJsonArray("size").get(1).getAsString());
+        var locked = ui.getAsJsonObject("tw_footer_1_locked");
+        assertTrue(locked.toString().contains(DialogLayout.locked(DialogLayout.footerMarker(1))));
+        assertFalse(locked.toString().contains("close@"));
+        assertTrue(locked.toString().contains("dialog_ui/shade"));
+        assertNotNull(files.get("textures/twilight/dialog_ui/shade.png"));
         assertFalse(text.contains("@PREFIX@"));
         assertFalse(text.contains("@EXIT@"));
         assertFalse(text.contains("@MARKER@"));

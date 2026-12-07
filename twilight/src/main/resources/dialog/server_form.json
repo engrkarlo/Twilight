@@ -67,8 +67,8 @@
   "tw_cell": {
     "type": "button",
     "size": [
-      154,
-      24
+      126,
+      20
     ],
     "$pressed_button_name": "button.form_button_click",
     "default_control": "idle",
@@ -108,7 +108,7 @@
                 "type": "image",
                 "size": [
                   "100% - 4px",
-                  20
+                  18
                 ],
                 "texture": "textures/twilight/dialog_ui/button",
                 "layer": 1
@@ -133,7 +133,7 @@
                 "type": "image",
                 "size": [
                   "100% - 4px",
-                  20
+                  18
                 ],
                 "texture": "textures/twilight/dialog_ui/button_focus",
                 "layer": 1
@@ -158,7 +158,7 @@
                 "type": "image",
                 "size": [
                   "100% - 4px",
-                  20
+                  18
                 ],
                 "texture": "textures/twilight/dialog_ui/button_pressed",
                 "layer": 1
@@ -174,8 +174,8 @@
   },
   "tw_cell_narrow@server_form.tw_cell": {
     "size": [
-      120,
-      24
+      100,
+      20
     ]
   },
   "tw_exit_cell@server_form.tw_cell": {
@@ -200,7 +200,7 @@
     "type": "label",
     "size": [
       "100% - 8px",
-      18
+      "default"
     ],
     "anchor_from": "center",
     "anchor_to": "center",
@@ -225,6 +225,11 @@
         "source_property_name": "(#tw_raw_label - '@EXIT@')",
         "target_property_name": "#text"
       }
+    ],
+    "font_scale_factor": 0.85,
+    "offset": [
+      0,
+      0
     ]
   }
 }

@@ -90,8 +90,49 @@ tasks.withType<Jar>().configureEach {
     }
 }
 
+// Paper 1.21.4's proxy interfaces reference Adventure 4 types removed in 5.
+// Exercise those platform-only tests in a separate JVM, without downgrading the
+// main Geyser 2.12.1 / MCProtocolLib test runtime or skipping any test.
+val legacyPaperRuntime = configurations.create("legacyPaperTestRuntimeClasspath") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    extendsFrom(configurations.testImplementation.get(), configurations.testRuntimeOnly.get())
+    attributes {
+        attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+            objects.named(org.gradle.api.attributes.Usage::class.java, org.gradle.api.attributes.Usage.JAVA_RUNTIME))
+    }
+    resolutionStrategy.eachDependency {
+        if (requested.group == "net.kyori" && requested.name.startsWith("adventure-")) {
+            useVersion("4.17.0")
+            because("Paper 1.21.4 platform mock interfaces require Adventure 4")
+        }
+    }
+}
+val legacyPaperPatterns = listOf("**/BetterModelCarrierLookupTest.class", "**/EntityModelDiscoveryTest.class")
 tasks.test {
     useJUnitPlatform()
+    exclude(legacyPaperPatterns)
+}
+val legacyPaperTest = tasks.register<Test>("legacyPaperTest") {
+    group = "verification"
+    description = "Runs legacy Paper platform mock tests with their matching Adventure 4 runtime."
+    dependsOn(tasks.testClasses)
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().output + sourceSets.main.get().output + legacyPaperRuntime
+    include(legacyPaperPatterns)
+    useJUnitPlatform()
+    shouldRunAfter(tasks.test)
+}
+tasks.check {
+    dependsOn(legacyPaperTest)
+}
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
 }
 
 tasks.register<JavaExec>("auditServerSources") {

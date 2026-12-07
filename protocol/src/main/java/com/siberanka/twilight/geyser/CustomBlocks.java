@@ -180,16 +180,7 @@ public final class CustomBlocks implements AutoCloseable {
         builder.priority(definition.priority());
         if (definition.predicateStrategy() != null) builder.predicateStrategy(definition.predicateStrategy());
         definition.predicates().forEach(builder::predicate);
-        CustomItemBedrockOptions options = definition.bedrockOptions();
-        CustomItemBedrockOptions.Builder copy = CustomItemBedrockOptions.builder()
-                .allowOffhand(options.allowOffhand())
-                .displayHandheld(options.displayHandheld())
-                .protectionValue(options.protectionValue());
-        if (options.icon() != null) copy.icon(options.icon());
-        if (options.creativeCategory() != null) copy.creativeCategory(options.creativeCategory());
-        if (options.creativeGroup() != null) copy.creativeGroup(options.creativeGroup());
-        if (options.tags() != null) copy.tags(options.tags());
-        builder.bedrockOptions(copy);
+        builder.bedrockOptions(copyBedrockOptions(definition.bedrockOptions(), CustomItemBedrockOptions.builder()));
         ItemDataComponentMap components = definition.components();
         for (ItemDataComponent<?> component : components.keySet()) copyComponent(builder, component, components);
         for (Identifier removed : definition.removedComponents()) builder.removeComponent(removed);
@@ -202,6 +193,21 @@ public final class CustomBlocks implements AutoCloseable {
             builder.component(GeyserItemDataComponents.BLOCK_PLACER, placer);
         }
         return builder.build();
+    }
+
+    /** Copy the complete 2.12 icon set and dye state instead of the deprecated single icon. */
+    static CustomItemBedrockOptions.Builder copyBedrockOptions(CustomItemBedrockOptions options,
+                                                               CustomItemBedrockOptions.Builder copy) {
+        copy.allowOffhand(options.allowOffhand())
+                .displayHandheld(options.displayHandheld())
+                .protectionValue(options.protectionValue());
+        copy.icons(options.icons());
+        Integer color = options.defaultDyeableColor();
+        if (color != null) copy.dyeable(color);
+        if (options.creativeCategory() != null) copy.creativeCategory(options.creativeCategory());
+        if (options.creativeGroup() != null) copy.creativeGroup(options.creativeGroup());
+        if (options.tags() != null) copy.tags(options.tags());
+        return copy;
     }
 
     private static <T> void copyComponent(CustomItemDefinition.Builder builder, ItemDataComponent<T> component,

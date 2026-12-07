@@ -25,6 +25,7 @@ final class DialogSceneSources {
         var defaults=new HashMap<String,LinkedHashSet<String>>();
         var assignments=new HashMap<String,LinkedHashSet<String>>();
         var templates=new ArrayList<Template>();
+        var functions=new LinkedHashMap<String,String>();
         int count=0;long bytes=0;
         for(String path:new TreeSet<>(index.paths())){
             if(!path.startsWith("data/")||!(path.endsWith(".mcfunction")||path.contains("/dialog/")&&path.endsWith(".json")))continue;
@@ -39,6 +40,7 @@ final class DialogSceneSources {
                     if(contents!=null&&templates.size()<256)templates.add(new Template(ns,path,contents));
                     continue;
                 }
+                functions.put(path,text);
                 for(String line:text.split("\n")){
                     if(line.contains("data merge storage ")) capture(defaults,ns,DEFAULT,line);
                     if(line.contains("data modify storage ")) capture(assignments,ns,ASSIGN,line);
@@ -49,11 +51,16 @@ final class DialogSceneSources {
                 }
             }catch(IOException|RuntimeException ignored){}
         }
+        var ordered=DialogPageOrder.discover(index,functions,notices);
         var result=new LinkedHashMap<String,List<GraphicalBody.Run>>();
+        var numbered=new LinkedHashMap<String,List<GraphicalBody.Run>>();
         // Prefer complete static definitions; finite macro domains are candidates, not promises.
         templates.sort(Comparator.comparingInt(t->macroCount(t.component)));
         for(var template:templates){
-            if(result.size()>=256)break;
+            var page=ordered.get(template.source);
+            var destination=page!=null&&page.number()>0?numbered:result;
+            int limit=destination==numbered?128:256;
+            if(destination.size()>=limit)continue;
             var names=new LinkedHashSet<String>();
             var matcher=MACRO.matcher(template.component);
             while(matcher.find())names.add(matcher.group(1));
@@ -64,6 +71,15 @@ final class DialogSceneSources {
                 var choices=new LinkedHashSet<String>();
                 choices.addAll(defaults.getOrDefault(template.namespace+name,new LinkedHashSet<>()));
                 choices.addAll(assignments.getOrDefault(template.namespace+name,new LinkedHashSet<>()));
+                if(page!=null&&page.number()>0){
+                    if(name.equals("current_page")){
+                        choices.clear();choices.add(Integer.toString(page.number()));
+                    }else if(name.equals("page_number_width")&&choices.containsAll(List.of("single","double","triple"))){
+                        choices.clear();choices.add(page.number()<10?"single":page.number()<100?"double":"triple");
+                    }else if(page.activeState()!=null&&choices.size()==2&&choices.containsAll(List.of("idle","active"))){
+                        choices.clear();choices.add(name.equals(page.activeState())?"active":"idle");
+                    }
+                }
                 if(choices.isEmpty()||choices.size()>8){known=false;break;}
                 domains.put(name,List.copyOf(choices));
             }
@@ -79,12 +95,13 @@ final class DialogSceneSources {
                     if(artwork==null||artwork.runs().isEmpty()
                             ||artwork.runs().stream().allMatch(r->r.font().equals("minecraft:default")))continue;
                     String key=GraphicalBody.key(artwork.runs());
-                    if(result.putIfAbsent(key,artwork.runs())==null)matched++;
-                    if(result.size()>=256)break;
+                    if(destination.putIfAbsent(key,artwork.runs())==null)matched++;
+                    if(destination.size()>=limit)break;
                 }catch(RuntimeException invalid){}
             }
             if(matched>0)notices.add("dialog source candidates "+template.source+": "+matched);
         }
+        result.putAll(numbered);
         return List.copyOf(result.values());
     }
 

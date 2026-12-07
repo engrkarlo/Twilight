@@ -914,7 +914,7 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
                         + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
                         + "|dialog-assets=" + getConfig().getBoolean("dialogs.extract-assets",false)
-                        + "|dialog-graphical-v3=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-graphical-v4=" + getConfig().getBoolean("dialogs.graphical-body",false)
                         + "|dialog-learned=" + learnedDialogScenes.stream().map(com.siberanka.twilight.dialog.GraphicalBody::key).toList()
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)

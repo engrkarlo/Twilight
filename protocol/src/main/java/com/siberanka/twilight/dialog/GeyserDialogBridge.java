@@ -119,7 +119,8 @@ public final class GeyserDialogBridge implements AutoCloseable {
                 key, session.locale()==null ? "en_us":session.locale());
         if (packet instanceof ClientboundShowDialogGamePacket show && !show.getDialog().isId()) {
             var original = show.getDialog().custom();
-            var marked = GraphicalBody.decorate(original,scenes,translation,runs->learn.accept(session,runs));
+            var marked = GraphicalBody.decorate(original,scenes,translation,runs->learn.accept(session,runs),
+                    reason->{if(DialogTrace.enabled())DialogTrace.log(session,"graphical dialog: "+reason);});
             if(DialogTrace.enabled()&&!scenes.isEmpty()){
                 Object title=marked.get("title");
                 String hint=title instanceof String text?text:title instanceof org.cloudburstmc.nbt.NbtMap component?component.getString("text"):"";

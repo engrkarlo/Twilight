@@ -138,6 +138,24 @@ class DialogAssetTest {
         assertTrue(notices.stream().anyMatch(n->n.contains("1 learned")));
     }
 
+    @Test void orderedRegistrationSuppliesExactDisplayedPageNumber() throws Exception {
+        Path source=root.resolve("numbered"), data=source.resolve("data/demo");
+        Map<String,String> entries=Map.of(
+                "function/book/register_pages.mcfunction","scoreboard players set $global demo 1\nfunction #demo:book/pages",
+                "function/book/open.mcfunction","execute store result storage demo:tmp book.data.current_page int 1 run scoreboard players remove $display demo 1",
+                "tags/function/book/pages.json","{\"values\":[\"demo:book/front/register\",\"demo:book/inside/register\"]}",
+                "function/book/front/register.mcfunction","execute store result storage demo:tmp register.page_number int 1 run scoreboard players get $global demo\ndata modify storage demo:tmp register.dialog_function set value \"demo:book/front/page\"",
+                "function/book/inside/register.mcfunction","execute store result storage demo:tmp register.page_number int 1 run scoreboard players get $global demo\ndata modify storage demo:tmp register.dialog_function set value \"demo:book/inside/page\"",
+                "function/book/inside/page.mcfunction","$dialog show @s {body:[{contents:{font:\"demo:book\",text:\"A$(current_page)\",color:\"#7b613a\"}}]}");
+        for(var e:entries.entrySet()){Path path=data.resolve(e.getKey());Files.createDirectories(path.getParent());Files.writeString(path,e.getValue());}
+        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        var notices=new ArrayList<String>();
+        try(var index=ResourceIndex.build(List.of(new ContentSource("test",ContentSource.Kind.RESOURCE_PACK,source,1)),config)){
+            var candidates=DialogSceneSources.collect(index,Map.of(),notices);
+            assertTrue(candidates.contains(List.of(new com.siberanka.twilight.dialog.GraphicalBody.Run("demo:book","A1",0x7b613a))),notices.toString());
+        }
+    }
+
     @Test void sourceTrailingCommaRemovalPreservesQuotedContent(){
         assertEquals("{text:'a,]',extra:[{text:'b'} ]}",DialogSceneSources.withoutTrailingCommas("{text:'a,]',extra:[{text:'b'}, ],}"));
     }

@@ -32,14 +32,20 @@ public final class GeyserDialogBridge implements AutoCloseable {
     private final Observer<ClientboundShowDialogConfigurationPacket> configuration =
             new Observer<>(ClientboundShowDialogConfigurationPacket.class);
     private final boolean normalLayout;
+    private final java.nio.file.Path scenePack;
+    private volatile java.util.Set<String> scenes=java.util.Set.of();
     private volatile boolean closed;
 
-    private GeyserDialogBridge(Object owner, boolean normalLayout) {
+    private GeyserDialogBridge(Object owner, boolean normalLayout, java.nio.file.Path scenePack) {
+        this.scenePack=scenePack;
         registrar = EventRegistrar.of(owner);
         this.normalLayout = normalLayout;
     }
     public static GeyserDialogBridge start(Object owner, boolean normalLayout){
-        var bridge=new GeyserDialogBridge(owner, normalLayout);
+        return start(owner,normalLayout,null);
+    }
+    public static GeyserDialogBridge start(Object owner, boolean normalLayout, java.nio.file.Path scenePack){
+        var bridge=new GeyserDialogBridge(owner, normalLayout,scenePack);
         try{
             GeyserEvents.subscribe(bridge.registrar,GeyserPostInitializeEvent.class,e->bridge.attach());
             GeyserEvents.subscribe(bridge.registrar,GeyserPostReloadEvent.class,e->bridge.attach());
@@ -49,6 +55,8 @@ public final class GeyserDialogBridge implements AutoCloseable {
     }
     private synchronized void attach(){
         if(closed)return;
+        try { scenes=GraphicalBody.read(scenePack); }
+        catch(java.io.IOException failure){scenes=java.util.Set.of();}
         show.attach();
         registry.attach();
         configuration.attach();
@@ -78,7 +86,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
         @Override public void translate(GeyserSession session,P packet){
             P original = packet;
             try {
-                if (!closed && normalLayout) packet = type.cast(decorate(packet));
+                if (!closed && normalLayout) packet = type.cast(decorate(session,packet));
                 if (!closed && DialogTrace.enabled()) {
                     String info = "java " + type.getSimpleName() + " holder=" + holder(session);
                     if (original instanceof ClientboundShowDialogGamePacket showPacket)
@@ -98,15 +106,19 @@ public final class GeyserDialogBridge implements AutoCloseable {
         @Override public boolean shouldExecuteInEventLoop(){return downstream.shouldExecuteInEventLoop();}
         @Override public Object next(){return downstream;}
     }
-    private static Packet decorate(Packet packet) throws ReflectiveOperationException {
+    private Packet decorate(GeyserSession session,Packet packet) throws ReflectiveOperationException {
+        // Registry definitions can be opened later in a different locale. Keep their native
+        // semantics; the initial scene experiment is limited to actual inline show packets.
         if (packet instanceof ClientboundRegistryDataPacket registry) return RegistryPacketAccess.decorate(registry);
+        java.util.function.Function<String,String> translation = key -> org.geysermc.geyser.text.MinecraftLocale.getLocaleString(
+                key, session.locale()==null ? "en_us":session.locale());
         if (packet instanceof ClientboundShowDialogGamePacket show && !show.getDialog().isId()) {
             var original = show.getDialog().custom();
-            var marked = NormalDialog.decorate(original);
+            var marked = GraphicalBody.decorate(original,scenes,translation);
             if (marked != original) return new ClientboundShowDialogGamePacket(Holder.ofCustom(marked));
         }
         if (packet instanceof ClientboundShowDialogConfigurationPacket show) {
-            var marked = NormalDialog.decorate(show.getDialog());
+            var marked = GraphicalBody.decorate(show.getDialog(),scenes,translation);
             if (marked != show.getDialog()) return new ClientboundShowDialogConfigurationPacket(marked);
         }
         return packet;

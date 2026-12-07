@@ -605,7 +605,8 @@ public final class TwilightPlugin extends JavaPlugin {
             }
             boolean normalDialogs = getConfig().getBoolean("dialogs.normal-layout", false);
             if (normalDialogs || getConfig().getBoolean("dialogs.trace", false)) {
-                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this, normalDialogs); }
+                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this, normalDialogs,
+                        getConfig().getBoolean("dialogs.graphical-body",false) && livePacks==null ? servedPack():null); }
                 catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Java dialog bridge unavailable; using native Geyser forms.",failure);}
             }
             warnLegacyDialogPack();
@@ -940,6 +941,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
+                                .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -961,6 +963,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
+                                .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);

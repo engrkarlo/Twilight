@@ -1,0 +1,160 @@
+/* Copyright (c) 2026 siberanka. Twilight License, see LICENSE. */
+package com.siberanka.twilight.compiler;
+
+import com.google.gson.*;
+import com.siberanka.twilight.dialog.GraphicalBody;
+import com.siberanka.twilight.source.ResourceIndex;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.List;
+import javax.imageio.ImageIO;
+
+/** Precompose bounded bitmap-only body scenes. No per-datapack rules or runtime image downloads. */
+final class GraphicalBodyCompiler {
+    private static final int LIMIT=384, MAX_DIM=512;
+    private static final long MAX_PIXELS=4_000_000;
+    private record Draw(String texture,int x,int y,int w,int h) {}
+    private record Scene(String key,int width,int height,byte[] png) {}
+    private GraphicalBodyCompiler(){}
+
+    static int install(ResourceIndex resources,Map<String,byte[]> files,List<String> notices) throws IOException {
+        byte[] data=files.get(DialogCompiler.CATALOG_PATH), uiBytes=files.get(NormalDialogUi.PATH);
+        if(data==null||uiBytes==null)return 0;
+        var fonts=JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("fonts");
+        var ui=JsonParser.parseString(new String(uiBytes,StandardCharsets.UTF_8)).getAsJsonObject();
+        var candidates=new ArrayList<List<GraphicalBody.Run>>();
+        // Prefer full-sized artwork first, then smaller bitmap glyphs. Limit scan and output.
+        var singles=new ArrayList<List<GraphicalBody.Run>>();
+        for(var font:fonts.entrySet()){
+            for(var entry:font.getValue().getAsJsonObject().entrySet()){
+                var glyph=entry.getValue().getAsJsonObject();
+                if(!glyph.has("texture"))continue;
+                int cp=Integer.parseInt(entry.getKey());
+                if(!Character.isValidCodePoint(cp)||cp==0||cp=='\n'||cp=='\r')continue;
+                var run=List.of(new GraphicalBody.Run(font.getKey(),Character.toString(cp)));
+                if(glyph.get("height").getAsInt()>=24)candidates.add(run);else singles.add(run);
+            }
+        }
+        // Static pack translations can compose many bitmap glyphs and negative advances.
+        // Argument-dependent scenes are not guessed or expanded combinatorially.
+        int scanned=0;
+        for(String path:new TreeSet<>(resources.paths())){
+            if(!path.matches("assets/[^/]+/lang/en_us\\.json")||++scanned>128)continue;
+            var asset=resources.find(path).orElseThrow();
+            if(asset.size()>2_000_000)continue;
+            String ns=path.split("/")[1]+":";
+            try{
+                var lang=JsonParser.parseString(asset.readUtf8()).getAsJsonObject();
+                for(var font:fonts.entrySet()){
+                    if(!font.getKey().startsWith(ns))continue;
+                    for(var entry:lang.entrySet()){
+                        if(candidates.size()>=4096)break;
+                        if(!entry.getValue().isJsonPrimitive()||!entry.getValue().getAsJsonPrimitive().isString())continue;
+                        String text=entry.getValue().getAsString();
+                        if(text.isEmpty()||text.length()>2048||text.indexOf('%')>=0||text.indexOf('\u00a7')>=0)continue;
+                        candidates.add(List.of(new GraphicalBody.Run(font.getKey(),text)));
+                    }
+                }
+            }catch(RuntimeException ignored){notices.add("dialog scene language ignored: "+path);}
+        }
+        candidates.addAll(singles);
+        Map<String,Scene> scenes=new LinkedHashMap<>();
+        long pixels=0;
+        for(var runs:candidates){
+            if(scenes.size()>=LIMIT||pixels>=MAX_PIXELS)break;
+            String key=GraphicalBody.key(runs);
+            if(scenes.containsKey(key))continue;
+            Scene scene=compose(key,runs,fonts,files);
+            if(scene==null||pixels+(long)scene.width*scene.height>MAX_PIXELS)continue;
+            pixels+=(long)scene.width*scene.height;
+            scenes.put(key,scene);
+        }
+        if(scenes.isEmpty())return 0;
+        var body=new JsonObject();body.addProperty("type","stack_panel");
+        body.addProperty("orientation","vertical");body.add("size",JsonParser.parseString("[\"100%\",\"100%c\"]"));
+        var controls=new JsonArray();
+        // Reuse the exact R4 body label in a shared control. Hide only on the reserved body marker.
+        var sample=ui.getAsJsonObject("tw_grid_1_page").getAsJsonArray("controls").get(0)
+                .getAsJsonObject().getAsJsonObject("body_wrap").deepCopy();
+        sample.add("bindings",visibility("((#form_text - '"+GraphicalBody.PREFIX+"') = #form_text)"));
+        var plain=new JsonObject();plain.add("plain",sample);controls.add(plain);
+        var keys=new JsonArray();
+        for(Scene scene:scenes.values()){
+            String marker=GraphicalBody.PREFIX+scene.key+"]";
+            String texture="textures/twilight/dialog_scene/"+scene.key;
+            files.put(texture+".png",scene.png);
+            keys.add(scene.key);
+            double scale=Math.min(1,Math.min(248.0/scene.width,168.0/scene.height));
+            int w=Math.max(1,(int)Math.round(scene.width*scale)),h=Math.max(1,(int)Math.round(scene.height*scale));
+            var panel=new JsonObject();panel.addProperty("type","panel");
+            panel.add("size",JsonParser.parseString("[\"100%\","+h+"]"));
+            panel.add("bindings",visibility("(not ((#form_text - '"+marker+"') = #form_text))"));
+            var image=JsonParser.parseString("""
+                {"picture":{"type":"image","anchor_from":"center","anchor_to":"center","keep_ratio":false,
+                "alpha":1,"size":[%d,%d],"texture":"%s"}}
+                """.formatted(w,h,texture));
+            var children=new JsonArray();children.add(image);panel.add("controls",children);
+            var wrapper=new JsonObject();wrapper.add("scene_"+scene.key,panel);controls.add(wrapper);
+        }
+        body.add("controls",controls);
+        // Replace the body only, keep all original R4 action grids, footers and native routes.
+        for(var entry:ui.entrySet()){
+            if(!entry.getKey().matches("tw_(grid|exit|footer)_[1-4](_locked)?_page"))continue;
+            var page=entry.getValue().getAsJsonObject().getAsJsonArray("controls");
+            var wrapper=new JsonObject();wrapper.add("body_wrap@server_form.tw_graphic_body",new JsonObject());
+            page.set(0,wrapper);
+        }
+        ui.add("tw_graphic_body",body);
+        var catalog=new JsonObject();catalog.addProperty("format",1);catalog.add("keys",keys);
+        files.put(GraphicalBody.PATH,BedrockPackCompiler.jsonBytes(catalog));
+        files.put(NormalDialogUi.PATH,BedrockPackCompiler.jsonBytes(ui));
+        notices.add("experimental bitmap dialog scenes: "+scenes.size());
+        return scenes.size();
+    }
+    private static JsonArray visibility(String expression){
+        return JsonParser.parseString("""
+            [{"binding_name":"#form_text"},{"binding_type":"view","source_property_name":"%s","target_property_name":"#visible"}]
+            """.formatted(expression)).getAsJsonArray();
+    }
+
+    /** Coordinates in Java logical units; negative advances move the pen, not the canvas. */
+    private static Scene compose(String key,List<GraphicalBody.Run> runs,JsonObject fonts,Map<String,byte[]> files) throws IOException {
+        List<Draw> draws=new ArrayList<>();float pen=0;int baseline=0;
+        int minX=0,minY=0,maxX=0,maxY=0;
+        for(var run:runs){
+            if(!fonts.has(run.font()))return null;
+            var font=fonts.getAsJsonObject(run.font());
+            for(int cp:run.text().codePoints().toArray()){
+                if(cp=='\n'){pen=0;baseline+=9;if(baseline>MAX_DIM)return null;continue;}
+                var glyph=font.getAsJsonObject(Integer.toString(cp));
+                if(glyph==null)return null;
+                if(glyph.has("texture")){
+                    if(draws.size()>=128)return null;
+                    int w=glyph.get("width").getAsInt(),h=glyph.get("height").getAsInt();
+                    int x=Math.round(pen),y=baseline-glyph.get("ascent").getAsInt();
+                    draws.add(new Draw(glyph.get("texture").getAsString(),x,y,w,h));
+                    minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x+w);maxY=Math.max(maxY,y+h);
+                    if(maxX-minX>MAX_DIM||maxY-minY>MAX_DIM)return null;
+                }
+                pen+=glyph.get("advance").getAsFloat();
+                if(!Float.isFinite(pen)||Math.abs(pen)>MAX_DIM*2)return null;
+            }
+        }
+        int w=maxX-minX,h=maxY-minY;
+        if(draws.isEmpty()||w<1||h<1||w>MAX_DIM||h>MAX_DIM)return null;
+        var result=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+        var graphics=result.createGraphics();
+        try{
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            for(var draw:draws){
+                byte[] data=files.get(draw.texture+".png");if(data==null)return null;
+                var source=ImageIO.read(new ByteArrayInputStream(data));if(source==null)return null;
+                graphics.drawImage(source,draw.x-minX,draw.y-minY,draw.w,draw.h,null);
+            }
+        }finally{graphics.dispose();}
+        return new Scene(key,w,h,TextureSet.png(result));
+    }
+}

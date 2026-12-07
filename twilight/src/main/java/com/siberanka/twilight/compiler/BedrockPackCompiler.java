@@ -206,6 +206,8 @@ public final class BedrockPackCompiler {
         return this;
     }
     private boolean dialogAssets;
+    private boolean graphicalBodies;
+    public BedrockPackCompiler withGraphicalBodies(boolean enabled){graphicalBodies=enabled;return this;}
     public BedrockPackCompiler withDialogAssets(boolean enabled) {dialogAssets=enabled;return this;}
 
     public BedrockPackCompiler withMaxAnimatedFrame(int pixels) {
@@ -780,7 +782,8 @@ public final class BedrockPackCompiler {
 
         String dialogSpriteSource = normalDialogs
                 ? NormalDialogUi.install(packFiles, resources, vanillaAssets, notices) : "disabled";
-        int dialogGlyphs=dialogAssets?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
+        int dialogGlyphs=(dialogAssets||graphicalBodies)?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
+        int graphicalScenes=normalDialogs&&graphicalBodies?GraphicalBodyCompiler.install(resources,packFiles,notices):0;
         String background = config.nametagBackground();
         if ("hidden".equals(background) || "auto".equals(background) && nameplatePlugin) {
             packFiles.put(NametagMaterial.PATH, NametagMaterial.hiddenBackground());
@@ -821,6 +824,7 @@ public final class BedrockPackCompiler {
         JsonObject report = new JsonObject();
         report.add("pack_texture_optimization", textureStats.json());
         report.addProperty("dialog_asset_glyphs",dialogGlyphs);
+        report.addProperty("dialog_graphical_scenes",graphicalScenes);
         report.addProperty("dialog_renderer", normalDialogs ? "java_style_normal_v4" : "native_geyser");
         report.addProperty("dialog_button_sprites", dialogSpriteSource);
         report.addProperty("animated_equipment_attachables", packFiles.keySet().stream()

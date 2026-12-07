@@ -28,3 +28,5 @@ The standard-dialog path in [the setup and live checks](GRAPHICAL_DIALOGS.md) us
 Next, capture the same ordinary dialogs on Java and Android. Use those comparisons to refine sizing, focus and wrapping before adding bitmap layout and cookbook-specific test fixtures.
 
 R2 standard renderer accepted for tested notice, multi-action and confirmation actions on Android (build #88). R3 is a visual polish and lifecycle revision before custom font/component work. Real widget extraction, locked routes and inline chain support implemented; live validation remains pending. Do not label native form reopening as persistent navigation.
+
+R4 accepted as the standard-dialog baseline; smooth close/reopen accepted as native transport behavior. Phase 3A experimental bitmap scene compiler and exact-match inline body resolver added behind opt-in. Full dynamic graphical composition and interactive cookbook support remain pending.

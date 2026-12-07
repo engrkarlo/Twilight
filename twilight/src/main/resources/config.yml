@@ -26,9 +26,11 @@ generation:
   # Inventory sprite icons and glyphs are not resized. Rebuild after changing.
   max-animated-texture-frame: 0
 
-# Phase 0: Geyser owns native forms. No graphical renderer or packet rewriting.
+# Java dialog presentation for Bedrock players using Geyser.
 dialogs:
-  # Deprecated compatibility key: ignored even when true; safe to leave unchanged.
+  # Enable Java-style standard dialogs, then rebuild the pack and restart Geyser.
+  normal-layout: false
+  # Retired graphical cookbook setting (ignored).
   enabled: false
   # Optional offline glyph/sprite extraction for future renderer experiments. No UI override.
   extract-assets: false

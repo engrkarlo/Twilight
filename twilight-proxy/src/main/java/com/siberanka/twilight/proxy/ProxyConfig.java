@@ -22,7 +22,7 @@ record ProxyConfig(PackSource defaultSource, Map<String, PackSource> servers, bo
                    int transferTimeoutSeconds, java.util.Set<String> loginServers,
                    com.siberanka.twilight.host.HostSettings host, boolean updateCheck, boolean updateNotify,
                    LocalSettings local, boolean retireStaleFiles, boolean restartWhenEmpty,
-                   boolean textLayout, boolean translations, int loadingProtectionSeconds, boolean customBlocks,
+                   boolean textLayout, boolean normalDialogs, boolean translations, int loadingProtectionSeconds, boolean customBlocks,
                    boolean itemDisplays, boolean playerHeads, boolean entityModels, com.siberanka.twilight.network.NetworkSettings network,
                    com.siberanka.twilight.conflicts.ConflictSettings conflicts) {
     /** {@code local-backends}: read the exports of backends on this machine from their folders. */
@@ -129,6 +129,7 @@ record ProxyConfig(PackSource defaultSource, Map<String, PackSource> servers, bo
                 itemSetting(root.get("item-mappings"), "retire-stale-files"),
                 restartSetting(root.get("item-mappings")),
                 bedrockSwitch(root.get("bedrock"), "text-layout"),
+                bool(map(root.getOrDefault("bedrock", Map.of()), "bedrock").getOrDefault("normal-dialogs", "false"), "bedrock.normal-dialogs"),
                 bedrockSwitch(root.get("bedrock"), "translations"),
                 root.get("bedrock") == null ? 300 : integer(map(root.get("bedrock"), "bedrock")
                         .getOrDefault("loading-protection-seconds", "300"), "bedrock.loading-protection-seconds", 0, 1800),

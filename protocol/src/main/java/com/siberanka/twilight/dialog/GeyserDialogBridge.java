@@ -8,6 +8,8 @@ import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.mcprotocollib.network.packet.Packet;
+import org.geysermc.mcprotocollib.protocol.data.game.Holder;
+import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundShowDialogConfigurationPacket;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundRegistryDataPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundShowDialogGamePacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket;
@@ -18,7 +20,7 @@ import com.siberanka.twilight.geyser.GeyserEvents;
 import com.siberanka.twilight.geyser.TranslatorChain;
 import com.siberanka.twilight.network.DialogTrace;
 
-/** Phase 0: opt-in observation only. Geyser receives the exact original packet once. */
+/** Add presentation hints before the original Geyser translator creates its form and callbacks. */
 public final class GeyserDialogBridge implements AutoCloseable {
     private final EventRegistrar registrar;
     private final Observer<ClientboundShowDialogGamePacket> show=new Observer<>(ClientboundShowDialogGamePacket.class);
@@ -27,11 +29,17 @@ public final class GeyserDialogBridge implements AutoCloseable {
     private final Observer<ClientboundOpenScreenPacket> open=new Observer<>(ClientboundOpenScreenPacket.class);
     private final Observer<ClientboundContainerClosePacket> close=new Observer<>(ClientboundContainerClosePacket.class);
     private final Observer<ClientboundRegistryDataPacket> registry=new Observer<>(ClientboundRegistryDataPacket.class);
-    private boolean closed;
+    private final Observer<ClientboundShowDialogConfigurationPacket> configuration =
+            new Observer<>(ClientboundShowDialogConfigurationPacket.class);
+    private final boolean normalLayout;
+    private volatile boolean closed;
 
-    private GeyserDialogBridge(Object owner){registrar=EventRegistrar.of(owner);}
-    public static GeyserDialogBridge start(Object owner){
-        var bridge=new GeyserDialogBridge(owner);
+    private GeyserDialogBridge(Object owner, boolean normalLayout) {
+        registrar = EventRegistrar.of(owner);
+        this.normalLayout = normalLayout;
+    }
+    public static GeyserDialogBridge start(Object owner, boolean normalLayout){
+        var bridge=new GeyserDialogBridge(owner, normalLayout);
         try{
             GeyserEvents.subscribe(bridge.registrar,GeyserPostInitializeEvent.class,e->bridge.attach());
             GeyserEvents.subscribe(bridge.registrar,GeyserPostReloadEvent.class,e->bridge.attach());
@@ -41,13 +49,18 @@ public final class GeyserDialogBridge implements AutoCloseable {
     }
     private synchronized void attach(){
         if(closed)return;
-        show.attach();clear.attach();book.attach();open.attach();close.attach();registry.attach();
+        show.attach();
+        registry.attach();
+        configuration.attach();
+        if (DialogTrace.enabled()) {
+            clear.attach(); book.attach(); open.attach(); close.attach();
+        }
     }
     private static String holder(GeyserSession session){
         var h=session.getInventoryHolder();
         return h==null?"none":h.inventory().getClass().getSimpleName();
     }
-    private static final class Observer<P extends Packet> extends PacketTranslator<P> implements TranslatorChain.Link{
+    private final class Observer<P extends Packet> extends PacketTranslator<P> implements TranslatorChain.Link{
         private final Class<P> type;
         private PacketTranslator<P> downstream;
         Observer(Class<P> type){this.type=type;}
@@ -63,28 +76,45 @@ public final class GeyserDialogBridge implements AutoCloseable {
             if(downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(type,this,downstream);
         }
         @Override public void translate(GeyserSession session,P packet){
-            // Even diagnostic failure cannot interfere with the actual translator.
-            try{
-                if(DialogTrace.enabled()){
-                    if(packet instanceof ClientboundRegistryDataPacket){
-                        int count=RegistryPacketAccess.dialogCount(packet);
-                        if(count>=0)DialogTrace.log(session,"java dialog registry entries="+count+" unchanged");
-                    }else{
-                        String info="java "+type.getSimpleName()+" holder="+holder(session);
-                        if(packet instanceof ClientboundShowDialogGamePacket dialog)
-                            info+=dialog.getDialog().isId()?" registered id="+dialog.getDialog().id():" inline";
-                        DialogTrace.log(session,info+" unchanged");
+            P original = packet;
+            try {
+                if (!closed && normalLayout) packet = type.cast(decorate(packet));
+                if (!closed && DialogTrace.enabled()) {
+                    String info = "java " + type.getSimpleName() + " holder=" + holder(session);
+                    if (original instanceof ClientboundShowDialogGamePacket showPacket)
+                        info += showPacket.getDialog().isId() ? " registered id=" + showPacket.getDialog().id() : " inline";
+                    if (original instanceof ClientboundRegistryDataPacket registryPacket) {
+                        int count = RegistryPacketAccess.dialogCount(registryPacket);
+                        if (count >= 0) DialogTrace.log(session, info + " entries=" + count + " marked=" + (packet != original));
+                    } else {
+                        DialogTrace.log(session, info + " marked=" + (packet != original));
                     }
                 }
-            }catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){}
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                DialogTrace.log(session, "native fallback: " + failure.getClass().getSimpleName());
+            }
             downstream.translate(session,packet);
         }
         @Override public boolean shouldExecuteInEventLoop(){return downstream.shouldExecuteInEventLoop();}
         @Override public Object next(){return downstream;}
     }
+    private static Packet decorate(Packet packet) throws ReflectiveOperationException {
+        if (packet instanceof ClientboundRegistryDataPacket registry) return RegistryPacketAccess.decorate(registry);
+        if (packet instanceof ClientboundShowDialogGamePacket show && !show.getDialog().isId()) {
+            var original = show.getDialog().custom();
+            var marked = NormalDialog.decorate(original);
+            if (marked != original) return new ClientboundShowDialogGamePacket(Holder.ofCustom(marked));
+        }
+        if (packet instanceof ClientboundShowDialogConfigurationPacket show) {
+            var marked = NormalDialog.decorate(show.getDialog());
+            if (marked != show.getDialog()) return new ClientboundShowDialogConfigurationPacket(marked);
+        }
+        return packet;
+    }
+
     @Override public synchronized void close(){
         closed=true;
         GeyserEvents.unregisterAll(registrar);
-        show.detach();clear.detach();book.detach();open.detach();close.detach();registry.detach();
+        configuration.detach();show.detach();clear.detach();book.detach();open.detach();close.detach();registry.detach();
     }
 }

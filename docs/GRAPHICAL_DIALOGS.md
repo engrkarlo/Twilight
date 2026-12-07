@@ -1,11 +1,37 @@
-# Java dialog rebuild — clean baseline
+# Standard Java dialogs on Bedrock
 
-The previous experimental graphical renderer and the subsequent Phase 1–5 laboratory have been retired. The new [Java-dialog-first plan](dialog-rebuild-plan.md) supersedes the laboratory roadmap. Remove old dialog-lab packs manually from Geyser's packs directory; they are not part of the generated production pack. Stock Geyser receives the original Java dialog, registry, book and close packets. No title marker, form override, action rewriting, suppression, deferral or form replay remains. Graphical cookbooks are **not** supported in this baseline.
+Twilight can present standard Java dialogs over the game world with a centered title, a scrollable text area and compact grey action buttons. The generated pack and the Geyser-side bridge work together. Geyser opens the form and handles its response, including command confirmation, Escape, input validation and reopening.
 
-- Existing `dialogs.enabled` is ignored; config maintenance adds `dialogs.extract-assets: false` without changing other settings. Optional offline glyph/sprite extraction is retained, without a UI override or runtime catalog.
-- Run `/twilight convert` if automatic startup conversion is disabled. After the clean pack deploys, restart Geyser/server and reconnect before testing. Check for old pack copies or client UI packs if native forms are still broken.
-- The report now includes `dialog_renderer: native_geyser` and `dialog_asset_glyphs`. Trace is opt-in and observes only.
-- Existing unrelated conversion changes are retained below. A green CI run does not verify Bedrock presentation or datapack gameplay.
+## Enable on the dialog branch
+
+1. Install the new Twilight.jar. In the backend Twilight config.yml set `dialogs.normal-layout: true` (inside the existing `dialogs` section). The retired `dialogs.enabled` key does not turn this feature on.
+2. Run `/twilight convert` after the config has been loaded. Confirm the build report records `dialog_renderer: java_style_normal_v1`. Deploy the generated pack through your normal Twilight/Geyser setup.
+3. If Geyser runs on a proxy, install the matching TwilightProxy.jar and set `bedrock.normal-dialogs: true` in its config. Restart Geyser and reconnect the Bedrock player so the new pack and Java dialog registry are both loaded. Remove any old dialog-lab pack from the Geyser pack stack. A higher-priority pack that replaces `ui/server_form.json` can change routing.
+
+## First milestone
+
+| Java content | Bedrock presentation |
+| --- | --- |
+| Notice and confirmation | Scrollable body with one or two fixed bottom actions. |
+| Multi-action, dialog list, server links | Scrollable one-to-four-column grid. A declared exit action has a separate bottom button. |
+| Text, boolean, single-option and number-range inputs | Java-style frame around Geyser's native input controls. Geyser handles the action selector and submission. |
+| Registered or inline show packets | The bridge adds layout hints to the definition. Registry keys, ordinals and known-pack placeholders retain their original meaning. A registry reference can open the same styled dialog again through a button. |
+| Item bodies, custom-font or sprite artwork, interactive text and larger column counts | Native Geyser presentation. The pack can still extract glyphs separately with `dialogs.extract-assets`. |
+
+Buttons currently use the standard 150-unit Java width, reduced to fit smaller screens. The body uses a shared wrap width. Custom per-control widths, tooltip rendering, custom cookbook artwork and plugin-specific sidebar designs are outside this milestone. Inline child definitions embedded inside an action can open through the native renderer. Built-in definitions transmitted only as known-pack placeholders also use Geyser's renderer.
+
+## Live acceptance
+
+Run these as an operator targeting the Bedrock player (replace `Player` with their exact server name). The same commands on a Java client provide a reference.
+
+```mcfunction
+/minecraft:dialog show Player {type:"minecraft:notice",title:"Twilight notice",body:{type:"minecraft:plain_message",contents:"Check the title and the bottom button."}}
+/minecraft:dialog show Player {type:"minecraft:confirmation",title:"Choose a route",yes:{label:"North",action:{type:"minecraft:run_command",command:"/me chose north"}},no:{label:"South",action:{type:"minecraft:run_command",command:"/me chose south"}}}
+/minecraft:dialog show Player {type:"minecraft:multi_action",title:"Routes",columns:2,actions:[{label:"A"},{label:"B"},{label:"C"}],exit_action:{label:"Done"}}
+/minecraft:dialog show Player {type:"minecraft:notice",title:"Settings",inputs:[{type:"minecraft:boolean",key:"music",label:"Music",initial:true}],action:{label:"Save",action:{type:"minecraft:dynamic/run_command",template:"/me music=$(music)"}}}
+```
+
+Also open a registered datapack dialog with `/minecraft:dialog show Player namespace:id`. Test Escape on the confirmation, scroll a long list on Android, submit a changed input and open an ordinary Floodgate form immediately afterward. Check button activation with touch and a controller. CI checks packet data and pack structure. The target Bedrock client establishes appearance, focus, scrolling and tap behavior.
 
 ## Crop & Kettle model compatibility
 

@@ -43,6 +43,18 @@ class BedrockPackCompilerTest {
     @TempDir Path root;
 
     @Test
+    void standardDialogsDeployInTheGeneratedPackAndReport() throws Exception {
+        var result = new BedrockPackCompiler(root.resolve("dialog-data"), config())
+                .withNormalDialogs(true).build(List.of(), List.of());
+        try (var zip = new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            assertNotNull(zip.getEntry(NormalDialogUi.PATH));
+            assertNotNull(zip.getEntry("textures/twilight/dialog_ui/button.png"));
+        }
+        var report = JsonParser.parseString(Files.readString(result.outputDirectory().resolve("build-report.json"))).getAsJsonObject();
+        assertEquals("java_style_normal_v1", report.get("dialog_renderer").getAsString());
+    }
+
+    @Test
     void materialChangesKeepProviderArmourAndActualWeaponBehaviour() throws Exception {
         Path source=root.resolve("provider-materials");
         write(source,"assets/demo/items/helmet.json","{\"model\":{\"type\":\"minecraft:model\",\"model\":\"demo:item/helmet\"}}");
@@ -74,7 +86,7 @@ class BedrockPackCompilerTest {
         assertTrue(result.problems().isEmpty(),result.problems().toString());
         assertEquals(8,result.converted());
         try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
-            assertNull(zip.getEntry("ui/server_form.json"),"Phase 0 must leave native forms untouched");
+            assertNull(zip.getEntry("ui/server_form.json"),"native forms are the default");
             assertNull(zip.getEntry(DialogCompiler.CATALOG_PATH),"dialog assets are opt-in");
             var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
             String shared=null;
@@ -189,7 +201,7 @@ class BedrockPackCompilerTest {
             List.of(new CustomItemDescriptor("Oraxen","minecraft:paper",Optional.of("demo:hat"),OptionalInt.empty(),"Hat")));
         assertTrue(result.problems().isEmpty(),result.problems().toString());
         try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
-            assertNull(zip.getEntry("ui/server_form.json"),"Phase 0 must leave native forms untouched");
+            assertNull(zip.getEntry("ui/server_form.json"),"native forms are the default");
             assertNull(zip.getEntry(DialogCompiler.CATALOG_PATH),"dialog assets are opt-in");
             var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
             var hat=mappings.getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();

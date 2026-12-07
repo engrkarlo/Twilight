@@ -1,6 +1,6 @@
 # Java-dialog-first rebuild
 
-## Reset baseline
+## Historical reset baseline
 
 The Phase 1–5 laboratory is retired from the active source tree at the user's request (December 7, 2026). The previous Phase 0 cleanup commit 208189d is the code baseline. The old experiments remain in Git history; 9f963495c7847a79648d3d97926c51abf8cea435 is the last lab commit. No force push or merge. Existing production conversions, optional offline dialog asset extraction and read-only Geyser/Bedrock packet tracing remain intact. No new renderer or production dialog interception is enabled.
 
@@ -10,7 +10,7 @@ Deployment: remove all dialog-lab-p*.zip/.mcpack copies from Geyser's packs dire
 
 Start from actual standard Java dialogs (registered and inline) rather than hand-authored Bedrock cookbook layouts. The visual target is the Novaic BedrockGen demonstration: original Java-style controls, columns, title, scroll area, transparent surroundings and original Crop & Kettle font artwork. The demonstration is evidence of appearance only, not proof of its private implementation, arbitrary action support or persistent UI. No BedrockGen code is included. KaizerHUD Studio is a reference for native JSON UI factory routing and collection-generated controls; its GPL-3.0 source must not be copied without license review. Keep stock Geyser/Floodgate compatibility, no mandatory client mods or fork, no datapack-specific production rules.
 
-## New sequence (proposed, no implementation in this reset)
+## Rebuild sequence
 
 1. Audit the actual Java dialog protocol and Geyser's native translator against the pinned and deployed versions: registry IDs, inline definitions, types, body, inputs, action payloads, close/escape, chaining, localization and lifecycle. Use real Java dialog commands or plugin fixtures; do not introduce an independent fake cookbook.
 2. Implement a transport-neutral normalized dialog model and tests using real protocol structures. Preserve original server action semantics and player authority. Establish native fallback for unsupported content and verify ordinary dialogs with actual responses.
@@ -20,3 +20,9 @@ Start from actual standard Java dialogs (registered and inline) rather than hand
 6. Hardening, pack coexistence, version compatibility, caching, performance and regression tests. Client-side navigation is useful only for preloaded local data; server-authoritative changes must not be skipped. Persistent server-reactive UI is a separate unproven capability; do not promise it from SimpleForm.
 
 Keep PR #2 on feat/dialog-support. Require explicit live evidence for each new milestone. Do not claim universal or pixel-perfect conversion until demonstrated. The previous Phase 1–5 roadmap is superseded.
+
+## Implemented first milestone
+
+The standard-dialog path in [the setup and live checks](GRAPHICAL_DIALOGS.md) uses the pinned Geyser 2.12.1 translator, its registry, and the existing Bedrock server-form factory. The bridge changes presentation fields on copies of eligible definitions. Missing registry data and unsupported bodies pass through. Native input controls share one form and one submit handler. Tests cover registry ordering, retained actions and input fields, fallback selection, UI routing and button assets.
+
+Next, capture the same ordinary dialogs on Java and Android. Use those comparisons to refine sizing, focus and wrapping before adding bitmap layout and cookbook-specific test fixtures.

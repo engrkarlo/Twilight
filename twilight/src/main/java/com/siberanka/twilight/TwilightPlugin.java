@@ -601,11 +601,12 @@ public final class TwilightPlugin extends JavaPlugin {
             }
             com.siberanka.twilight.network.DialogTrace.configure(getConfig().getBoolean("dialogs.trace", false)?getLogger()::info:null);
             if (getConfig().getBoolean("dialogs.enabled", false)) {
-                getLogger().info("Legacy graphical dialogs are retired; Geyser owns native forms. dialogs.enabled is ignored.");
+                getLogger().info("The retired dialogs.enabled setting is ignored. Standard dialog styling uses dialogs.normal-layout.");
             }
-            if (getConfig().getBoolean("dialogs.trace", false)) {
-                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this); }
-                catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Passive dialog tracing unavailable; Geyser forms are unchanged.",failure);}
+            boolean normalDialogs = getConfig().getBoolean("dialogs.normal-layout", false);
+            if (normalDialogs || getConfig().getBoolean("dialogs.trace", false)) {
+                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this, normalDialogs); }
+                catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Java dialog bridge unavailable; using native Geyser forms.",failure);}
             }
             warnLegacyDialogPack();
             if (config.javaTextLayout()) {
@@ -900,7 +901,8 @@ public final class TwilightPlugin extends JavaPlugin {
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
-                        + "|dialog-baseline=1|dialog-assets=" + getConfig().getBoolean("dialogs.extract-assets",false)
+                        + "|normal-dialog-v1=" + getConfig().getBoolean("dialogs.normal-layout", false)
+                        + "|dialog-assets=" + getConfig().getBoolean("dialogs.extract-assets",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
@@ -936,6 +938,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
+                                .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
@@ -956,6 +959,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
+                                .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withDialogAssets(getConfig().getBoolean("dialogs.extract-assets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)

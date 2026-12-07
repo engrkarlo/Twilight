@@ -20,12 +20,29 @@ class NormalDialogUiTest {
             {"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}
             """.getBytes(StandardCharsets.UTF_8);
         NormalDialogUi.writeSprite(files, "button", png, meta, true);
-        assertArrayEquals(png, files.get("textures/twilight/dialog_ui/button.png"));
+        var converted = ImageIO.read(new ByteArrayInputStream(files.get("textures/twilight/dialog_ui/button.png")));
+        assertEquals(0xffabcdef, converted.getRGB(4, 4));
+        assertEquals(0, converted.getRGB(0, 0));
+        assertEquals(6, files.get("textures/twilight/dialog_ui/button.png")[25] & 255); // RGBA PNG
         var sizing = JsonParser.parseString(new String(files.get("textures/twilight/dialog_ui/button.json"),
                 StandardCharsets.UTF_8)).getAsJsonObject();
         assertEquals(3, sizing.get("nineslice_size").getAsInt());
         assertEquals(200, sizing.getAsJsonArray("base_size").get(0).getAsInt());
         assertThrows(java.io.IOException.class, () -> NormalDialogUi.writeSprite(files, "bad", new byte[24], meta, true));
+    }
+
+    @Test void grayscaleJavaButtonBecomesOpaqueRgbaWithoutChangingSamples() throws Exception {
+        var files = new HashMap<String, byte[]>();
+        var gray = new java.awt.image.BufferedImage(200, 20, java.awt.image.BufferedImage.TYPE_BYTE_GRAY);
+        gray.getRaster().setSample(10, 10, 0, 84);
+        gray.getRaster().setSample(11, 10, 0, 0);
+        var original = TextureSet.png(gray);
+        NormalDialogUi.writeSprite(files, "button", original, null, true);
+        byte[] png = files.get("textures/twilight/dialog_ui/button.png");
+        assertEquals(6, png[25] & 255);
+        var image = ImageIO.read(new ByteArrayInputStream(png));
+        assertEquals(0xff545454, image.getRGB(10, 10));
+        assertEquals(0xff000000, image.getRGB(11, 10));
     }
 
     @Test void routesAndCollectionsUseNativeBindingsAndCleanLabels() throws Exception {
@@ -73,6 +90,24 @@ class NormalDialogUiTest {
         assertFalse(locked.toString().contains("close@"));
         assertTrue(locked.toString().contains("dialog_ui/shade"));
         assertNotNull(files.get("textures/twilight/dialog_ui/shade.png"));
+        for (var entry : ui.entrySet()) {
+            if (!entry.getKey().matches("tw_(grid|exit|footer|input)_[1-4](_locked)?")) continue;
+            var shade = java.util.stream.StreamSupport.stream(entry.getValue().getAsJsonObject()
+                    .getAsJsonArray("controls").spliterator(), false)
+                    .map(e -> e.getAsJsonObject()).filter(e -> e.has("shade")).findFirst().orElseThrow()
+                    .getAsJsonObject("shade");
+            assertFalse(shade.get("keep_ratio").getAsBoolean());
+            assertTrue(shade.get("fill").getAsBoolean());
+        }
+        var input = ui.getAsJsonObject("tw_input_page").getAsJsonArray("controls");
+        assertTrue(input.get(0).getAsJsonObject().has("generated_form@server_form.generated_contents"));
+        var submit = input.get(2).getAsJsonObject().getAsJsonObject("submit_button@common_buttons.light_text_button");
+        assertEquals("button.submit_custom_form", submit.get("$pressed_button_name").getAsString());
+        assertEquals("textures/twilight/dialog_ui/button", submit.get("$default_button_texture").getAsString());
+        assertTrue(submit.toString().contains("#submit_button_visible"));
+        assertTrue(ui.getAsJsonObject("tw_input_1").toString().contains("server_form.tw_input_page"));
+        assertTrue(ui.getAsJsonObject("tw_input_1_locked").toString().contains("server_form.tw_input_page"));
+        assertNotNull(files.get("textures/twilight/dialog_ui/button_disabled.png"));
         assertFalse(text.contains("@PREFIX@"));
         assertFalse(text.contains("@EXIT@"));
         assertFalse(text.contains("@MARKER@"));

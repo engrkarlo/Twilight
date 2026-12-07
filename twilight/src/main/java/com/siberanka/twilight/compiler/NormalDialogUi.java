@@ -45,7 +45,8 @@ final class NormalDialogUi {
             for (String ext : List.of(".png", ".json")) files.put("textures/twilight/dialog_ui/button_pressed" + ext,
                     files.get("textures/twilight/dialog_ui/button_focus" + ext));
         } else button(files, "button_pressed", 0xdddddd, 0x414141, 0x4d4d4d);
-        javaSprite(files, resources, vanilla, "button_disabled", "button_disabled", notices);
+        if (!javaSprite(files, resources, vanilla, "button_disabled", "button_disabled", notices))
+            button(files, "button_disabled", 0x242424, 0x777777, 0x444444);
         boolean close = javaSprite(files, resources, vanilla, "cross_button", "close", notices);
         boolean closeFocus = javaSprite(files, resources, vanilla, "cross_button_highlighted", "close_focus", notices);
         if (close && closeFocus) {
@@ -111,12 +112,14 @@ final class NormalDialogUi {
                      "$scrolling_pane_size":["100% - 4px","100% - 2px"],"$scrolling_pane_offset":[2,0]}}
                  ]}
                 """.replace("@MARKER@", marker).replace("@WIDTH@", Integer.toString(contentWidth))
-                .replace("@PAGE@", input ? "custom_form_scrolling_content" : name + "_page"));
+                .replace("@PAGE@", input ? "tw_input_page" : name + "_page"));
         JsonArray controls = route.getAsJsonArray("controls");
         if (locked) controls.remove(1); // Geyser still enforces Escape and restores the form.
-        // Full-screen, route-local dimming; ordinary forms never receive this layer.
+        // Bedrock preserves image aspect ratio by default. A 1x1 image would
+        // otherwise produce a square on landscape displays instead of covering them.
         controls.add(object("""
                 {"shade":{"type":"image","size":["100%","100%"],"layer":0,
+                 "anchor_from":"center","anchor_to":"center","keep_ratio":false,"fill":true,
                  "texture":"textures/twilight/dialog_ui/shade"}}
                 """));
         if (!input) {
@@ -195,8 +198,11 @@ final class NormalDialogUi {
         }
     }
 
-    /** Retain exact PNG bytes. Convert symmetric Java nine-slice metadata to Bedrock's
-     * equivalent edge size. Do not pretend animated/asymmetric sprites are supported. */
+    /** Normalize PNG channel formats for Bedrock. Java widget sprites can use
+     * one-channel grayscale, which is not a safe UI texture encoding on Bedrock.
+     * Preserve source sample values (rather than applying Java's gray ICC transfer
+     * curve), and use explicit opaque alpha for opaque source pixels.
+     * Convert symmetric Java nine-slice metadata to Bedrock's equivalent edge size. */
     static void writeSprite(Map<String, byte[]> files, String target, byte[] png, byte[] metadata,
                             boolean button) throws IOException {
         if (png.length < 24 || png.length > 1_000_000 || png[0] != (byte)137 ||
@@ -233,9 +239,29 @@ final class NormalDialogUi {
                 || border < 0 || border * 2 >= Math.min(logicalWidth, logicalHeight))
             throw new IOException("invalid widget border");
         String path = "textures/twilight/dialog_ui/" + target;
-        files.put(path + ".png", png);
+        files.put(path + ".png", TextureSet.png(rgbaSprite(image)));
         files.put(path + ".json", ("{\"nineslice_size\":" + border + ",\"base_size\":[" +
                 logicalWidth + "," + logicalHeight + "]}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    static BufferedImage rgbaSprite(BufferedImage source) {
+        int width = source.getWidth(), height = source.getHeight();
+        var result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        var raster = source.getRaster();
+        boolean gray = source.getColorModel().getColorSpace().getType() == java.awt.color.ColorSpace.TYPE_GRAY
+                && source.getColorModel().getNumColorComponents() == 1
+                && raster.getSampleModel().getSampleSize(0) == 8;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int argb = source.getRGB(x, y);
+                if (gray) {
+                    int sample = raster.getSample(x, y, 0);
+                    argb = (argb & 0xff000000) | sample * 0x010101;
+                }
+                result.setRGB(x, y, argb);
+            }
+        }
+        return result;
     }
 
     private static void button(Map<String, byte[]> files, String name, int edge, int bevel, int fill) throws IOException {

@@ -111,7 +111,11 @@
                   18
                 ],
                 "texture": "textures/twilight/dialog_ui/button",
-                "layer": 1
+                "layer": 1,
+                "alpha": 1,
+                "keep_ratio": false,
+                "fill": true,
+                "grayscale": false
               }
             },
             {
@@ -136,7 +140,11 @@
                   18
                 ],
                 "texture": "textures/twilight/dialog_ui/button_focus",
-                "layer": 1
+                "layer": 1,
+                "alpha": 1,
+                "keep_ratio": false,
+                "fill": true,
+                "grayscale": false
               }
             },
             {
@@ -161,7 +169,11 @@
                   18
                 ],
                 "texture": "textures/twilight/dialog_ui/button_pressed",
-                "layer": 1
+                "layer": 1,
+                "alpha": 1,
+                "keep_ratio": false,
+                "fill": true,
+                "grayscale": false
               }
             },
             {
@@ -230,6 +242,86 @@
     "offset": [
       0,
       0
+    ]
+  },
+  "tw_input_page": {
+    "type": "stack_panel",
+    "size": [
+      "100% - 4px",
+      "100%c"
+    ],
+    "offset": [
+      2,
+      0
+    ],
+    "orientation": "vertical",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "controls": [
+      {
+        "generated_form@server_form.generated_contents": {}
+      },
+      {
+        "gap": {
+          "type": "panel",
+          "size": [
+            "100%",
+            4
+          ]
+        }
+      },
+      {
+        "submit_button@common_buttons.light_text_button": {
+          "size": [
+            126,
+            20
+          ],
+          "anchor_from": "top_middle",
+          "anchor_to": "top_middle",
+          "$pressed_button_name": "button.submit_custom_form",
+          "$button_text": "gui.submit",
+          "$default_button_texture": "textures/twilight/dialog_ui/button",
+          "$hover_button_texture": "textures/twilight/dialog_ui/button_focus",
+          "$pressed_button_texture": "textures/twilight/dialog_ui/button_pressed",
+          "$locked_button_texture": "textures/twilight/dialog_ui/button_disabled",
+          "$default_text_color": [
+            1,
+            1,
+            1
+          ],
+          "$hover_text_color": [
+            1,
+            1,
+            1
+          ],
+          "$pressed_text_color": [
+            1,
+            1,
+            1
+          ],
+          "$locked_text_color": [
+            0.65,
+            0.65,
+            0.65
+          ],
+          "$button_font_scale_factor": 0.85,
+          "$border_visible": false,
+          "$button_image_size": [
+            "100% - 4px",
+            18
+          ],
+          "$button_image_fill": true,
+          "$default_button_alpha": 1,
+          "$default_hover_alpha": 1,
+          "$default_pressed_alpha": 1,
+          "bindings": [
+            {
+              "binding_name": "#submit_button_visible",
+              "binding_name_override": "#visible"
+            }
+          ]
+        }
+      }
     ]
   }
 }

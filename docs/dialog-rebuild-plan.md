@@ -24,3 +24,5 @@ P3 r2 accepted live: user reported 0–6 graphical and fallback; latest (10).log
 P4 r1 live: layout, bookframe and controls/navigation work per user; native panel overlaps frameless book. P4 r2 replaces only native long_form definition and visibility filter; preserves all scenes, buttons and artwork, no Java changes. Visual suppression still requires client test. P5 not started.
 
 P4 r2 accepted live Dec 7, user confirmed all buttons and screenshot shows no native overlap. P5 isolated runtime-bound lab screens implemented; client verification pending, no P6. P0 full regression still pending.
+
+P5 r1 live gate failed: button interactions work, native overlay recurs in P4/P5; navigation still closes/reopens SimpleForm. P5 r2 pack-only visibility regression candidate (same P4 r2 subtraction technique), live gate pending. Separate persistent in-place UI transport experiment required before claiming seamless page changes; no Phase 6. Do not modify global animations or production conversion as a shortcut.

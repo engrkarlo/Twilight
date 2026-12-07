@@ -74,6 +74,19 @@ public final class LivePacks implements AutoCloseable {
         private final FileStamp stamp;
         private volatile GeyserTextLayoutBridge.Layout layout;
         private volatile boolean layoutRead;
+        private volatile java.util.Set<String> dialogScenes;
+
+        java.util.Set<String> dialogScenes() {
+            var cached=dialogScenes;
+            if(cached!=null)return cached;
+            synchronized(this){
+                if(dialogScenes==null){
+                    try{dialogScenes=com.siberanka.twilight.dialog.GraphicalBody.read(file);}
+                    catch(IOException|RuntimeException invalid){dialogScenes=java.util.Set.of();}
+                }
+                return dialogScenes;
+            }
+        }
 
         private Snapshot(Path file, UUID uuid, int[] version, ResourcePack pack, DisplayIndex index,
                          EntityModelCatalog models, FileStamp stamp) {
@@ -210,6 +223,12 @@ public final class LivePacks implements AutoCloseable {
     public boolean hasModel(GeyserConnection session, EntityModelCatalog.Model model) {
         Snapshot offered = sessions.get(session);
         return ordered && offered != null && offered.models.supports(model);
+    }
+
+    /** Only use scenes from the verified archive actually offered to this connection. */
+    public java.util.Set<String> dialogScenes(GeyserConnection session){
+        Snapshot offered=sessions.get(session);
+        return offered==null?java.util.Set.of():offered.dialogScenes();
     }
 
     /** The text layout of the pack each session loaded. */

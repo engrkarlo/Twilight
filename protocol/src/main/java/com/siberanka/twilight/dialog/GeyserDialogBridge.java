@@ -32,20 +32,21 @@ public final class GeyserDialogBridge implements AutoCloseable {
     private final Observer<ClientboundShowDialogConfigurationPacket> configuration =
             new Observer<>(ClientboundShowDialogConfigurationPacket.class);
     private final boolean normalLayout;
-    private final java.nio.file.Path scenePack;
-    private volatile java.util.Set<String> scenes=java.util.Set.of();
+    private final java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource;
     private volatile boolean closed;
 
-    private GeyserDialogBridge(Object owner, boolean normalLayout, java.nio.file.Path scenePack) {
-        this.scenePack=scenePack;
+    private GeyserDialogBridge(Object owner, boolean normalLayout,
+            java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource) {
+        this.sceneSource=sceneSource;
         registrar = EventRegistrar.of(owner);
         this.normalLayout = normalLayout;
     }
     public static GeyserDialogBridge start(Object owner, boolean normalLayout){
-        return start(owner,normalLayout,null);
+        return start(owner,normalLayout,session->java.util.Set.of());
     }
-    public static GeyserDialogBridge start(Object owner, boolean normalLayout, java.nio.file.Path scenePack){
-        var bridge=new GeyserDialogBridge(owner, normalLayout,scenePack);
+    public static GeyserDialogBridge start(Object owner, boolean normalLayout,
+            java.util.function.Function<GeyserSession,java.util.Set<String>> sceneSource){
+        var bridge=new GeyserDialogBridge(owner, normalLayout,sceneSource);
         try{
             GeyserEvents.subscribe(bridge.registrar,GeyserPostInitializeEvent.class,e->bridge.attach());
             GeyserEvents.subscribe(bridge.registrar,GeyserPostReloadEvent.class,e->bridge.attach());
@@ -55,8 +56,6 @@ public final class GeyserDialogBridge implements AutoCloseable {
     }
     private synchronized void attach(){
         if(closed)return;
-        try { scenes=GraphicalBody.read(scenePack); }
-        catch(java.io.IOException failure){scenes=java.util.Set.of();}
         show.attach();
         registry.attach();
         configuration.attach();
@@ -110,6 +109,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
         // Registry definitions can be opened later in a different locale. Keep their native
         // semantics; the initial scene experiment is limited to actual inline show packets.
         if (packet instanceof ClientboundRegistryDataPacket registry) return RegistryPacketAccess.decorate(registry);
+        var scenes=sceneSource.apply(session);
         java.util.function.Function<String,String> translation = key -> org.geysermc.geyser.text.MinecraftLocale.getLocaleString(
                 key, session.locale()==null ? "en_us":session.locale());
         if (packet instanceof ClientboundShowDialogGamePacket show && !show.getDialog().isId()) {

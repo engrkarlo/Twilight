@@ -154,6 +154,18 @@ public final class GraphicalBody {
         NbtMap modified=copy.build();
         NbtMap styled=NormalDialog.decorate(modified);
         // Never send the internal image token to a dialog whose ordinary controls are unsupported.
-        return styled==modified?NormalDialog.decorate(original):styled;
+        if(styled==modified)return NormalDialog.decorate(original);
+        Object title=styled.get("title");
+        Object tagged;
+        if(title instanceof String text && text.startsWith(DialogLayout.PREFIX))
+            tagged=artMarker(text);
+        else if(title instanceof NbtMap map && map.getString("text").startsWith(DialogLayout.PREFIX))
+            tagged=map.toBuilder().putString("text",artMarker(map.getString("text"))).build();
+        else return NormalDialog.decorate(original);
+        var result=styled.toBuilder();result.put("title",tagged);return result.build();
+    }
+
+    public static String artMarker(String value){
+        return DialogLayout.PREFIX+"art_"+value.substring(DialogLayout.PREFIX.length());
     }
 }

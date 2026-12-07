@@ -97,7 +97,9 @@ class DialogAssetTest {
         assertEquals(before.get("tw_cell"),after.get("tw_cell"));
         assertEquals(before.get("tw_exit_2"),after.get("tw_exit_2"));
         assertEquals(before.get("tw_inputs"),after.get("tw_inputs"));
-        assertTrue(after.getAsJsonObject("tw_grid_2_page").toString().contains("tw_graphic_body"));
+        assertEquals(before.get("tw_grid_2_page"),after.get("tw_grid_2_page"));
+        assertTrue(after.getAsJsonObject("tw_art_grid_2_page").toString().contains("tw_graphic_body"));
+        assertTrue(after.getAsJsonObject("tw_art_grid_2").toString().contains("art_grid2"));
         assertTrue(after.getAsJsonObject("tw_graphic_body").toString().contains(key));
         Path zip=root.resolve("scenes.zip");
         try(var out=new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))){

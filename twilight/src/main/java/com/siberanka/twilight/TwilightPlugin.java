@@ -606,7 +606,8 @@ public final class TwilightPlugin extends JavaPlugin {
             boolean normalDialogs = getConfig().getBoolean("dialogs.normal-layout", false);
             if (normalDialogs || getConfig().getBoolean("dialogs.trace", false)) {
                 try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this, normalDialogs,
-                        getConfig().getBoolean("dialogs.graphical-body",false) && livePacks==null ? servedPack():null); }
+                        session -> getConfig().getBoolean("dialogs.graphical-body",false) && livePacks!=null
+                                ? livePacks.dialogScenes(session):java.util.Set.of()); }
                 catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Java dialog bridge unavailable; using native Geyser forms.",failure);}
             }
             warnLegacyDialogPack();

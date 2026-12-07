@@ -73,14 +73,11 @@ final class GraphicalBodyCompiler {
             scenes.put(key,scene);
         }
         if(scenes.isEmpty())return 0;
-        var body=new JsonObject();body.addProperty("type","stack_panel");
-        body.addProperty("orientation","vertical");body.add("size",JsonParser.parseString("[\"100%\",\"100%c\"]"));
+        var body=new JsonObject();body.addProperty("type","panel");
+        body.add("size",JsonParser.parseString("[\"100%\",168]"));
         var controls=new JsonArray();
-        // Reuse the exact R4 body label in a shared control. Hide only on the reserved body marker.
-        var sample=ui.getAsJsonObject("tw_grid_1_page").getAsJsonArray("controls").get(0)
-                .getAsJsonObject().getAsJsonObject("body_wrap").deepCopy();
-        sample.add("bindings",visibility("((#form_text - '"+GraphicalBody.PREFIX+"') = #form_text)"));
-        var plain=new JsonObject();plain.add("plain",sample);controls.add(plain);
+        // One fixed-height canvas; all candidates occupy the same space and only the matching
+        // image is visible. No stack of hundreds of hidden panels and no change to R4 pages.
         var keys=new JsonArray();
         for(Scene scene:scenes.values()){
             String marker=GraphicalBody.PREFIX+scene.key+"]";
@@ -90,7 +87,7 @@ final class GraphicalBodyCompiler {
             double scale=Math.min(1,Math.min(248.0/scene.width,168.0/scene.height));
             int w=Math.max(1,(int)Math.round(scene.width*scale)),h=Math.max(1,(int)Math.round(scene.height*scale));
             var panel=new JsonObject();panel.addProperty("type","panel");
-            panel.add("size",JsonParser.parseString("[\"100%\","+h+"]"));
+            panel.add("size",JsonParser.parseString("[\"100%\",168]"));
             panel.add("bindings",visibility("(not ((#form_text - '"+marker+"') = #form_text))"));
             var image=JsonParser.parseString("""
                 {"picture":{"type":"image","anchor_from":"center","anchor_to":"center","keep_ratio":false,
@@ -100,12 +97,20 @@ final class GraphicalBodyCompiler {
             var wrapper=new JsonObject();wrapper.add("scene_"+scene.key,panel);controls.add(wrapper);
         }
         body.add("controls",controls);
-        // Replace the body only, keep all original R4 action grids, footers and native routes.
-        for(var entry:ui.entrySet()){
-            if(!entry.getKey().matches("tw_(grid|exit|footer)_[1-4](_locked)?_page"))continue;
-            var page=entry.getValue().getAsJsonObject().getAsJsonArray("controls");
+        // Clone a dedicated art route rather than changing any of the accepted R4 routes.
+        // The title's versioned marker selects exactly one route in the existing factory.
+        for(String name:new ArrayList<>(ui.keySet())){
+            if(!name.matches("tw_(grid|exit|footer)_[1-4](_locked)?"))continue;
+            String art="tw_art_"+name.substring(3);
+            var route=JsonParser.parseString(ui.getAsJsonObject(name).toString()
+                    .replace("[tw:dialog:v2:","[tw:dialog:v2:art_")
+                    .replace("server_form."+name+"_page","server_form."+art+"_page")).getAsJsonObject();
+            var page=ui.getAsJsonObject(name+"_page").deepCopy();
             var wrapper=new JsonObject();wrapper.add("body_wrap@server_form.tw_graphic_body",new JsonObject());
-            page.set(0,wrapper);
+            page.getAsJsonArray("controls").set(0,wrapper);
+            ui.add(art,route);ui.add(art+"_page",page);
+            var reference=new JsonObject();reference.add("route_"+art+"@server_form."+art,new JsonObject());
+            ui.getAsJsonObject("tw_simple").getAsJsonArray("controls").add(reference);
         }
         ui.add("tw_graphic_body",body);
         var catalog=new JsonObject();catalog.addProperty("format",1);catalog.add("keys",keys);

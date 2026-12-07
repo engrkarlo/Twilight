@@ -31,6 +31,7 @@ class GraphicalBodyTest {
         String key=GraphicalBody.key(List.of(new GraphicalBody.Run("demo:book","A")));
         var marked=GraphicalBody.decorate(dialog,Set.of(key),k->null);
         assertEquals(GraphicalBody.PREFIX+key+"]",marked.getCompound("body").getString("contents"));
+        assertEquals(GraphicalBody.artMarker(DialogLayout.footerMarker(1))+"Artwork",marked.getString("title"));
         assertEquals(button,marked.getCompound("action"));
         assertEquals(content,dialog.getCompound("body").getCompound("contents"));
         assertSame(dialog,GraphicalBody.decorate(dialog,Set.of("other"),k->null));

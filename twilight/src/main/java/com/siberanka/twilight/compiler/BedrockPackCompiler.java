@@ -783,7 +783,17 @@ public final class BedrockPackCompiler {
         String dialogSpriteSource = normalDialogs
                 ? NormalDialogUi.install(packFiles, resources, vanillaAssets, notices) : "disabled";
         int dialogGlyphs=(dialogAssets||graphicalBodies)?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
-        int graphicalScenes=normalDialogs&&graphicalBodies?GraphicalBodyCompiler.install(resources,packFiles,notices):0;
+        int graphicalScenes=0;
+        if(normalDialogs&&graphicalBodies){
+            // A failed optional bitmap build must never prevent the known-good R4 pack from publishing.
+            Map<String,byte[]> stagedScenes=new java.util.LinkedHashMap<>(packFiles);
+            try{
+                graphicalScenes=GraphicalBodyCompiler.install(resources,stagedScenes,notices);
+                if(graphicalScenes>0)packFiles.putAll(stagedScenes);
+            }catch(IOException|RuntimeException failure){
+                notices.add("bitmap dialog scenes unavailable; retaining standard dialog UI: "+failure.getMessage());
+            }
+        }
         String background = config.nametagBackground();
         if ("hidden".equals(background) || "auto".equals(background) && nameplatePlugin) {
             packFiles.put(NametagMaterial.PATH, NametagMaterial.hiddenBackground());

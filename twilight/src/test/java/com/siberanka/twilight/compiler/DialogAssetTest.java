@@ -14,6 +14,14 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DialogAssetTest {
+    @Test void sceneTexturePathsKeepAllHashBitsAndStayBelow80(){
+        String zero="0".repeat(64);
+        assertEquals("textures/twilight/d/"+"a".repeat(52),GraphicalBodyCompiler.sceneTexture(zero));
+        assertEquals(76,(GraphicalBodyCompiler.sceneTexture(zero)+".png").length());
+        assertNotEquals(GraphicalBodyCompiler.sceneTexture(zero),
+                GraphicalBodyCompiler.sceneTexture("0".repeat(63)+"1"));
+        assertTrue(GraphicalBodyCompiler.sceneTexture("f".repeat(64)).endsWith("7".repeat(51)+"q"));
+    }
     @TempDir Path root;
     @Test void glyphsAreExtractedWithoutInstallingFormOverride() throws Exception {
         Path source=root.resolve("source"),font=source.resolve("assets/demo/font/book.json"),
@@ -90,7 +98,7 @@ class DialogAssetTest {
         }
         String key=com.siberanka.twilight.dialog.GraphicalBody.key(List.of(
                 new com.siberanka.twilight.dialog.GraphicalBody.Run("demo:book","AXB")));
-        var scene=ImageIO.read(new java.io.ByteArrayInputStream(files.get("textures/twilight/dialog_scene/"+key+".png")));
+        var scene=ImageIO.read(new java.io.ByteArrayInputStream(files.get(GraphicalBodyCompiler.sceneTexture(key)+".png")));
         assertEquals(24,scene.getWidth());assertEquals(24,scene.getHeight());
         assertEquals(0xffff0000,scene.getRGB(23,23));assertEquals(0xff00ff00,scene.getRGB(0,0));
         var after=JsonParser.parseString(new String(files.get(NormalDialogUi.PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
@@ -101,6 +109,8 @@ class DialogAssetTest {
         assertTrue(after.getAsJsonObject("tw_art_grid_2_page").toString().contains("tw_graphic_body"));
         assertTrue(after.getAsJsonObject("tw_art_grid_2").toString().contains("art_grid2"));
         assertTrue(after.getAsJsonObject("tw_graphic_body").toString().contains(key));
+        assertTrue(after.getAsJsonObject("tw_graphic_body").toString().contains(GraphicalBodyCompiler.sceneTexture(key)));
+        assertTrue(files.keySet().stream().noneMatch(p->p.length()>=80));
         Path zip=root.resolve("scenes.zip");
         try(var out=new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))){
             out.putNextEntry(new java.util.zip.ZipEntry(com.siberanka.twilight.dialog.GraphicalBody.PATH));
@@ -136,7 +146,7 @@ class DialogAssetTest {
             assertTrue(GraphicalBodyCompiler.install(index,files,notices,null)>=2);
         }
         String key=com.siberanka.twilight.dialog.GraphicalBody.key(runs);
-        var scene=ImageIO.read(new java.io.ByteArrayInputStream(files.get("textures/twilight/dialog_scene/"+key+".png")));
+        var scene=ImageIO.read(new java.io.ByteArrayInputStream(files.get(GraphicalBodyCompiler.sceneTexture(key)+".png")));
         boolean tinted=false;for(int y=0;y<scene.getHeight();y++)for(int x=0;x<scene.getWidth();x++)
             if(scene.getRGB(x,y)==0xff7b613a)tinted=true;
         assertTrue(tinted);
@@ -182,7 +192,7 @@ class DialogAssetTest {
         for(String text:List.of("AXB","AXA")){
             String key=com.siberanka.twilight.dialog.GraphicalBody.key(List.of(
                     new com.siberanka.twilight.dialog.GraphicalBody.Run("demo:book",text)));
-            assertTrue(files.containsKey("textures/twilight/dialog_scene/"+key+".png"),text);
+            assertTrue(files.containsKey(GraphicalBodyCompiler.sceneTexture(key)+".png"),text);
         }
         assertTrue(notices.stream().anyMatch(n->n.contains("dialog source candidates")));
     }

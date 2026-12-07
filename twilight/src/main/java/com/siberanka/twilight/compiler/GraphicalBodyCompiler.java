@@ -116,7 +116,7 @@ final class GraphicalBodyCompiler {
         var keys=new JsonArray();
         for(Scene scene:scenes.values()){
             String marker=GraphicalBody.PREFIX+scene.key+"]";
-            String texture="textures/twilight/dialog_scene/"+scene.key;
+            String texture=sceneTexture(scene.key);
             files.put(texture+".png",scene.png);
             keys.add(scene.key);
             double scale=Math.min(1,Math.min(248.0/scene.width,168.0/scene.height));
@@ -153,6 +153,22 @@ final class GraphicalBodyCompiler {
         files.put(NormalDialogUi.PATH,BedrockPackCompiler.jsonBytes(ui));
         notices.add("experimental bitmap dialog scenes: "+scenes.size()+" ("+sourceCount+" source-derived)");
         return scenes.size();
+    }
+    /** Full 256-bit identity in lowercase base32, not a truncated hash.
+     * 20 + 52 + 4 = 76 characters including the extension. */
+    static String sceneTexture(String key){
+        byte[] digest=HexFormat.of().parseHex(key);
+        if(digest.length!=32)throw new IllegalArgumentException("scene identity");
+        String alphabet="abcdefghijklmnopqrstuvwxyz234567";
+        StringBuilder encoded=new StringBuilder(52);
+        int bits=0,buffer=0;
+        for(byte value:digest){
+            buffer=(buffer<<8)|(value&255);
+            bits+=8;
+            while(bits>=5){bits-=5;encoded.append(alphabet.charAt((buffer>>>bits)&31));}
+        }
+        if(bits>0)encoded.append(alphabet.charAt((buffer<<(5-bits))&31));
+        return "textures/twilight/d/"+encoded;
     }
     // Minecraft's bitmap provider uses the ASCII codepoint as its 16x16 cell index.
     // Restrict this initial default-font support to printable ASCII, not Unihex or arbitrary overrides.

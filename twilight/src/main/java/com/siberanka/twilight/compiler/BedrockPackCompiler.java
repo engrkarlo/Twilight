@@ -836,6 +836,10 @@ public final class BedrockPackCompiler {
         writeZip(pack, packFiles);
         Files.write(staging.resolve("custom_mappings/geyser_item_mappings.json"), jsonBytes(mappings));
         JsonObject report = new JsonObject();
+        var longPaths=packFiles.keySet().stream().filter(p->p.length()>=80).sorted().toList();
+        report.addProperty("pack_paths_at_least_80_characters",longPaths.size());
+        report.add("long_pack_path_examples",GSON.toJsonTree(longPaths.stream().limit(25).toList()));
+        if(!longPaths.isEmpty())notices.add("Bedrock path portability: "+longPaths.size()+" paths reach 80 characters; see build-report.json");
         report.add("pack_texture_optimization", textureStats.json());
         report.addProperty("dialog_asset_glyphs",dialogGlyphs);
         report.addProperty("dialog_graphical_scenes",graphicalScenes);

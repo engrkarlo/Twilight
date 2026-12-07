@@ -71,15 +71,32 @@ public final class GeyserDialogBridge implements AutoCloseable {
             clear.attach(); book.attach(); open.attach(); close.attach(); viewerTransactions.attach();
         }
     }
-    public void preview(GeyserSession session,ViewerPalette palette,java.util.function.Consumer<Boolean> result){
-        session.executeInEventLoop(()->{
-            if(closed||!DialogTrace.enabled()||!viewerTransactions.active()){
-                result.accept(false);return;
-            }
-            boolean opened=PersistentDialogViewer.open(session,palette);
-            if(opened)viewerSessions.add(session);
-            result.accept(opened);
-        });
+    public void preview(GeyserSession session,ViewerPalette palette,
+                        java.util.function.Consumer<PersistentDialogViewer.OpenResult> result){
+        // Allow the command/chat screen and an immediately preceding container close
+        // to settle, but never forcibly dismiss an actual inventory or live form.
+        session.scheduleInEventLoop(()->previewAttempt(session,palette,result,0),250,java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+    private void previewAttempt(GeyserSession session,ViewerPalette palette,
+                                java.util.function.Consumer<PersistentDialogViewer.OpenResult> result,int attempt){
+        PersistentDialogViewer.OpenResult state;
+        try{
+            if(closed||!DialogTrace.enabled())state=PersistentDialogViewer.OpenResult.BRIDGE_CLOSED;
+            else if(!viewerTransactions.active())state=PersistentDialogViewer.OpenResult.HOOK_MISSING;
+            else state=PersistentDialogViewer.open(session,palette);
+        }catch(RuntimeException|LinkageError failure){
+            DialogTrace.log(session,"viewer error="+failure.getClass().getSimpleName());
+            state=PersistentDialogViewer.OpenResult.FAILED;
+        }
+        if(state==PersistentDialogViewer.OpenResult.CLOSING&&attempt<8){
+            session.scheduleInEventLoop(()->previewAttempt(session,palette,result,attempt+1),250,java.util.concurrent.TimeUnit.MILLISECONDS);
+            return;
+        }
+        if(state==PersistentDialogViewer.OpenResult.OPENED)viewerSessions.add(session);
+        DialogTrace.log(session,"viewer open result="+state+" holder="+holder(session)
+                +" form="+session.hasFormOpen()+" closing="+session.isClosingInventory()
+                +" pending="+session.getPendingOrCurrentBedrockInventoryId());
+        result.accept(state);
     }
     private final class ViewerTransactions extends PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> implements TranslatorChain.Link{
         private PacketTranslator<org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket> downstream;

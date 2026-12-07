@@ -46,17 +46,53 @@ public final class PersistentDialogViewer {
         return holder!=null&&holder.inventory() instanceof Viewer;
     }
 
-    public static boolean open(GeyserSession session,ViewerPalette palette){
-        if(palette==null||session.getUpstream().isClosed()||!session.getUpstream().isInitialized()
-                ||session.hasFormOpen()||session.getDialogManager().open()!=null
-                ||session.getInventoryHolder()!=null||session.isClosingInventory()
-                ||session.getPendingOrCurrentBedrockInventoryId()!=-1
-                ||!session.getPlayerInventory().getCursor().isEmpty())return false;
+    public enum OpenResult {
+        OPENED("Viewer queued. Watch the glyph gallery change three times without closing. All slots are read-only."),
+        NO_PALETTE("No viewer palette in offered pack."),
+        NOT_READY("Bedrock connection is not initialized."),
+        FORM_OPEN("A Geyser form is still open. Dismiss it before testing."),
+        INVENTORY_OPEN("Geyser still has an inventory holder. Close the inventory and retry."),
+        CLOSING("Geyser is waiting for a container-close acknowledgement. Reconnect if this persists."),
+        CURSOR_ITEM("Geyser has an item on the inventory cursor. Return it to a slot first."),
+        NO_SPACE("No safe virtual chest block pair was available. Move to a clear area."),
+        BRIDGE_CLOSED("Dialog bridge is stopped or tracing is disabled."),
+        HOOK_MISSING("Inventory transaction safety hook is not installed."),
+        FAILED("Viewer preparation failed. See DialogTrace.");
+        private final String message;
+        OpenResult(String message){this.message=message;}
+        public String message(){return message;}
+    }
+    public static OpenResult open(GeyserSession session,ViewerPalette palette){
+        if(palette==null)return OpenResult.NO_PALETTE;
+        if(session.getUpstream().isClosed()||!session.getUpstream().isInitialized())return OpenResult.NOT_READY;
+        if(session.hasFormOpen())return OpenResult.FORM_OPEN;
+        if(session.getInventoryHolder()!=null)return OpenResult.INVENTORY_OPEN;
+        if(session.isClosingInventory())return OpenResult.CLOSING;
+        if(!session.getPlayerInventory().getCursor().isEmpty())return OpenResult.CURSOR_ITEM;
+        // Explicit admin preview, with no active form or inventory: discard a stranded
+        // dialog manager reference through its normal no-action close path.
+        if(session.getDialogManager().open()!=null){
+            session.getDialogManager().close();
+            DialogTrace.log(session,"viewer recovered dialog holder without active form");
+        }
+        // With no holder and no close confirmation outstanding, there is no pending
+        // inventory to display. The stock latency handler also clears this state.
+        if(session.getPendingOrCurrentBedrockInventoryId()!=-1){
+            session.setPendingOrCurrentBedrockInventoryId(-1);
+            DialogTrace.log(session,"viewer recovered orphaned pending inventory id");
+        }
+        if(session.hasFormOpen())return OpenResult.FORM_OPEN;
         var inventory=new Viewer(session);
         var holder=new InventoryHolder<Container>(session,inventory,TRANSLATOR);
         setFrame(session,inventory,palette.frame(0));
-        InventoryUtils.openInventory(holder);
-        if(session.getInventoryHolder()!=holder)return false;
+        try{
+            InventoryUtils.openInventory(holder);
+        }catch(RuntimeException|LinkageError failure){
+            DialogTrace.log(session,"viewer preparation error="+failure.getClass().getSimpleName());
+            if(session.getInventoryHolder()==holder)close(session);
+            return OpenResult.FAILED;
+        }
+        if(session.getInventoryHolder()!=holder)return OpenResult.NO_SPACE;
         DialogTrace.log(session,"viewer opened bedrockId="+holder.bedrockId());
         // Bounded diagnostic updates. Every callback checks exact holder identity;
         // a normal chest or a new session can never receive the old preview's update.
@@ -72,7 +108,7 @@ public final class PersistentDialogViewer {
         session.scheduleInEventLoop(()->{
             if(session.getInventoryHolder()==holder)close(session);
         },30,TimeUnit.SECONDS);
-        return true;
+        return OpenResult.OPENED;
     }
     private static void setFrame(GeyserSession session,Viewer inventory,int[] slots){
         for(int i=0;i<ViewerPalette.SLOTS;i++){

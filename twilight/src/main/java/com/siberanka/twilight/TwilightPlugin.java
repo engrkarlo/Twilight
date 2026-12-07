@@ -230,9 +230,9 @@ public final class TwilightPlugin extends JavaPlugin {
             }
             var palette=livePacks.viewerPalette(session);
             if(palette==null){send(sender,"No viewer palette in your offered pack. Reconvert and reconnect with Java container layout enabled.");return;}
-            dialogBridge.preview(session,palette,opened->send(sender,opened?
-                    "Viewer opened. Watch the glyph gallery change three times without closing. All slots are read-only.":
-                    "Viewer unavailable. Close any open form/inventory and try again in a clear area."));
+            dialogBridge.preview(session,palette,result->send(sender,
+                    result==com.siberanka.twilight.dialog.PersistentDialogViewer.OpenResult.OPENED
+                            ?result.message():"Viewer unavailable ["+result+"]: "+result.message()));
         }catch(RuntimeException|LinkageError failure){send(sender,"Viewer unavailable: "+failure.getClass().getSimpleName());}
     }
 
@@ -921,7 +921,7 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
                         + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
-                        + "|dialog-graphical-runtime-viewer-v1=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-graphical-runtime-viewer-v2=" + getConfig().getBoolean("dialogs.graphical-body",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)

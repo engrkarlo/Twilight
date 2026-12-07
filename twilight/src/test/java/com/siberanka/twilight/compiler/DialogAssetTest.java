@@ -109,6 +109,10 @@ class DialogAssetTest {
         assertTrue(com.siberanka.twilight.dialog.GraphicalBody.read(zip).contains(key));
     }
 
+    @Test void sourceTrailingCommaRemovalPreservesQuotedContent(){
+        assertEquals("{text:'a,]',extra:[{text:'b'} ]}",DialogSceneSources.withoutTrailingCommas("{text:'a,]',extra:[{text:'b'}, ],}"));
+    }
+
     @Test void sourceTemplatesResolveLiteralMacroStatesAndCenteredLayers() throws Exception {
         Path source=root.resolve("source-scenes");
         Path font=source.resolve("assets/demo/font/book.json"),texture=source.resolve("assets/demo/textures/book.png");
@@ -127,7 +131,7 @@ class DialogAssetTest {
         Files.writeString(fn,"""
             data merge storage demo:tmp {state:"idle"}
             data modify storage demo:tmp state set value "active"
-            $dialog show @s {type:"multi_action",title:"Book",body:[{type:"plain_message",contents:[{translate:"demo.template",font:"demo:book",with:[{translate:demo.tab.$(state)}]}]}]}
+            $dialog show @s {type:"multi_action",title:"Book",body:[{type:"plain_message",contents:[{translate:"demo.template",font:"demo:book",with:[{translate:demo.tab.$(state)},]}]}]}
             """);
         var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
         Map<String,byte[]> files=new LinkedHashMap<>();List<String> notices=new ArrayList<>();

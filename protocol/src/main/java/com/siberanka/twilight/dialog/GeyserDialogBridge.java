@@ -115,6 +115,14 @@ public final class GeyserDialogBridge implements AutoCloseable {
         if (packet instanceof ClientboundShowDialogGamePacket show && !show.getDialog().isId()) {
             var original = show.getDialog().custom();
             var marked = GraphicalBody.decorate(original,scenes,translation);
+            if(DialogTrace.enabled()&&!scenes.isEmpty()){
+                Object title=marked.get("title");
+                String hint=title instanceof String text?text:title instanceof org.cloudburstmc.nbt.NbtMap component?component.getString("text"):"";
+                if(hint.startsWith(DialogLayout.PREFIX+"art_"))
+                    DialogTrace.log(session,"bitmap scene matched; native actions="+marked.getList("actions",org.cloudburstmc.nbt.NbtType.COMPOUND).size());
+                else if(marked==original)
+                    DialogTrace.log(session,"bitmap scene unavailable or unsupported body; catalog="+scenes.size());
+            }
             if (marked != original) return new ClientboundShowDialogGamePacket(Holder.ofCustom(marked));
         }
         if (packet instanceof ClientboundShowDialogConfigurationPacket show) {

@@ -75,7 +75,7 @@ final class DialogSceneSources {
             int matched=0;
             for(String variant:variants){
                 try{
-                    var artwork=GraphicalBody.resolveArtwork(toNbt(JsonParser.parseString(variant)),lang::get);
+                    var artwork=GraphicalBody.resolveArtwork(toNbt(JsonParser.parseString(withoutTrailingCommas(variant))),lang::get);
                     if(artwork==null||artwork.runs().isEmpty()
                             ||artwork.runs().stream().allMatch(r->r.font().equals("minecraft:default")))continue;
                     String key=GraphicalBody.key(artwork.runs());
@@ -138,6 +138,28 @@ final class DialogSceneSources {
             else if(c==']'||c=='}'){if(--depth==0)return source.substring(start,i+1);}
         }
         return null;
+    }
+
+    // SNBT accepts a final comma in a list or compound. Gson otherwise interprets
+    // a final list comma as a null element. Never modify quoted text or escapes.
+    static String withoutTrailingCommas(String text){
+        var out=new StringBuilder(text.length());char quote=0;boolean escape=false;
+        for(int i=0;i<text.length();i++){
+            char c=text.charAt(i);
+            if(quote!=0){
+                out.append(c);
+                if(escape)escape=false;else if(c=='\\')escape=true;else if(c==quote)quote=0;
+                continue;
+            }
+            if(c=='"'||c=='\'')quote=c;
+            else if(c==','){
+                int next=i+1;
+                while(next<text.length()&&Character.isWhitespace(text.charAt(next)))next++;
+                if(next<text.length()&&(text.charAt(next)==']'||text.charAt(next)=='}'))continue;
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
     /** Source-only JSON/SNBT subset. Lists are wrapped as compound entries to match the

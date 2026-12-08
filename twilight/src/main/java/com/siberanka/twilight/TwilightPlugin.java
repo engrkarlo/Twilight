@@ -552,8 +552,12 @@ public final class TwilightPlugin extends JavaPlugin {
             }
             if (config.javaDialogParity() && livePacks != null) {
                 try {
+                    var bookStats = com.siberanka.twilight.integration.model.EntityModelRuntime.isFolia()
+                            ? null : new com.siberanka.twilight.integration.datapack.BookUseStatisticBridge(this);
                     dialogBridge = com.siberanka.twilight.dialog.JavaDialogBridge.start(this,
-                            livePacks::hasDialogUi, getLogger());
+                            livePacks::hasDialogUi, getLogger(),
+                            bookStats == null ? ignored -> {} : bookStats::confirmedOpen);
+                    if (bookStats != null) getServer().getPluginManager().registerEvents(bookStats, this);
                 } catch (RuntimeException | LinkageError failure) {
                     getLogger().log(Level.WARNING, "Java dialog presentation unavailable; using Geyser forms", failure);
                 }

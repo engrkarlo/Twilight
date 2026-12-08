@@ -5,6 +5,9 @@ import com.siberanka.twilight.geyser.GeyserEvents;
 import com.siberanka.twilight.geyser.TranslatorChain;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Logger;
 import org.geysermc.geyser.api.connection.GeyserConnection;
@@ -32,18 +35,26 @@ public final class JavaDialogBridge implements AutoCloseable {
     private final EventRegistrar registrar;
     private final Predicate<GeyserConnection> ready;
     private final Logger logger;
+    private final Consumer<UUID> confirmedBookOpen;
     private final List<Hook<?>> hooks = new ArrayList<>();
     private final java.util.Set<String> warned = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
-    private JavaDialogBridge(Object owner, Predicate<GeyserConnection> ready, Logger logger) {
+    private JavaDialogBridge(Object owner, Predicate<GeyserConnection> ready, Logger logger,
+                             Consumer<UUID> confirmedBookOpen) {
         registrar = EventRegistrar.of(owner);
         this.ready = ready;
         this.logger = logger;
+        this.confirmedBookOpen = confirmedBookOpen;
     }
 
     public static JavaDialogBridge start(Object owner, Predicate<GeyserConnection> ready, Logger logger) {
-        var bridge = new JavaDialogBridge(owner, ready, logger);
+        return start(owner, ready, logger, ignored -> {});
+    }
+
+    public static JavaDialogBridge start(Object owner, Predicate<GeyserConnection> ready, Logger logger,
+                                         Consumer<UUID> confirmedBookOpen) {
+        var bridge = new JavaDialogBridge(owner, ready, logger, confirmedBookOpen);
         try {
             GeyserEvents.subscribe(bridge.registrar, GeyserPostInitializeEvent.class, e -> bridge.attach());
             GeyserEvents.subscribe(bridge.registrar, GeyserPostReloadEvent.class, e -> bridge.attach());
@@ -160,6 +171,14 @@ public final class JavaDialogBridge implements AutoCloseable {
             if ((!stack.is(Items.WRITTEN_BOOK) && written == null)
                     || stack.getComponent(DataComponentTypes.WRITABLE_BOOK_CONTENT) != null
                     || (written != null && !written.getPages().isEmpty())) return false;
+            if (stack.is(Items.WRITTEN_BOOK)) {
+                confirmedBookOpen.accept(session.javaUuid());
+                if (written == null) {
+                    session.setCurrentBook(null);
+                    trace(session, "suppressed contentless written-book open");
+                    return true;
+                }
+            }
             // shortcut: a 200 ms arbitration window for empty written books; extend only with packet traces.
             // A normal readable or editable book is never deferred.
             if (dialogActive(session)) {
@@ -168,8 +187,15 @@ public final class JavaDialogBridge implements AutoCloseable {
                 return true;
             }
             var previous = session.getDialogManager().open();
+            int slot = session.getPlayerInventory().getHeldItemSlot();
+            int itemId = stack.getJavaId();
+            int amount = stack.getAmount();
+            var components = stack.getComponents();
             session.scheduleInEventLoop(() -> {
-                if (session.getPlayerInventory().getItemInHand() != stack) {
+                var current = session.getPlayerInventory().getItemInHand();
+                if (session.getPlayerInventory().getHeldItemSlot() != slot
+                        || current.getJavaId() != itemId || current.getAmount() != amount
+                        || !Objects.equals(current.getComponents(), components)) {
                     trace(session, "discarded stale empty-book open: held stack changed");
                     return;
                 }

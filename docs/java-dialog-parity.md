@@ -33,6 +33,16 @@ For a held written book with no readable pages, the bridge waits up to 200 ms fo
 
 Test a long-pressed cookbook, ordinary signed book, real lectern, unrelated Bedrock form, inline dialog list and registry dialog. Capture logs if a floating lectern or flicker remains. Do not change the Java action dispatch.
 
+## Contentless written-book interaction repair
+
+Build #128 removed the reported fake lectern and flicker; long press still failed, while the original datapack predicate and dispatcher passed. The user's independent written-book statistic did not increment. The missing native award's exact cause is not yet proven.
+
+On local Paper/Geyser only (not Folia or remote Geyser), a permitted main-hand right click on a written book with its content component removed creates a short pending observation. A matching Java open-book packet confirms it. The next main-thread callback repairs only an unchanged statistic with no native increment event, even if that event would have been cancelled. It uses Paper's native awardStat increment rather than setting a scoreboard to a lifetime statistic. Unsupported runtime mappings disable the repair and log the exception. No datapack objective or function is named in the implementation.
+
+Contentless book opens no longer create an empty virtual inventory. Existing zero-page books retain the delayed arbitration, comparing slot, Java item ID, amount and components rather than wrapper identity. Normal readable and editable books are unchanged. This is a runtime-only change; the v2 pack remains valid.
+
+Test: record the independent written-book usage counter, long-press a contentless cookbook, check that one native award is recorded and the original dispatcher opens the dialog. Test a normal signed book and real lectern, and verify a cancelled interaction or an existing native award is not synthesized. Send the Java dialog book statistic and Java dialog parity traces. Proxy-only and Folia repair remain unsupported. No live acceptance is claimed.
+
 ## Open gates
 
 - Generic runtime routes are initial code, not accepted device parity. Grid columns, footer layout,

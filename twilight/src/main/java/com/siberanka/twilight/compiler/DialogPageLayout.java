@@ -84,10 +84,46 @@ public final class DialogPageLayout {
         return "layout "+com.siberanka.twilight.dialog.RuntimeGlyphLayout.layout(runs,metrics,1024,LIMIT).failure();
     }
 
+    public record ResolvedPage(String reason,Page page,List<org.cloudburstmc.nbt.NbtMap> artworkActions) {
+        public ResolvedPage { artworkActions=List.copyOf(artworkActions); }
+    }
+
+    /** The shared runtime layout is authoritative for the live renderer too. The
+     * carrier has its own smaller draw budget and a provisional stacked-body layout. */
+    public ResolvedPage resolve(org.cloudburstmc.nbt.NbtMap original,
+                                java.util.function.Function<String,String> translations) {
+        var result=com.siberanka.twilight.dialog.RuntimeDialogLayout.resolve(original,metrics,translations);
+        if(result.page()==null)return new ResolvedPage(result.status().name(),null,List.of());
+        var bodies=result.page().bodies();
+        if(result.page().drawCount()>LIMIT)return new ResolvedPage("DRAW_CAPACITY",null,List.of());
+        int width=0,height=0;
+        for(var body:bodies){
+            width=Math.max(width,body.layout().width());
+            height+=body.layout().height();
+        }
+        height+=Math.max(0,bodies.size()-1)*4;
+        if(width<1 || height<1 || width>1024 || height>1024)
+            return new ResolvedPage("PAGE_BOUNDS",null,List.of());
+        var sprites=new ArrayList<Sprite>();
+        int y=0;
+        for(var body:bodies){
+            var part=body.layout();
+            var page=toPage(part);
+            if(page==null)return new ResolvedPage("UNAVAILABLE_TEXTURE",null,List.of());
+            int x=(width-page.width())/2;
+            for(var sprite:page.sprites())sprites.add(new Sprite(sprite.texture(),sprite.x()+x,
+                    sprite.y()+y,sprite.width(),sprite.height(),sprite.rgb()));
+            y+=page.height()+4;
+        }
+        return new ResolvedPage("READY",new Page(width,height,List.copyOf(sprites)),result.page().artworkActions());
+    }
+
     public Page layout(List<GraphicalBody.Run> runs) {
         var result=com.siberanka.twilight.dialog.RuntimeGlyphLayout.layout(runs,metrics,1024,LIMIT);
-        if(!result.supported())return null;
-        var layout=result.layout();
+        return result.supported()?toPage(result.layout()):null;
+    }
+
+    private Page toPage(com.siberanka.twilight.dialog.RuntimeGlyphLayout.Layout layout) {
         var sprites=new ArrayList<Sprite>();
         for(var draw:layout.draws()){
             var colors=variants.get(draw.texture());

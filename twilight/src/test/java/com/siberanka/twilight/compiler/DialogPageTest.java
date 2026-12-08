@@ -113,6 +113,27 @@ class DialogPageTest {
         }
     }
 
+    @Test void sharedRuntimeLayoutComposesMultipleBodiesWithoutChangingActions() {
+        var first=org.cloudburstmc.nbt.NbtMap.builder().putString("type","plain_message")
+                .putCompound("contents",org.cloudburstmc.nbt.NbtMap.builder()
+                        .putString("font","book:art").putString("text","A").build()).build();
+        var next=org.cloudburstmc.nbt.NbtMap.builder().putString("type","plain_message")
+                .putCompound("contents",org.cloudburstmc.nbt.NbtMap.builder()
+                        .putString("font","book:art").putString("text","B")
+                        .putCompound("click_event",org.cloudburstmc.nbt.NbtMap.builder()
+                                .putString("action","run_command").putString("command","trigger page set 2").build()).build()).build();
+        var original=org.cloudburstmc.nbt.NbtMap.builder().putList("body",org.cloudburstmc.nbt.NbtType.COMPOUND,List.of(first,next)).build();
+        var result=layout.resolve(original,k->null);
+        assertEquals("READY",result.reason());
+        assertNotNull(result.page());
+        assertEquals(2,result.page().sprites().size());
+        assertEquals("textures/twilight/dialog/g0001",result.page().sprites().getFirst().texture());
+        assertEquals("textures/twilight/dialog/g0002",result.page().sprites().getLast().texture());
+        assertTrue(result.page().sprites().getLast().y()>result.page().sprites().getFirst().y());
+        assertEquals("trigger page set 2",result.artworkActions().getFirst().getCompound("action").getString("command"));
+        assertEquals(List.of(first,next),original.getList("body",org.cloudburstmc.nbt.NbtType.COMPOUND));
+    }
+
     @Test void bothChestProfilesKeepTheirExistingRoutes(){
         var files=new HashMap<String,byte[]>();
         var chest=JavaContainerUi.chestScreen(true,true,true);

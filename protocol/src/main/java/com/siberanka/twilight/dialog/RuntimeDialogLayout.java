@@ -10,8 +10,8 @@ import java.util.function.Function;
 public final class RuntimeDialogLayout {
     private RuntimeDialogLayout(){}
     public record Body(int index,int declaredWidth,RuntimeGlyphLayout.Layout layout){}
-    public record Page(NbtMap original,List<Body> bodies){
-        public Page{bodies=List.copyOf(bodies);}
+    public record Page(NbtMap original,List<Body> bodies,List<NbtMap> artworkActions){
+        public Page{bodies=List.copyOf(bodies);artworkActions=List.copyOf(artworkActions);}
         public int drawCount(){return bodies.stream().mapToInt(b->b.layout().draws().size()).sum();}
     }
     public enum Status { READY, NOT_GRAPHICAL, NO_CATALOG, UNSUPPORTED_BODY, UNSUPPORTED_COMPONENT, MISSING_GLYPH, BUDGET }
@@ -21,11 +21,13 @@ public final class RuntimeDialogLayout {
     public static Result resolve(NbtMap original,DialogGlyphCatalog catalog,Function<String,String> translations){
         if(catalog==null)return fail(Status.NO_CATALOG);
         Object raw=original.get("body");
+        if(raw!=null && !(raw instanceof NbtMap) && !(raw instanceof List<?>))return fail(Status.UNSUPPORTED_BODY);
         List<?> parts=raw instanceof NbtMap map?List.of(map):raw instanceof List<?> list?list:List.of();
         if(parts.size()>16)return fail(Status.BUDGET);
         // Resolve each actual body independently. Empty spacer bodies remain represented
         // in the original packet; nonempty native text is not silently dropped.
         var bodies=new ArrayList<Body>();
+        var actions=new LinkedHashSet<NbtMap>();
         boolean graphical=false;int chars=0,draws=0;
         for(int i=0;i<parts.size();i++){
             if(!(parts.get(i) instanceof NbtMap body)||
@@ -34,6 +36,8 @@ public final class RuntimeDialogLayout {
             var artwork=GraphicalBody.resolveArtwork(body.get("contents"),translations);
             if(artwork==null)return fail(Status.UNSUPPORTED_COMPONENT);
             if(artwork.runs().isEmpty())continue;
+            actions.addAll(artwork.actions());
+            if(actions.size()>64)return fail(Status.BUDGET);
             graphical|=artwork.runs().stream().anyMatch(r->!r.font().equals("minecraft:default"));
             chars+=artwork.runs().stream().mapToInt(r->r.text().length()).sum();
             if(chars>2048)return fail(Status.BUDGET);
@@ -48,6 +52,6 @@ public final class RuntimeDialogLayout {
             bodies.add(new Body(i,width,layout));
         }
         if(!graphical||bodies.isEmpty())return fail(Status.NOT_GRAPHICAL);
-        return new Result(Status.READY,new Page(original,bodies));
+        return new Result(Status.READY,new Page(original,bodies,List.copyOf(actions)));
     }
 }

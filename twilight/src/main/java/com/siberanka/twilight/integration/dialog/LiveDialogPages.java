@@ -58,32 +58,18 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         if(!original.getList("inputs",NbtType.COMPOUND).isEmpty())return decline(session,"INPUT_TRANSPORT_REQUIRED");
         var catalog=packs.apply(session);
         if(catalog==null)return decline(session,"NO_PAGE_CATALOG");
-        Object body=original.get("body");
-        List<?> parts=body instanceof List<?> list?list:body instanceof NbtMap map?List.of(map):List.of();
         Function<String,String> language=k -> catalog.translate(k,MinecraftLocale.getLocaleString(k,
                 session.locale()==null?"en_us":session.locale()));
-        GraphicalBody.Artwork art=null;
-        for(Object part:parts){
-            if(!(part instanceof NbtMap map) || !Set.of("plain_message","minecraft:plain_message").contains(map.getString("type")))
-                return decline(session,"UNSUPPORTED_BODY");
-            if(GraphicalBody.explicitEmpty(map.get("contents")))continue;
-            if(art!=null)return decline(session,"MULTIPLE_NONEMPTY_BODIES");
-            art=GraphicalBody.resolveArtwork(map.get("contents"),language);
-            if(art==null)return decline(session,"UNSUPPORTED_COMPONENT_OR_TRANSLATION");
-        }
-        if(art==null || art.runs().stream().allMatch(r->r.font().equals("minecraft:default")))
-            return decline(session,"NOT_GRAPHICAL");
-        var layout=catalog.layout(art.runs());
-        if(layout==null){
-            if(DialogTrace.enabled())DialogTrace.log(session,"live page declined: "+catalog.failureDetail(art.runs()));
-            return false;
-        }
+        var resolved=catalog.resolve(original,language);
+        var layout=resolved.page();
+        if(layout==null)return decline(session,resolved.reason());
         var buttons=new ArrayList<>(original.getList("actions",NbtType.COMPOUND));
-        buttons.addAll(art.actions());
+        buttons.addAll(resolved.artworkActions());
         if(buttons.isEmpty() || buttons.size()>DialogPageUi.SLOTS-DialogPageUi.ACTION_SLOT)
             return decline(session,"ACTION_CAPACITY");
         var definition=original.toBuilder().putList("actions",NbtType.COMPOUND,buttons).build();
         var actions=DialogButton.readList(session.javaRegistries(),buttons);
+        if(actions.size()!=buttons.size())return decline(session,"ACTION_COUNT_MISMATCH");
         for(int i=0;i<actions.size();i++){
             var action=actions.get(i).action().orElse(null);
             if(action==null && buttons.get(i).containsKey("action"))return decline(session,"ACTION_PARSE_FAILED");
@@ -101,6 +87,7 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         if(title==null)return decline(session,"UNRESOLVED_TITLE");
         var dialog=new MultiActionDialog(session.javaRegistries(),definition){
             @Override public void sendForm(DialogHolder holder){
+                if(stopped || session.isClosed() || session.getDialogManager().open()!=holder)return;
                 active.put(session.javaUuid(),holder);
                 Bukkit.getScheduler().runTask(plugin,()->display(session,original,holder,title,encoded,captions,actions));
             }

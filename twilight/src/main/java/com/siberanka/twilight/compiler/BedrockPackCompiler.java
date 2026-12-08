@@ -768,6 +768,7 @@ public final class BedrockPackCompiler {
             packFiles.put(TextLayoutTable.PATH, table.withLayers(layerSurfaces).toJson().toString()
                     .getBytes(StandardCharsets.UTF_8));
         }
+        if (config.javaDialogParity()) JavaDialogUi.install(packFiles, resources, vanillaAssets);
         if (config.javaContainerLayout()) {
             packFiles.put(JavaContainerUi.PATH, jsonBytes(JavaContainerUi.chestScreen(fonts.layout() != null,
                     layerSurfaces.contains(TextLayoutTable.CHEST_LAYERS), pocketJavaLayout)));

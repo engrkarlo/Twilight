@@ -142,6 +142,9 @@ geyser:
   player-head-skins-of-players: 1024
 
 ui:
+  # Experimental Java-style dialog renderer. Rebuild, deploy, restart and reconnect.
+  # Keep false until the Android seven-action acceptance test passes.
+  java-dialog-parity: false
   # Desktop chest screens use Java's container layout: the title is unwrapped,
   # Java-aligned, uses Java's 0x404040 text colour and is drawn above slot
   # frames but below items; the player inventory keeps Java's distance from the

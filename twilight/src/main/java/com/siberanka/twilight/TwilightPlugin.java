@@ -64,6 +64,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private GeyserDeploymentService deployment;
     private ProviderHookManager providerHooks;
     private AutoCloseable displayBridge;
+    private AutoCloseable dialogBridge;
     private String entityModelStatus = "display mode (no local Geyser or configured twilight-proxy channel)";
     private com.siberanka.twilight.integration.model.EntityModelBridge entityModelBridge;
     private com.siberanka.twilight.integration.model.EntityModelRuntime entityModels;
@@ -549,6 +550,14 @@ public final class TwilightPlugin extends JavaPlugin {
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.SEVERE, "Live item-display bridge is unavailable; model animation parity is not supported.", failure);
             }
+            if (config.javaDialogParity() && livePacks != null) {
+                try {
+                    dialogBridge = com.siberanka.twilight.dialog.JavaDialogBridge.start(this,
+                            livePacks::hasDialogUi, getLogger());
+                } catch (RuntimeException | LinkageError failure) {
+                    getLogger().log(Level.WARNING, "Java dialog presentation unavailable; using Geyser forms", failure);
+                }
+            }
             startEntityModels();
             if (config.javaTranslations()) {
                 try {
@@ -772,6 +781,10 @@ public final class TwilightPlugin extends JavaPlugin {
         if (textBridge != null) {
             try { textBridge.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close text layout", failure); }
+        }
+        if (dialogBridge != null) {
+            try { dialogBridge.close(); }
+            catch (Exception | LinkageError failure) { getLogger().log(Level.WARNING, "Could not close Java dialog bridge", failure); }
         }
         if (livePacks != null) {
             try { livePacks.close(); }

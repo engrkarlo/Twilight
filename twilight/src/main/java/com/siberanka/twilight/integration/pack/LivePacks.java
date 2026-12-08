@@ -72,6 +72,7 @@ public final class LivePacks implements AutoCloseable {
         private final DisplayIndex index;
         private final EntityModelCatalog models;
         private final FileStamp stamp;
+        private final boolean dialogUi;
         private volatile GeyserTextLayoutBridge.Layout layout;
         private volatile boolean layoutRead;
 
@@ -84,6 +85,7 @@ public final class LivePacks implements AutoCloseable {
             this.index = index;
             this.models = models;
             this.stamp = stamp;
+            this.dialogUi = com.siberanka.twilight.dialog.DialogRoute.inPack(file);
         }
 
         public DisplayIndex index() {
@@ -204,6 +206,12 @@ public final class LivePacks implements AutoCloseable {
     public boolean hasCurrentModel(EntityModelCatalog.Model model, boolean waitForDeployment) {
         Snapshot latest = current;
         return latest != null && (!waitForDeployment || latest != startup) && latest.models.supports(model);
+    }
+
+    /** No startup/current fallback: only the exact pack offered to this connection. */
+    public boolean hasDialogUi(GeyserConnection session) {
+        Snapshot offered = sessions.get(session);
+        return ordered && offered != null && offered.dialogUi;
     }
 
     /** Entity swaps require a pack known to have been offered to this specific session. */

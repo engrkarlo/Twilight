@@ -43,6 +43,12 @@ Contentless book opens no longer create an empty virtual inventory. Existing zer
 
 Test: record the independent written-book usage counter, long-press a contentless cookbook, check that one native award is recorded and the original dispatcher opens the dialog. Test a normal signed book and real lectern, and verify a cancelled interaction or an existing native award is not synthesized. Send the Java dialog book statistic and Java dialog parity traces. Proxy-only and Folia repair remain unsupported. No live acceptance is claimed.
 
+## Build 129 follow-up
+
+The device log showed empty-book confirmations without a matching Paper interaction. The new gate correlates a validated Bedrock use-in-air transaction with the Java open-book response, verifies the selected server slot really contains a contentless written book, and declines if Paper observed a denial or a native statistic attempt. It does not require the earlier optional interaction event to exist. Empty non-editable written-book inventories are suppressed without stale stack comparisons; readable books and editable books are delegated. A legitimate signed book with zero pages will not open in this experimental route. The repair is limited to main-hand air use on local Paper/Geyser. One-second request correlation is a shortcut; slow or overlapping interactions may miss repair. No direct datapack or scoreboard calls.
+
+The scoped outbound handler delays an identical routed form restored after a valid response for 200 ms, dropping the unsent packet if a clear or different form arrives, retaining Geyser's form cache and callback ownership. New pages and unrelated forms are not delayed. A server response after that window can still flicker; no guaranteed seamless update. This is independent of the existing network optimization setting. Test normal book, all cookbooks, real lectern, Done, genuine after_action:none actions and nested pages. The v2 resource pack is unchanged.
+
 ## Open gates
 
 - Generic runtime routes are initial code, not accepted device parity. Grid columns, footer layout,

@@ -5,8 +5,14 @@ import com.siberanka.twilight.geyser.GeyserEvents;
 import com.siberanka.twilight.geyser.TranslatorChain;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
+import io.netty.channel.Channel;
+import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec;
+import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Logger;
@@ -21,7 +27,6 @@ import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket;
-import java.util.concurrent.TimeUnit;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.mcprotocollib.network.packet.Packet;
@@ -35,13 +40,16 @@ public final class JavaDialogBridge implements AutoCloseable {
     private final EventRegistrar registrar;
     private final Predicate<GeyserConnection> ready;
     private final Logger logger;
-    private final Consumer<UUID> confirmedBookOpen;
+    private final Consumer<BookUseRequest> confirmedBookOpen;
     private final List<Hook<?>> hooks = new ArrayList<>();
+    private final List<BookInputHook> bookHooks = new ArrayList<>();
+    private final Map<GeyserSession, BookUseRequest> bookUses = Collections.synchronizedMap(new WeakHashMap<>());
+    private final Map<Channel, DialogFormHandoff> handoffs = Collections.synchronizedMap(new WeakHashMap<>());
     private final java.util.Set<String> warned = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
     private JavaDialogBridge(Object owner, Predicate<GeyserConnection> ready, Logger logger,
-                             Consumer<UUID> confirmedBookOpen) {
+                             Consumer<BookUseRequest> confirmedBookOpen) {
         registrar = EventRegistrar.of(owner);
         this.ready = ready;
         this.logger = logger;
@@ -53,7 +61,7 @@ public final class JavaDialogBridge implements AutoCloseable {
     }
 
     public static JavaDialogBridge start(Object owner, Predicate<GeyserConnection> ready, Logger logger,
-                                         Consumer<UUID> confirmedBookOpen) {
+                                         Consumer<BookUseRequest> confirmedBookOpen) {
         var bridge = new JavaDialogBridge(owner, ready, logger, confirmedBookOpen);
         try {
             GeyserEvents.subscribe(bridge.registrar, GeyserPostInitializeEvent.class, e -> bridge.attach());
@@ -73,6 +81,16 @@ public final class JavaDialogBridge implements AutoCloseable {
         attach(ClientboundShowDialogConfigurationPacket.class);
         attach(ClientboundOpenBookPacket.class);
         attach(ClientboundClearDialogPacket.class);
+        var translators = Registries.BEDROCK_PACKET_TRANSLATORS.get();
+        var current = translators.get(InventoryTransactionPacket.class);
+        if (current == null) {
+            warn("missing inventory transaction translator");
+            return;
+        }
+        for (var hook : bookHooks) if (TranslatorChain.installed(current, hook)) return;
+        @SuppressWarnings("unchecked") var hook = new BookInputHook((PacketTranslator<InventoryTransactionPacket>) current);
+        translators.put(InventoryTransactionPacket.class, hook);
+        bookHooks.add(hook);
     }
 
     @SuppressWarnings("unchecked")
@@ -87,6 +105,65 @@ public final class JavaDialogBridge implements AutoCloseable {
         var hook = new Hook<>(type, (PacketTranslator<P>) current);
         translators.put(type, hook);
         hooks.add(hook);
+    }
+
+    private void installHandoff(GeyserSession session) {
+        try {
+            Channel channel = session.getUpstream().getSession().getPeer().getChannel();
+            if (!channel.isActive() || handoffs.containsKey(channel)) return;
+            var handler = new DialogFormHandoff(logger);
+            handoffs.put(channel, handler);
+            channel.eventLoop().execute(() -> {
+                try {
+                    if (!closed && channel.isActive() && channel.pipeline().get(BedrockPacketCodec.NAME) != null
+                            && channel.pipeline().get(DialogFormHandoff.NAME) == null) {
+                        channel.pipeline().addAfter(BedrockPacketCodec.NAME, DialogFormHandoff.NAME, handler);
+                        channel.closeFuture().addListener(f -> handoffs.remove(channel, handler));
+                    } else handoffs.remove(channel, handler);
+                } catch (RuntimeException failure) {
+                    handoffs.remove(channel, handler);
+                    warn("form handoff unavailable: " + failure.getClass().getSimpleName());
+                }
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            warn("form handoff unavailable: " + failure.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean emptyWrittenBook(org.geysermc.geyser.inventory.GeyserItemStack stack) {
+        var written = stack.getComponent(DataComponentTypes.WRITTEN_BOOK_CONTENT);
+        return stack.is(Items.WRITTEN_BOOK)
+                && stack.getComponent(DataComponentTypes.WRITABLE_BOOK_CONTENT) == null
+                && (written == null || written.getPages().isEmpty());
+    }
+
+    private final class BookInputHook extends PacketTranslator<InventoryTransactionPacket> implements TranslatorChain.Link {
+        private final PacketTranslator<InventoryTransactionPacket> next;
+        BookInputHook(PacketTranslator<InventoryTransactionPacket> next) { this.next = next; }
+
+        @Override public void translate(GeyserSession session, InventoryTransactionPacket packet) {
+            if (!closed) try {
+                if (ready.test(session) && packet.getTransactionType() == InventoryTransactionType.ITEM_USE) {
+                    bookUses.remove(session);
+                    int slot = packet.getHotbarSlot();
+                    if (packet.getActionType() == 1 && slot >= 0 && slot <= 8 && packet.getItemInHand() != null) {
+                        var inventory = session.getPlayerInventory();
+                        var stack = inventory.getItem(inventory.getOffsetForHotbar(slot));
+                        if (emptyWrittenBook(stack)
+                                && stack.getItemData(session).getDefinition().equals(packet.getItemInHand().getDefinition())) {
+                            bookUses.put(session, new BookUseRequest(session.javaUuid(), slot, System.nanoTime()));
+                        }
+                    }
+                }
+            } catch (RuntimeException | LinkageError failure) {
+                warn("book input observation: " + failure.getClass().getSimpleName());
+            }
+            next.translate(session, packet);
+        }
+
+        @Override public boolean shouldExecuteInEventLoop() { return next.shouldExecuteInEventLoop(); }
+        @Override public Object next() { return next; }
+        void detach() { Registries.BEDROCK_PACKET_TRANSLATORS.get().replace(InventoryTransactionPacket.class, this, next); }
     }
 
     private Packet decorate(GeyserSession session, Packet packet) throws ReflectiveOperationException {
@@ -124,10 +201,6 @@ public final class JavaDialogBridge implements AutoCloseable {
         trace(session, "released virtual held-book inventory before dialog");
     }
 
-    private boolean dialogActive(GeyserSession session) {
-        return session.getDialogManager().open() != null && session.hasFormOpen();
-    }
-
     private void warn(String reason) {
         if (warned.add(reason)) logger.warning("Java dialog parity: " + reason + "; native Geyser behavior retained");
     }
@@ -142,14 +215,16 @@ public final class JavaDialogBridge implements AutoCloseable {
             if (!closed) {
                 try {
                     if (ready.test(session)) {
-                        if (original instanceof ClientboundOpenBookPacket && deferEmptyBook(session, original)) return;
+                        if (original instanceof ClientboundOpenBookPacket book && handleEmptyBook(session, book)) return;
                         packet = type.cast(decorate(session, original));
                         if (original instanceof ClientboundShowDialogGamePacket show) {
+                            installHandoff(session);
                             releaseVirtualBook(session);
                             trace(session, "open play " + (show.getDialog().isId()
                                     ? "registry=" + show.getDialog().id()
                                     : "inline") + " pack=v2");
                         } else if (original instanceof ClientboundShowDialogConfigurationPacket) {
+                            installHandoff(session);
                             trace(session, "open configuration pack=v2");
                         } else if (original instanceof ClientboundClearDialogPacket) {
                             trace(session, "clear from Java");
@@ -165,49 +240,20 @@ public final class JavaDialogBridge implements AutoCloseable {
             next.translate(session, packet);
         }
 
-        private boolean deferEmptyBook(GeyserSession session, P original) {
-            var stack = session.getPlayerInventory().getItemInHand();
-            var written = stack.getComponent(DataComponentTypes.WRITTEN_BOOK_CONTENT);
-            if ((!stack.is(Items.WRITTEN_BOOK) && written == null)
-                    || stack.getComponent(DataComponentTypes.WRITABLE_BOOK_CONTENT) != null
-                    || (written != null && !written.getPages().isEmpty())) return false;
-            if (stack.is(Items.WRITTEN_BOOK)) {
-                confirmedBookOpen.accept(session.javaUuid());
-                if (written == null) {
-                    session.setCurrentBook(null);
-                    trace(session, "suppressed contentless written-book open");
-                    return true;
-                }
+        private boolean handleEmptyBook(GeyserSession session, ClientboundOpenBookPacket packet) {
+            var inventory = session.getPlayerInventory();
+            var stack = inventory.getItemInHand(packet.getHand());
+            if (!emptyWrittenBook(stack)) return false;
+            var request = bookUses.remove(session);
+            if (packet.getHand() == Hand.MAIN_HAND && request != null
+                    && request.slot() == inventory.getHeldItemSlot() && request.isRecent(System.nanoTime())) {
+                confirmedBookOpen.accept(request);
+                trace(session, "confirmed empty written-book use slot=" + request.slot());
             }
-            // shortcut: a 200 ms arbitration window for empty written books; extend only with packet traces.
-            // A normal readable or editable book is never deferred.
-            if (dialogActive(session)) {
-                session.setCurrentBook(null);
-                trace(session, "ignored empty held-book open: dialog already active");
-                return true;
-            }
-            var previous = session.getDialogManager().open();
-            int slot = session.getPlayerInventory().getHeldItemSlot();
-            int itemId = stack.getJavaId();
-            int amount = stack.getAmount();
-            var components = stack.getComponents();
-            session.scheduleInEventLoop(() -> {
-                var current = session.getPlayerInventory().getItemInHand();
-                if (session.getPlayerInventory().getHeldItemSlot() != slot
-                        || current.getJavaId() != itemId || current.getAmount() != amount
-                        || !Objects.equals(current.getComponents(), components)) {
-                    trace(session, "discarded stale empty-book open: held stack changed");
-                    return;
-                }
-                if (!closed && ready.test(session) && (dialogActive(session)
-                        || session.getDialogManager().open() != previous)) {
-                    session.setCurrentBook(null);
-                    trace(session, "ignored empty held-book open: dialog won handoff");
-                    return;
-                }
-                next.translate(session, original);
-            }, 200, TimeUnit.MILLISECONDS);
-            trace(session, "deferred empty held-book open");
+            // No pages can be displayed. Do not schedule a stale synthetic inventory.
+            // Normal readable books and writable books still use the original translator.
+            session.setCurrentBook(null);
+            trace(session, "suppressed empty written-book inventory");
             return true;
         }
 
@@ -222,6 +268,17 @@ public final class JavaDialogBridge implements AutoCloseable {
         finally {
             for (int i = hooks.size() - 1; i >= 0; i--) hooks.get(i).detach();
             hooks.clear();
+            for (var hook : bookHooks) hook.detach();
+            bookHooks.clear();
+            bookUses.clear();
+            synchronized (handoffs) {
+                handoffs.forEach((channel, handler) -> {
+                    if (channel.isActive()) channel.eventLoop().execute(() -> {
+                        if (channel.pipeline().context(handler) != null) channel.pipeline().remove(handler);
+                    });
+                });
+                handoffs.clear();
+            }
         }
     }
 }

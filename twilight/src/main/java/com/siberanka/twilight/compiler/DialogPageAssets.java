@@ -35,6 +35,16 @@ final class DialogPageAssets {
             // Localized recipe names can use accented Latin characters outside Java's ASCII cells.
             for(String value:translations.values())value.codePoints().filter(cp->cp>=160 && cp<=0x024f)
                     .forEach(characters::add);
+            // LanguageCompiler already merged the effective pack layers. Include bounded
+            // Latin coverage from all deployed locales, rather than only English.
+            for(var entry:files.entrySet()){
+                if(!entry.getKey().matches("twilight/lang/[a-z]{2,3}_[a-z0-9]{2,4}\\.json")||entry.getValue().length>2*1024*1024)continue;
+                try{
+                    var strings=com.google.gson.JsonParser.parseString(new String(entry.getValue(),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                    for(var value:strings.entrySet())if(value.getValue().isJsonPrimitive()&&value.getValue().getAsJsonPrimitive().isString())
+                        value.getValue().getAsString().codePoints().filter(cp->cp>=160&&cp<=0x024f).forEach(characters::add);
+                }catch(RuntimeException malformed){/* Optional language data. */}
+            }
             for(int cp:characters){
                 if(font.has(Integer.toString(cp)))continue;
                 var cell=new java.awt.image.BufferedImage(10,10,java.awt.image.BufferedImage.TYPE_INT_ARGB);

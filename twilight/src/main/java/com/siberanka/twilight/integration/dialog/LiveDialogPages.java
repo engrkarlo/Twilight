@@ -69,8 +69,8 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         if(!original.getList("inputs",NbtType.COMPOUND).isEmpty())return decline(session,"INPUT_TRANSPORT_REQUIRED");
         var catalog=packs.apply(session);
         if(catalog==null)return decline(session,"NO_PAGE_CATALOG");
-        Function<String,String> language=k -> catalog.translate(k,MinecraftLocale.getLocaleString(k,
-                session.locale()==null?"en_us":session.locale()));
+        String locale=session.locale()==null?"en_us":session.locale();
+        Function<String,String> language=k -> catalog.translate(k,locale,MinecraftLocale.getLocaleString(k,locale));
         var resolved=catalog.resolve(original,language);
         var layout=resolved.page();
         if(layout==null)return decline(session,resolved.reason());

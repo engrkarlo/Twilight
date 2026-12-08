@@ -21,13 +21,14 @@ public final class DialogPageLayout {
     private final com.siberanka.twilight.dialog.DialogGlyphCatalog metrics;
     private final Map<String,JsonObject> variants=new java.util.HashMap<>();
     private final Map<String,String> language;
+    private final Map<String,Map<String,String>> locales;
 
     DialogPageLayout(JsonObject fonts, Map<String,String> language) {
-        this(fonts,language,ignored->true);
+        this(fonts,language,Map.of(),ignored->true);
     }
 
     private DialogPageLayout(JsonObject fonts, Map<String,String> language,
-                             java.util.function.Predicate<String> textureExists) {
+                             Map<String,Map<String,String>> locales, java.util.function.Predicate<String> textureExists) {
         var root=new JsonObject();
         root.addProperty("format",2);
         root.add("fonts",fonts);
@@ -49,10 +50,45 @@ public final class DialogPageLayout {
             }
         }
         this.language = Map.copyOf(language);
+        this.locales=Map.copyOf(locales);
     }
 
     public String translate(String key, String localized) {
         return localized != null && !localized.equals(key) ? localized : language.getOrDefault(key,key);
+    }
+
+    /** Use the active deployed resource-pack locale before the vanilla dictionary. */
+    public String translate(String key,String locale,String localized){
+        String normalized=locale==null?"en_us":locale.toLowerCase(java.util.Locale.ROOT);
+        var exact=locales.getOrDefault(normalized,Map.of());
+        if(exact.containsKey(key))return exact.get(key);
+        if(normalized.equals("en_us")&&language.containsKey(key))return language.get(key);
+        if(localized!=null&&!localized.equals(key))return localized;
+        return locales.getOrDefault("en_us",Map.of()).getOrDefault(key,language.getOrDefault(key,key));
+    }
+
+    private static Map<String,Map<String,String>> readLocales(ZipFile zip) throws IOException {
+        var result=new java.util.LinkedHashMap<String,Map<String,String>>();
+        long total=0;
+        var entries=zip.entries();
+        while(entries.hasMoreElements()){
+            var entry=entries.nextElement();
+            String name=entry.getName();
+            if(!name.matches("twilight/lang/[a-z]{2,3}_[a-z0-9]{2,4}\\.json"))continue;
+            long size=entry.getSize();
+            if(size<0||size>2*1024*1024||total+size>16*1024*1024||result.size()>=128)continue;
+            try(var in=zip.getInputStream(entry)){
+                byte[] data=in.readNBytes(2*1024*1024+1);
+                if(data.length>2*1024*1024||total+data.length>16*1024*1024)continue;
+                total+=data.length;
+                var strings=new java.util.HashMap<String,String>();
+                var root=JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject();
+                root.entrySet().forEach(e->{if(e.getValue().isJsonPrimitive()&&e.getValue().getAsJsonPrimitive().isString())
+                    strings.put(e.getKey(),e.getValue().getAsString());});
+                result.put(name.substring("twilight/lang/".length(),name.length()-5),Map.copyOf(strings));
+            }catch(RuntimeException malformed){/* A bad optional locale cannot disable graphical pages. */}
+        }
+        return result;
     }
 
     public static DialogPageLayout read(Path pack) throws IOException {
@@ -67,7 +103,7 @@ public final class DialogPageLayout {
                 var root = JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
                 var language = new java.util.HashMap<String,String>();
                 root.getAsJsonObject("language").entrySet().forEach(e -> language.put(e.getKey(),e.getValue().getAsString()));
-                return new DialogPageLayout(root.getAsJsonObject("fonts"), language,
+                return new DialogPageLayout(root.getAsJsonObject("fonts"), language,readLocales(zip),
                         name->{var image=zip.getEntry(name);return image!=null&&!image.isDirectory();});
             }
         }

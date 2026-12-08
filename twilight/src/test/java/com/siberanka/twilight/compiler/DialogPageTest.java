@@ -113,6 +113,27 @@ class DialogPageTest {
         }
     }
 
+    @Test void deployedLocaleOverridesVanillaAndFallsBackToPackEnglish() throws Exception {
+        var pack=java.nio.file.Files.createTempFile("dialog-locales",".zip");
+        try{
+            try(var out=new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(pack))){
+                var entries=Map.of(DialogPageLayout.PATH,"{\"fonts\":{},\"language\":{\"book.title\":\"Recipes\"}}",
+                        "twilight/lang/de_de.json","{\"book.title\":\"Kochbuch\",\"gui.ok\":\"Weiter\"}",
+                        "twilight/lang/en_us.json","{\"book.title\":\"Recipes\",\"gui.ok\":\"Continue\"}");
+                for(var entry:entries.entrySet()){
+                    out.putNextEntry(new java.util.zip.ZipEntry(entry.getKey()));
+                    out.write(entry.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    out.closeEntry();
+                }
+            }
+            var deployed=DialogPageLayout.read(pack);
+            assertEquals("Weiter",deployed.translate("gui.ok","de_DE","OK"));
+            assertEquals("Continue",deployed.translate("gui.ok","en_us","OK"));
+            assertEquals("Recipes",deployed.translate("book.title","fr_fr","book.title"));
+            assertEquals("D'accord",deployed.translate("gui.ok","fr_fr","D'accord"));
+        }finally{java.nio.file.Files.deleteIfExists(pack);}
+    }
+
     @Test void sharedRuntimeLayoutComposesMultipleBodiesWithoutChangingActions() {
         var first=org.cloudburstmc.nbt.NbtMap.builder().putString("type","plain_message")
                 .putCompound("contents",org.cloudburstmc.nbt.NbtMap.builder()

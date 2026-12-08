@@ -22,10 +22,20 @@ public final class DatapackItemCollector {
     private static final Pattern DISPLAY_MACRO = Pattern.compile("\\{\\s*[\"']?id[\"']?\\s*:\\s*[\"']?((?:minecraft:)?[a-z0-9_]+)[\"']?\\s*,\\s*(?:[\"']?count[\"']?\\s*:\\s*\\d+[bBsS]?\\s*,\\s*)?[\"']?components[\"']?\\s*:\\s*\\{\\s*[\"']?(?:minecraft:)?item_model[\"']?\\s*:\\s*[\"']?\\$\\(model\\)");
     private record BlockModel(String path, String model) {}
     private final Map<String, Set<String>> displayCarriers = new TreeMap<>();
+    private final Map<String,Set<String>> familyCarriers=new TreeMap<>(), familyModels=new TreeMap<>();
+    private final Map<String,JsonObject> useComponents=new TreeMap<>();
+    private static final Pattern STORAGE_MODEL=Pattern.compile("\\bdata modify storage [a-z0-9_.:/-]+ (?:[a-zA-Z0-9_-]+\\.)*model set value [\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
     private final Set<BlockModel> blockModels = new LinkedHashSet<>();
     private final Set<String> entityHeads = new TreeSet<>();
     private static final Pattern MODEL_REFERENCE=Pattern.compile("[\"']?(?:minecraft:)?(?:item_model|model)[\"']?\\s*[:=]\\s*[\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
+    private static final Pattern ENTITY_MODEL_WRITE=Pattern.compile("\\bdata modify entity @s item\\.components\\.[\"']?(?:minecraft:)?item_model[\"']? set value [\"']?([a-z0-9_.-]+:[a-z0-9_./-]+)");
+    private final Map<String,Set<String>> entityModelWrites=new TreeMap<>(), literalDisplayCarriers=new TreeMap<>();
     private final Set<String> referencedModels=new TreeSet<>();
+    private final Map<String,Optional<JsonElement>> lootCache=new HashMap<>();
+    private final Set<String> activeLoot=new HashSet<>();
+    private int lootExpansions;
+    private long lootBytes;
+    private static final int MAX_LOOT_EXPANSIONS=16384;
     private final MacroDisplayDiscovery macroDisplays=new MacroDisplayDiscovery();
     private final ResourceIndex resources;
     private final Map<String, CustomItemDescriptor> items = new TreeMap<>();
@@ -34,7 +44,8 @@ public final class DatapackItemCollector {
 
     public record Result(List<CustomItemDescriptor> items, Set<String> displayModels,
                          Set<String> heads, Set<String> displayHeads, Set<String> entityHeads, int macroBlockMappings,
-                         int macroDisplayMappings, Set<String> referencedModels, List<String> notices) {}
+                         int macroDisplayMappings, Set<String> referencedModels, List<String> notices,
+                         Map<String,JsonObject> useComponents) {}
 
     private DatapackItemCollector(ResourceIndex resources) { this.resources = resources; }
 
@@ -70,7 +81,34 @@ public final class DatapackItemCollector {
                         if (line.contains("summon ") || line.contains("armor_stand") || line.contains("item_display"))
                             entityHeads.addAll(found);
                     }
+                    String family=family(path);
+                    var writes=ENTITY_MODEL_WRITE.matcher(line);
+                    while(writes.find()){
+                        String model=writes.group(1);
+                        referencedModels.add(model);
+                        entityModelWrites.computeIfAbsent(family,k->new TreeSet<>()).add(model);
+                    }
+                    var stored=STORAGE_MODEL.matcher(line);
+                    while(stored.find())familyModels.computeIfAbsent(family,k->new TreeSet<>()).add(stored.group(1));
                     if (!line.contains("item_model")) continue;
+                    // Modern datapacks often put item_name or custom_data before item_model.
+                    // Inspect the actual components compound, not only its first field.
+                    for(var stack:LiteralItemStacks.find(line)){
+                        String base=qualify(stack.base()), model=qualify(stack.model());
+                        if(stack.model().equals("$(model)")){
+                            if(line.contains("summon ")&&line.contains("item_display")){
+                                displayCarriers.computeIfAbsent(path.split("/")[1],k->new TreeSet<>()).add(base);
+                                familyCarriers.computeIfAbsent(family,k->new TreeSet<>()).add(base);
+                            }
+                            continue;
+                        }
+                        if(model==null)continue;
+                        if(line.contains("summon ")&&line.contains("item_display")&&base!=null)
+                            literalDisplayCarriers.computeIfAbsent(family,k->new TreeSet<>()).add(base);
+                        add(base,model,null,path);
+                        if(line.contains("item_display") || line.contains("data merge entity @s"))
+                            if(items.containsKey(base+"|"+model))displayModels.add("model="+model);
+                    }
                     if (line.contains("summon ") && line.contains("item_display") && line.contains("$(model)")) {
                         var macro = DISPLAY_MACRO.matcher(line);
                         while (macro.find()) {
@@ -109,6 +147,29 @@ public final class DatapackItemCollector {
                 macroMappings += items.size() - before;
             }
         }
+        // Storage-backed model macros use the same furniture function family
+        // (for example place -> variants/main -> macro). Do not bind across families.
+        for(var entry:familyCarriers.entrySet())for(String base:entry.getValue())
+            for(String model:familyModels.getOrDefault(entry.getKey(),Set.of())){
+                int before=items.size();
+                add(base,model,null,"data/"+entry.getKey());
+                if(items.containsKey(base+"|"+model))displayModels.add("model="+model);
+                macroMappings+=items.size()-before;
+            }
+        // Direct item_model mutations occur on already spawned displays. Only infer
+        // a carrier from a unique explicit item-display spawn in the same function family.
+        for(var entry:entityModelWrites.entrySet()){
+            var carriers=literalDisplayCarriers.getOrDefault(entry.getKey(),Set.of());
+            for(String model:entry.getValue()){
+                if(carriers.isEmpty())continue; // a model-only fallback is still compiled via referencedModels
+                displayModels.add("model="+model);
+                if(carriers.size()==1){
+                    int before=items.size();
+                    add(carriers.iterator().next(),model,null,"data/"+entry.getKey());
+                    macroMappings+=items.size()-before;
+                }
+            }
+        }
         int forwarded = 0;
         for (var mapping : macroDisplays.finish()) {
             int before=items.size();
@@ -118,7 +179,7 @@ public final class DatapackItemCollector {
         }
         return new Result(List.copyOf(items.values()), Set.copyOf(displayModels), Set.copyOf(heads),
                 Set.copyOf(displayHeads), Set.copyOf(entityHeads), macroMappings, forwarded,
-                Set.copyOf(referencedModels), List.copyOf(notices));
+                Set.copyOf(referencedModels), List.copyOf(notices),Map.copyOf(useComponents));
     }
 
     private void references(String text) {
@@ -153,8 +214,19 @@ public final class DatapackItemCollector {
         for (String key : List.of("functions", "modifier", "modifiers"))
             components(object.get(key), modifiers, new HashSet<>(), depth + 1);
         modifiers.addAll(inherited); // entry modifiers run before pool/table modifiers
+        String kind=qualify(string(object,"type"));
+        if("minecraft:loot_table".equals(kind)){
+            JsonElement target=object.get("value");
+            if(target==null)target=object.get("name");
+            if(target!=null&&target.isJsonObject()){
+                visit(target,modifiers,path,depth+1);
+            }else if(target!=null&&target.isJsonPrimitive()&&target.getAsJsonPrimitive().isString()){
+                visitLoot(target.getAsString(),modifiers,path,depth+1);
+            }
+            return;
+        }
         String base = null;
-        if ("minecraft:item".equals(qualify(string(object, "type")))) base = string(object, "name");
+        if ("minecraft:item".equals(kind)) base = string(object, "name");
         if (base == null && object.has("components")) {
             base = string(object, "id");
             if (base == null) base = string(object, "item");
@@ -171,13 +243,54 @@ public final class DatapackItemCollector {
                 JsonObject equipment = equipment(component);
                 if (equipment == null)
                     for (JsonObject other : all) if ((equipment = equipment(other)) != null) break;
-                add(qualify(base), qualify(model), equipment, path);
+                String qualifiedBase=qualify(base), qualifiedModel=qualify(model);
+                add(qualifiedBase, qualifiedModel, equipment, path);
+                if(items.containsKey(qualifiedBase+"|"+qualifiedModel))
+                    {
+                        List<JsonObject> variantComponents=new ArrayList<>();
+                        variantComponents.add(component);
+                        // The outermost loot modifiers run after inner loot tables.
+                        for(int i=all.size()-1;i>=0;i--)if(all.get(i)!=component)variantComponents.add(all.get(i));
+                        rememberUse(qualifiedBase,qualifiedModel,variantComponents);
+                    }
             }
         }
         for (var entry : object.entrySet()) {
             if (Set.of("components", "functions", "modifier", "modifiers").contains(entry.getKey())) continue;
             visit(entry.getValue(), modifiers, path, depth + 1);
         }
+    }
+
+    /** Follow literal nested loot references; never evaluate conditions or execute loot generation. */
+    private void visitLoot(String name,List<JsonObject> inherited,String path,int depth) throws IOException {
+        String id=qualify(name);
+        if(id==null||depth>64||activeLoot.contains(id))return;
+        if(lootExpansions>=MAX_LOOT_EXPANSIONS){
+            note("datapack discovery: nested loot reference expansion limit reached");
+            return;
+        }
+        lootExpansions++;
+        if(!activeLoot.add(id))return;
+        try {
+            Optional<JsonElement> cached=lootCache.get(id);
+            if(cached==null){
+                cached=Optional.empty();
+                String[] parts=id.split(":",2);
+                for(String folder:List.of("loot_table","loot_tables")){
+                    var file=resources.find("data/"+parts[0]+"/"+folder+"/"+parts[1]+".json");
+                    if(file.isEmpty())continue;
+                    if(file.get().size()>MAX_FILE||lootBytes+file.get().size()>MAX_TOTAL){
+                        note("datapack discovery: nested loot size limit skipped "+id);break;
+                    }
+                    lootBytes+=file.get().size();
+                    try{cached=Optional.of(JsonParser.parseString(file.get().readUtf8()));}
+                    catch(RuntimeException invalid){note("datapack discovery: invalid nested loot "+id);}
+                    break;
+                }
+                lootCache.put(id,cached);
+            }
+            if(cached.isPresent())visit(cached.get(),inherited,path,depth+1);
+        }finally{activeLoot.remove(id);}
     }
 
     private void components(JsonElement element, List<JsonObject> out, Set<String> active, int depth) throws IOException {
@@ -232,6 +345,80 @@ public final class DatapackItemCollector {
         var descriptor = new CustomItemDescriptor("datapack:" + path.split("/")[1], base, Optional.of(model),
                 OptionalInt.empty(), model, worn);
         items.merge(key, descriptor, (a, b) -> a.equipment().isEmpty() && b.equipment().isPresent() ? b : a);
+    }
+
+    /** Preserve explicit Java use behavior in Geyser's v2 mapping. Bound very long
+     * artificial use durations to avoid overflow of the client's integer ticks.
+     * The actual Java stack is never modified. */
+    private void rememberUse(String base,String model,List<JsonObject> components) {
+        JsonObject result=new JsonObject();
+        // Preserve first explicit decision about each component. Loot entry
+        // modifiers precede inherited ones; avoid generating add+remove pairs.
+        Set<String> seen=new HashSet<>();
+        for(JsonObject component:components){
+            for(String key:List.of("equippable","written_book_content","consumable","food","use_effects","max_stack_size","enchantment_glint_override")){
+                if(seen.contains(key))continue;
+                if(component.has("!minecraft:"+key)||component.has("!"+key)){
+                    result.add("!minecraft:"+key,new JsonObject());seen.add(key);continue;
+                }
+                if(key.equals("equippable")||key.equals("written_book_content")){
+                    if(component.has("minecraft:"+key)||component.has(key))seen.add(key);
+                    continue;
+                }
+                JsonElement raw=component.has("minecraft:"+key)?component.get("minecraft:"+key):component.get(key);
+                if(raw==null)continue;
+                if(key.equals("max_stack_size")||key.equals("enchantment_glint_override")){
+                    if(raw.isJsonPrimitive())try{
+                        if(key.equals("max_stack_size"))result.addProperty("minecraft:"+key,Math.clamp(raw.getAsInt(),1,99));
+                        else result.addProperty("minecraft:"+key,raw.getAsBoolean());
+                        seen.add(key);
+                    }catch(RuntimeException invalid){note("datapack item component ignored: "+model+" "+key);}
+                    continue;
+                }
+                if(!raw.isJsonObject())continue;
+                JsonObject in=raw.getAsJsonObject(), out=new JsonObject();
+                try {
+                    switch(key){
+                        case "consumable" -> {
+                            double duration=in.has("consume_seconds")?in.get("consume_seconds").getAsDouble():1.6;
+                            if(!Double.isFinite(duration)||duration<=0)continue;
+                            out.addProperty("consume_seconds",Math.min(duration,3600));
+                            String animation=string(in,"animation");
+                            // Geyser v2 accepts a narrower animation enum than Java.
+                            // Explicit NONE preserves use without inventing an eat animation.
+                            if(animation!=null){
+                                if(Set.of("none","eat","drink","block","bow","spear","crossbow","spyglass","brush").contains(animation)){
+                                    out.addProperty("animation",animation);
+                                }else{
+                                    out.addProperty("animation","none");
+                                    note("unsupported Geyser consumable animation "+animation+" for "+model+"; using none");
+                                }
+                            }
+                        }
+                        case "food" -> {
+                            if(in.has("nutrition"))out.addProperty("nutrition",Math.clamp(in.get("nutrition").getAsInt(),0,100));
+                            if(in.has("saturation"))out.addProperty("saturation",Math.clamp(in.get("saturation").getAsDouble(),0,100));
+                            if(in.has("can_always_eat"))out.addProperty("can_always_eat",in.get("can_always_eat").getAsBoolean());
+                        }
+                        case "use_effects" -> {
+                            if(in.has("speed_multiplier"))out.addProperty("speed_multiplier",Math.clamp(in.get("speed_multiplier").getAsDouble(),0,1));
+                        }
+                    }
+                    if(!out.isEmpty()){result.add("minecraft:"+key,out);seen.add(key);}
+                }catch(RuntimeException invalid){note("datapack use component ignored: "+model+" "+key);}
+            }
+        }
+        if(!result.isEmpty())useComponents.merge(base+"|"+model,result,(a,b)->{
+            b.entrySet().forEach(e->{
+                String key=e.getKey(),opposite=key.startsWith("!")?key.substring(1):"!"+key;
+                if(!a.has(key)&&!a.has(opposite))a.add(key,e.getValue());
+            });
+            return a;
+        });
+    }
+    private static String family(String path){
+        String[] p=path.split("/",5);
+        return p.length>=4?p[1]+"/"+p[2]+"/"+p[3]:path;
     }
 
     private void note(String message) { if (notices.size() < 100 && !notices.contains(message)) notices.add(message); }

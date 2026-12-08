@@ -55,6 +55,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private final AtomicBoolean operationRunning = new AtomicBoolean();
     private final AtomicReference<ContentReport> lastReport = new AtomicReference<>();
     private final AtomicReference<String> lastSuccessfulInputFingerprint = new AtomicReference<>();
+    private final AtomicReference<String> lastRejectedMetadataFingerprint = new AtomicReference<>();
     private final AtomicBoolean automaticBuildPending = new AtomicBoolean();
     private ExecutorService worker;
     private ServerScheduler scheduler;
@@ -71,7 +72,6 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.pack.LivePacks livePacks;
     private com.siberanka.twilight.integration.text.GeyserTextLayoutBridge textBridge;
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
-    private com.siberanka.twilight.integration.display.GeyserRiderNames riderNames;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
     private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
     private com.siberanka.twilight.integration.mob.TridentProjectileBridge tridentProjectiles;
@@ -110,12 +110,18 @@ public final class TwilightPlugin extends JavaPlugin {
             startCustomBlocks();
             startPlayerHeads();
             readConflictSettings();
+            Path root = getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
+            var service = new GeyserDeploymentService(root, getDataFolder().toPath(), TwilightConfig.read(getConfig(), root));
+            try {
+                int repaired = service.migrateConsumableAnimations();
+                if (repaired > 0) getLogger().info("Migrated " + repaired + " unsupported Geyser consumable animation(s) before registry startup; original mappings backed up.");
+            } catch (java.io.IOException | RuntimeException failure) {
+                getLogger().log(Level.WARNING, "Could not migrate deployed Geyser item mappings before startup", failure);
+            }
             if (!getConfig().getBoolean("geyser.retire-stale-files", true)) {
                 checkForeignMappings(true);
                 return;
             }
-            Path root = getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
-            var service = new GeyserDeploymentService(root, getDataFolder().toPath(), TwilightConfig.read(getConfig(), root));
             for (var file : service.retireStaleFiles()) {
                 getLogger().warning("Moved " + file.file() + " out of Geyser to "
                         + getDataFolder().toPath().toAbsolutePath().normalize().relativize(file.to().toAbsolutePath().normalize())
@@ -371,7 +377,6 @@ public final class TwilightPlugin extends JavaPlugin {
         layers.add(layer("Java text layout", textBridge != null, "custom font glyphs and menu titles", geyser ? "off (ui.java-text-layout) or unavailable" : none));
         layers.add(layer("custom biomes", biomeBridge != null, "exact biome looks", geyser ? "off (geyser.bedrock-biome-matching) or unavailable" : none));
         layers.add(layer("custom elytras on other players", wornElytra != null, "Java elytra models", geyser ? "unavailable for this Geyser build" : none));
-        layers.add(layer("rider name rule", riderNames != null, "ridden mobs show no name, as on Java", geyser ? "unavailable for this Geyser build" : none));
         layers.add(layer("loading protection", loadingGuard != null, "keeps clients alive while packs load", geyser ? "off or unavailable" : none));
         layers.add(layer("custom blocks", customBlocks != null, "note block / tripwire / mushroom blocks", geyser ? "off (geyser.custom-blocks) or unavailable" : none));
         layers.add(layer("Bedrock network layer", bedrockNetwork != null, "held-back updates, per-connection limits", geyser ? "off (bedrock-network.enabled) or unavailable" : none));
@@ -548,11 +553,6 @@ public final class TwilightPlugin extends JavaPlugin {
                 }
             }
             try {
-                riderNames = com.siberanka.twilight.integration.display.GeyserRiderNames.create(this, getLogger());
-            } catch (Exception | LinkageError failure) {
-                getLogger().log(Level.WARNING, "Java's rider name rule is unavailable for this Geyser build.", failure);
-            }
-            try {
                 wornElytra = com.siberanka.twilight.integration.display.GeyserWornElytra.create(this, getLogger(), ownElytraWings());
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Custom elytras on other players are unavailable for this Geyser build.", failure);
@@ -566,6 +566,10 @@ public final class TwilightPlugin extends JavaPlugin {
             }
             if (java.nio.file.Files.notExists(servedPack())) {
                 getLogger().info("No deployed Twilight pack yet; custom mob and projectile catalogs will be available after conversion and restart.");
+            }
+            if(!com.siberanka.twilight.integration.model.EntityModelRuntime.isFolia()){
+                try {getServer().getPluginManager().registerEvents(new com.siberanka.twilight.integration.datapack.DatapackUseBridge(this),this);}
+                catch(RuntimeException|LinkageError failure){getLogger().log(Level.WARNING,"Datapack long-use interaction fallback unavailable.",failure);}
             }
             try {
                 spearComponents = com.siberanka.twilight.integration.mob.SpearComponentsBridge.start(this);
@@ -743,10 +747,6 @@ public final class TwilightPlugin extends JavaPlugin {
         if (bedrockNetwork != null) bedrockNetwork.close();
         if (customBlocks != null) customBlocks.close();
         if (packHosting != null) packHosting.close();
-        if (riderNames != null) {
-            try { riderNames.close(); }
-            catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the rider name rule", failure); }
-        }
         if (spearComponents != null) spearComponents.close();
         if (tridentProjectiles != null) {
             try { tridentProjectiles.close(); }
@@ -870,6 +870,7 @@ public final class TwilightPlugin extends JavaPlugin {
                 WorldInputs world = buildRequested ? worldInputs(operationLog) : WorldInputs.NONE;
                 // Build options that change the pack without changing its sources.
                 String inputFingerprint = SourceFingerprint.compute(sources, liveItems, config) + world.fingerprint()
+                        + "|minecraft=" + minecraftVersion + "|strict=" + config.strict()
                         + "|displays=" + displays + "|shown=" + (shownItems == null ? "all"
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
@@ -895,6 +896,14 @@ public final class TwilightPlugin extends JavaPlugin {
                 boolean unchanged = buildRequested && skipUnchanged &&
                         inputFingerprint.equals(lastSuccessfulInputFingerprint.get())
                         && (!config.deployAfterBuild() || !localGeyser() || java.nio.file.Files.isRegularFile(servedPack()));
+                boolean rejectedUnchanged = buildRequested && skipUnchanged
+                        && inputFingerprint.equals(lastRejectedMetadataFingerprint.get());
+                if (rejectedUnchanged) {
+                    operationLog.warn("build-skip", "same rejected pack metadata; repair the source or run /twilight convert manually");
+                    send(sender, "Automatic build skipped: unchanged rejected pack metadata. Run /twilight convert to retry manually.");
+                    return new ScanOutcome(report, null, null, inputFingerprint, false);
+                }
+                if (buildRequested && !skipUnchanged) lastRejectedMetadataFingerprint.set(null);
                 if (unchanged) operationLog.info("build-skip", "normalized inputs are unchanged");
                 BuildResult build = null;
                 if (buildRequested && !unchanged) {
@@ -913,7 +922,11 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
                     } catch (ConversionException rejected) {
-                        if (!firstPack) throw rejected;
+                        if (!firstPack) {
+                            if (rejected.problems().stream().anyMatch(problem -> problem.startsWith("Rejected pack metadata:")))
+                                lastRejectedMetadataFingerprint.set(inputFingerprint);
+                            throw rejected;
+                        }
                         operationLog.warn("first-pack", rejected.problems());
                         getLogger().warning("Strict conversion found " + rejected.problems().size() + " problem(s) and no "
                                 + "Bedrock pack is deployed yet: deploying a first pack without that content. Later builds "
@@ -933,7 +946,10 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .build(sources, liveItems);
                     }
                 }
-                if (build != null) operationLog.info("build-result", build);
+                if (build != null) {
+                    operationLog.info("build-result", build);
+                    for (String problem : build.problems()) operationLog.warn("conversion-problem", problem);
+                }
                 DeploymentResult deployed = null;
                 if (build != null) {
                     com.siberanka.twilight.deploy.PackExport.write(build.outputDirectory(), getDataFolder().toPath());
@@ -962,7 +978,7 @@ public final class TwilightPlugin extends JavaPlugin {
                     for (String problem : conversion.problems()) operationLog.warn("conversion-problem", problem);
                 }
                 operationLog.failure("operation-failed", root);
-                getLogger().log(Level.SEVERE, "Twilight content scan failed", failure);
+                getLogger().log(Level.SEVERE, "Twilight " + operation + " failed", failure);
                 send(sender, "Twilight " + operation + " failed: " + rootMessage(failure) + ". Log: " + operationLog.path());
                 scheduler.execute(() -> Bukkit.getPluginManager().callEvent(
                         new TwilightOperationFailedEvent(operation, operationLog.path(), root)));
@@ -978,6 +994,7 @@ public final class TwilightPlugin extends JavaPlugin {
                 if (outcome.build() != null) {
                     BuildResult build = outcome.build();
                     lastSuccessfulInputFingerprint.set(outcome.inputFingerprint());
+                    lastRejectedMetadataFingerprint.set(null);
                     send(sender, "Build passed: " + build.converted() + "/" + build.candidates() + " custom items, " +
                             build.threeDimensional() + " volumetric models, " + build.glyphs() + " glyphs/" +
                             build.fontPages() + " font pages, " + build.vanillaFallbackTextures() + " vanilla texture fallbacks, " +

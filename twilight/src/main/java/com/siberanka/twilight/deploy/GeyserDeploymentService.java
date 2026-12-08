@@ -129,6 +129,61 @@ public final class GeyserDeploymentService {
         }
     }
 
+
+    /** Repair previously deployed v2 item mappings before Geyser reads its registry.
+     * Only the canonical Twilight mapping is touched; a fresh build updates the embedded proxy copy. */
+    public int migrateConsumableAnimations() throws IOException {
+        lock.lock();
+        try {
+            Path geyser;
+            try { geyser = resolveGeyserDirectory(); }
+            catch (IOException noLocalGeyser) { return 0; }
+            Path mapping = resolveTarget(geyser, "custom_mappings/twilight_item_mappings.json");
+            if (!Files.isRegularFile(mapping) || Files.isSymbolicLink(mapping)) return 0;
+            var parsed = com.google.gson.JsonParser.parseString(Files.readString(mapping));
+            if (!parsed.isJsonObject()) return 0;
+            var root = parsed.getAsJsonObject();
+            var version = root.get("format_version");
+            if (version == null || !version.isJsonPrimitive() || !"2".equals(version.getAsString())) return 0;
+            var items = root.get("items");
+            if (items == null || !items.isJsonObject()) return 0;
+            Set<String> supported = Set.of("none", "eat", "drink", "block", "bow", "spear", "crossbow", "spyglass", "brush");
+            int repaired = 0;
+            for (var entry : items.getAsJsonObject().entrySet()) {
+                if (!entry.getValue().isJsonArray()) continue;
+                for (var definition : entry.getValue().getAsJsonArray()) {
+                    if (!definition.isJsonObject()) continue;
+                    var components = definition.getAsJsonObject().get("components");
+                    if (components == null || !components.isJsonObject()) continue;
+                    var consumable = components.getAsJsonObject().get("minecraft:consumable");
+                    if (consumable == null || !consumable.isJsonObject()) continue;
+                    var animation = consumable.getAsJsonObject().get("animation");
+                    if (animation == null) continue;
+                    if (animation.isJsonPrimitive() && animation.getAsJsonPrimitive().isString()
+                            && supported.contains(animation.getAsString())) continue;
+                    consumable.getAsJsonObject().addProperty("animation", "none");
+                    repaired++;
+                }
+            }
+            if (repaired == 0) return 0;
+            Path backup = dataDirectory.resolve("backups/mapping-migrations");
+            Files.createDirectories(backup);
+            Files.copy(mapping, backup.resolve(SNAPSHOT_TIME.format(LocalDateTime.now()) + "-" + UUID.randomUUID() + ".json"));
+            Path temp = Files.createTempFile(mapping.getParent(), ".twilight-migration-", ".tmp");
+            try {
+                Files.writeString(temp, new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(root));
+                moveReplace(temp, mapping);
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+            // Keep the startup registry baseline aligned with the file Geyser is about to load.
+            startupMappings.put(geyser, mappingHashes(geyser));
+            return repaired;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public DeploymentResult rollback(int index) throws IOException {
         lock.lock();
         try {

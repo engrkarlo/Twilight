@@ -232,7 +232,23 @@ final class TwilightItemDisplay extends Entity implements DisplayFlushQueue.Targ
         if (index.isEmpty()) return null;
         // Model bones have no Bedrock item: their item_model names them.
         String model = DisplayItems.itemModel(stack);
-        DisplayIndex.Variant selected = model == null ? null : index.models().get(model);
+        boolean bone=DisplayItems.modelBone(model);
+        DisplayIndex.Variant selected = null;
+        if(!customOnly&&!bone&&model!=null&&!index.datapackSelectors().isEmpty()){
+            String base=DisplayItems.baseItem(stack.getId());
+            var rules=index.datapackSelectors().get(base+"|"+model);
+            if(rules!=null){
+                var patch=stack.getDataComponentsPatch();
+                var data=patch==null?null:patch.get(org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes.CUSTOM_MODEL_DATA);
+                selected=DatapackDisplaySelector.select(rules,data==null?java.util.List.of():data.flags(),
+                        data==null?java.util.List.of():data.floats(),data==null?java.util.List.of():data.strings());
+                if(selected!=null)return selected;
+            }
+        }
+        if(!bone&&!index.items().isEmpty()){
+            var item=ItemTranslator.translateToBedrock(session,stack);
+            selected=index.items().get(item.getDefinition().getIdentifier());
+        }
         if (selected == null && model != null && !index.models().isEmpty()) {
             // One item model for every bone (BetterModel 3.3): the bone is the custom model data.
             for (String key : DisplayItems.boneKeys(stack)) {
@@ -240,7 +256,11 @@ final class TwilightItemDisplay extends Entity implements DisplayFlushQueue.Targ
                 if (selected != null) break;
             }
         }
-        if (selected == null && !index.items().isEmpty()) {
+        if(selected==null&&model!=null)selected=index.models().get(model);
+        // An own-item entry can also serve an explicit item_model of the same
+        // identifier. It is the same default visual, not a second registry item.
+        if(selected==null&&model!=null&&!bone)selected=index.vanilla().get(model);
+        if (selected == null && bone && !index.items().isEmpty()) {
             var item = ItemTranslator.translateToBedrock(session, stack);
             selected = index.items().get(item.getDefinition().getIdentifier());
         }

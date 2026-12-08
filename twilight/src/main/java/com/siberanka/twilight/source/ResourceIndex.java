@@ -24,9 +24,11 @@ public final class ResourceIndex implements AutoCloseable {
     private final Map<String, Asset> assets;
     private final Map<String, List<Asset>> alternatives;
     private final List<ZipFile> archives;
+    private final List<String> sourceProblems;
     private AtlasSprites atlasSprites;
 
-    private ResourceIndex(Map<String, Asset> assets, Map<String, List<Asset>> alternatives, List<ZipFile> archives) {
+    private ResourceIndex(Map<String, Asset> assets, Map<String, List<Asset>> alternatives, List<ZipFile> archives, List<String> sourceProblems) {
+        this.sourceProblems = List.copyOf(sourceProblems);
         this.assets = Map.copyOf(assets);
         this.alternatives = Map.copyOf(alternatives);
         this.archives = List.copyOf(archives);
@@ -37,28 +39,52 @@ public final class ResourceIndex implements AutoCloseable {
     }
 
     public static ResourceIndex build(List<ContentSource> sources, TwilightConfig config, PackFormatSupplier packFormat) throws IOException {
+        return build(sources, config, packFormat, false);
+    }
+
+    /** Report rejected metadata without importing any assets from that source. */
+    public static ResourceIndex buildForConversion(List<ContentSource> sources, TwilightConfig config, PackFormatSupplier packFormat) throws IOException {
+        return build(sources, config, packFormat, true);
+    }
+
+    private static ResourceIndex build(List<ContentSource> sources, TwilightConfig config, PackFormatSupplier packFormat,
+                                       boolean isolateMetadata) throws IOException {
         Map<String, Asset> assets = new LinkedHashMap<>();
         Map<String, List<Asset>> alternatives = new LinkedHashMap<>();
         List<ZipFile> archives = new ArrayList<>();
+        List<String> sourceProblems = new ArrayList<>();
         try {
             for (ContentSource source : sources) {
-                if (source.kind() == ContentSource.Kind.MODEL_SOURCE) indexModelDirectory(source, assets, alternatives, config);
-                else if (source.kind() == ContentSource.Kind.PROVIDER_DATA) indexProviderData(source, assets, alternatives, config);
-                else if (Files.isDirectory(source.path())) indexDirectory(source, assets, alternatives, config, packFormat);
-                else {
-                    ZipFile archive = new ZipFile(source.path().toFile());
-                    archives.add(archive);
-                    indexArchive(source, archive, assets, alternatives, config, packFormat);
+                ZipFile archive = null;
+                try {
+                    if (source.kind() == ContentSource.Kind.MODEL_SOURCE) indexModelDirectory(source, assets, alternatives, config);
+                    else if (source.kind() == ContentSource.Kind.PROVIDER_DATA) indexProviderData(source, assets, alternatives, config);
+                    else if (Files.isDirectory(source.path())) indexDirectory(source, assets, alternatives, config, packFormat);
+                    else {
+                        archive = new ZipFile(source.path().toFile());
+                        archives.add(archive);
+                        indexArchive(source, archive, assets, alternatives, config, packFormat);
+                    }
+                } catch (PackOverlays.MetadataException invalid) {
+                    if (!isolateMetadata) throw invalid;
+                    // Overlay selection occurs before any assets from this source enter the index.
+                    if (archive != null) {
+                        archive.close();
+                        archives.remove(archive);
+                    }
+                    sourceProblems.add("Rejected pack metadata: " + source.provider() + " (" + source.kind() + "): " + invalid.getMessage());
                 }
             }
             alternatives.replaceAll((ignored, stack) -> List.copyOf(stack.reversed()));
-            return new ResourceIndex(assets, alternatives, archives);
+            return new ResourceIndex(assets, alternatives, archives, sourceProblems);
         } catch (IOException | RuntimeException failure) {
             for (ZipFile archive : archives) try { archive.close(); } catch (IOException suppressed) { failure.addSuppressed(suppressed); }
             if (failure instanceof IOException io) throw io;
             throw (RuntimeException) failure;
         }
     }
+
+    public List<String> sourceProblems() { return sourceProblems; }
 
     public Optional<Asset> find(String path) {
         return Optional.ofNullable(assets.get(normalize(path)));

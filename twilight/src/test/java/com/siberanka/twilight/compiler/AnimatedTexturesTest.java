@@ -647,4 +647,26 @@ class AnimatedTexturesTest {
                 true, true, List.of(), "auto", false, false, 3);
     }
 
+
+    @Test
+    void samplesLargeValidAnimationInsteadOfFreezingIt(){
+        var plan=TextureAnimation.plan(animated(16,10,"{\"animation\":{\"frametime\":1}}"),false,4);
+        assertNotNull(plan);
+        assertTrue(plan.states().size()<=4);
+        assertTrue(plan.states().size()>1);
+        assertTrue(plan.notes().stream().anyMatch(n->n.contains("sampled")));
+        assertEquals(10,plan.unitTicks()*plan.schedule().length);
+    }
+
+    @Test
+    void remapsSingleChestFacesWithoutLosingResolution() throws Exception{
+        var atlas=new BufferedImage(128,128,BufferedImage.TYPE_INT_ARGB);
+        atlas.setRGB(2*42+27,2*14+9,0xff123456);
+        atlas.setRGB(2*28,27,0xff654321);
+        var converted=MobTextureCompiler.chestAtlas(atlas);
+        assertEquals(128,converted.getWidth());
+        assertEquals(0xff123456,converted.getRGB(2*14,2*14));
+        assertEquals(0xff654321,converted.getRGB(2*14,0));
+        assertThrows(java.io.IOException.class,()->MobTextureCompiler.chestAtlas(new BufferedImage(64,32,BufferedImage.TYPE_INT_ARGB)));
+    }
 }

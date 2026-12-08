@@ -269,6 +269,7 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         // transformation that may place it blocks away from the entity.
         boolean offset = identifier != null && (identifier.contains("display") || identifier.startsWith("twilight:"));
         TrackedEntity entity = new TrackedEntity(id, player, offset, width, height, position, pitch, yaw, headYaw);
+        entity.immediateDisplay="twilight:item_display_v3".equals(identifier);
         entities.put(id, entity);
         return entity;
     }
@@ -289,6 +290,10 @@ public final class SessionNetwork extends ChannelDuplexHandler {
         if (entity == null || id == self) {
             stats.passed++;
             return false;
+        }
+        if(entity.immediateDisplay){
+            if(entity.holding())send(ctx,entity,now);
+            entity.observe(packet);entity.lastSent=now;stats.passed++;return false;
         }
         long interval = holdInterval(entity, now);
         if (interval > 0 && now - entity.lastSent < interval || interval == 0 && !take()) {
@@ -316,6 +321,14 @@ public final class SessionNetwork extends ChannelDuplexHandler {
             return false;
         }
         entity.describe(packet.getMetadata());
+        if(entity.immediateDisplay){
+            // Never merge an item's new appearance with an older pose or revision.
+            // The display bridge already batches and budgets these properties.
+            if(entity.holding())send(ctx,entity,now);
+            entity.lastSent=now;
+            stats.passed++;
+            return false;
+        }
         // Data is held only while the entity is hidden: visible entities show every change (names, poses, effects).
         boolean hidden = classify(entity) == Visibility.HIDDEN;
         if (hidden && now - entity.lastSent < hiddenInterval(entity)) {

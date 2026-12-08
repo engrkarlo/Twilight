@@ -8,7 +8,6 @@ import com.siberanka.twilight.geyser.CustomBlocks;
 import com.siberanka.twilight.geyser.LoadingGuard;
 import com.siberanka.twilight.integration.display.DisplayIndex;
 import com.siberanka.twilight.integration.display.GeyserDisplayBridge;
-import com.siberanka.twilight.integration.display.GeyserRiderNames;
 import com.siberanka.twilight.integration.display.GeyserWornElytra;
 import com.siberanka.twilight.integration.text.GeyserLanguageBridge;
 import com.siberanka.twilight.integration.text.GeyserTextLayoutBridge;
@@ -32,7 +31,7 @@ import java.util.logging.Logger;
  * Twilight's runtime on the proxy's Geyser, the part a backend's own Geyser would otherwise run: the Java text
  * layout (custom font glyphs, menu titles, aliases of ordinary characters and named fonts, spacing), the packs'
  * translations, keeping clients alive while they load large packs, custom blocks, Java item displays (furniture,
- * ModelEngine and BetterModel bones) and Java's rider name rule. Each Bedrock session gets the layout and display
+ * ModelEngine and BetterModel bones). Each Bedrock session gets the layout and display
  * variants of the pack it loaded for its server. Only this class and the bridges it starts touch Geyser's internals.
  */
 final class ProxyRuntime implements AutoCloseable {
@@ -42,7 +41,6 @@ final class ProxyRuntime implements AutoCloseable {
     private final GeyserLanguageBridge language;
     private final LoadingGuard guard;
     private volatile GeyserDisplayBridge displays;
-    private volatile GeyserRiderNames riderNames;
     private volatile GeyserWornElytra wornElytra;
     private volatile SessionDisplays sessionDisplays;
     private final DisplaySightings sightings = new DisplaySightings();
@@ -150,11 +148,6 @@ final class ProxyRuntime implements AutoCloseable {
             }
         }
         try {
-            runtime.riderNames = GeyserRiderNames.create(owner, logger);
-        } catch (RuntimeException | LinkageError failure) {
-            platform.warn("Java's rider name rule is unavailable for this Geyser build.", failure);
-        }
-        try {
             runtime.wornElytra = GeyserWornElytra.createForSessions(owner, logger, packOf);
         } catch (RuntimeException | LinkageError failure) {
             platform.warn("Custom elytras stay vanilla for Bedrock viewers on this Geyser build.", failure);
@@ -209,7 +202,6 @@ final class ProxyRuntime implements AutoCloseable {
         layers.add(layer("loading protection", guard != null, "keeps clients alive while packs load", "unavailable for this Geyser build"));
         layers.add(layer("custom blocks", blocks != null, "note block / tripwire / mushroom blocks", "off (bedrock.custom-blocks) or unavailable"));
         layers.add(layer("player head skins", skulls != null, "custom skulls", "off (bedrock.player-heads) or unavailable"));
-        layers.add(layer("rider name rule", riderNames != null, "ridden mobs show no name", "unavailable for this Geyser build"));
         layers.add(layer("custom elytras on other players", wornElytra != null, "Java elytra models", "unavailable for this Geyser build"));
         layers.add(layer("Bedrock network layer", network != null, "held-back updates, per-connection limits", "off (bedrock-network.enabled) or unavailable"));
         return layers;
@@ -274,7 +266,7 @@ final class ProxyRuntime implements AutoCloseable {
 
     @Override
     public void close() {
-        for (AutoCloseable part : new AutoCloseable[]{network, text, language, guard, blocks, skulls, displays, riderNames, wornElytra, models}) {
+        for (AutoCloseable part : new AutoCloseable[]{network, text, language, guard, blocks, skulls, displays, wornElytra, models}) {
             if (part == null) continue;
             try {
                 part.close();

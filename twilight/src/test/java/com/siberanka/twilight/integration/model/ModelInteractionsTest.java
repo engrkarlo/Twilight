@@ -39,6 +39,28 @@ class ModelInteractionsTest {
     }
 
     @Test
+    void modelAndDialogHooksRecognizeEachOtherInEitherInstallOrder() {
+        record Link(Object next) implements com.siberanka.twilight.geyser.TranslatorChain.Link {}
+        Object vanilla=new Object();
+        var registry=new java.util.concurrent.atomic.AtomicReference<Object>(vanilla);
+        var model=new Link(vanilla);
+        var registration=ModelInteractions.Registration.replace(registry::get,registry::set,vanilla,model);
+        var viewer=new Link(model);
+        registry.set(viewer);
+        assertTrue(registration.installed().getAsBoolean(),"model remains installed below viewer");
+        registration.restore().run();
+        assertSame(viewer,registry.get(),"closing model cannot remove the viewer head");
+        var viewerFirst=new Link(vanilla);
+        registry.set(viewerFirst);
+        var modelSecond=new Link(viewerFirst);
+        var second=ModelInteractions.Registration.replace(registry::get,registry::set,viewerFirst,modelSecond);
+        assertTrue(com.siberanka.twilight.geyser.TranslatorChain.installed(registry.get(),viewerFirst));
+        assertTrue(second.installed().getAsBoolean());
+        second.restore().run();
+        assertSame(viewerFirst,registry.get());
+    }
+
+    @Test
     void exactBaseAndCloudPivotIdsUseTheModelRelayButOtherEntitiesDoNot() {
         var pivot = new ModelWire.Target(32, UUID.randomUUID());
         var installed = java.util.List.of(pivot);

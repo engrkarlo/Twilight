@@ -10,6 +10,8 @@ import org.geysermc.geyser.api.event.EventRegistrar;
 import org.geysermc.geyser.api.event.bedrock.SessionLoadResourcePacksEvent;
 import org.geysermc.geyser.api.pack.PackCodec;
 import org.geysermc.geyser.api.pack.ResourcePack;
+import org.geysermc.geyser.api.pack.exception.ResourcePackException;
+import org.geysermc.geyser.api.pack.option.PriorityOption;
 
 import com.siberanka.twilight.geyser.GeyserEvents;
 import com.siberanka.twilight.host.PackHost;
@@ -35,7 +37,6 @@ final class GeyserBridge implements Sessions {
      * own start-up event, which may run after twilight-proxy's): until then the result asks to try again. A
      * failure after the first listener was registered removes it again, so nothing is left half attached.
      */
-    @SuppressWarnings("deprecation") // register(ResourcePack) is the form every Geyser 2.x accepts
     static Attach attach(Object owner, ProxyCore core) {
         GeyserApi api;
         try {
@@ -49,10 +50,9 @@ final class GeyserBridge implements Sessions {
             // Through GeyserEvents: Floodgate's copy of Geyser's event library must never be linked against.
             GeyserEvents.subscribe(bridge.registrar, SessionLoadResourcePacksEvent.class, event -> {
                 GeyserConnection connection = event.connection();
-                core.packFor(connection.xuid()).ifPresent(pack -> {
-                    event.register(bridge.loaded(pack));
-                    bridge.remember(connection.xuid(), pack);
-                });
+                String xuid = connection.xuid();
+                if (xuid != null && !xuid.isEmpty()) bridge.sessionPacks.remove(xuid);
+                core.packFor(xuid).ifPresent(pack -> bridge.registerSessionPack(event, xuid, pack, core));
             });
             // After every listener has added its packs, the pack host (when it runs) turns them all into links.
             java.util.function.Consumer<SessionLoadResourcePacksEvent> hostAll = event -> {
@@ -93,6 +93,36 @@ final class GeyserBridge implements Sessions {
     /** The Twilight pack each Bedrock session loaded, by XUID: its biome tables say how that session maps custom biomes. */
     private final java.util.Map<String, java.nio.file.Path> sessionPacks = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile AutoCloseable biomes;
+
+    /** Do not associate a session with biome tables from a pack Geyser rejected. */
+    private void registerSessionPack(SessionLoadResourcePacksEvent event, String xuid,
+                                     java.nio.file.Path file, ProxyCore core) {
+        try {
+            ResourcePack wanted = loaded(file);
+            try {
+                event.register(wanted, PriorityOption.NORMAL);
+            } catch (ResourcePackException failure) {
+                // A globally installed copy is safe only if it is exactly the same archive.
+                if (failure.cause() != ResourcePackException.Cause.DUPLICATE
+                        || !event.resourcePacks().stream().anyMatch(existing -> sameArchive(wanted, existing))) {
+                    throw failure;
+                }
+            }
+            remember(xuid, file);
+        } catch (RuntimeException failure) {
+            String reason = Sessions.describe(failure);
+            if (warned.add(file + ":" + reason)) {
+                core.warn("Could not register Twilight's session pack " + file.getFileName()
+                        + "; its biome tables will not be selected (" + reason + ").");
+            }
+        }
+    }
+
+    private static boolean sameArchive(ResourcePack wanted, ResourcePack existing) {
+        if (!wanted.uuid().equals(existing.uuid())) return false;
+        byte[] hash = wanted.codec().sha256();
+        return hash != null && hash.length == 32 && java.util.Arrays.equals(hash, existing.codec().sha256());
+    }
 
     private void remember(String xuid, java.nio.file.Path pack) {
         if (xuid == null || xuid.isEmpty()) return;

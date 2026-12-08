@@ -104,6 +104,64 @@ class JavaItemDefinitionResolverTest {
         }
     }
 
+    @Test void compositeFlagsRetainEveryLayerAndPruneContradictions() throws Exception {
+        write("assets/demo/items/composite.json", """
+            {"model":{"type":"composite","models":[
+              {"type":"condition","property":"custom_model_data","on_false":{"type":"model","model":"demo:body"},"on_true":{"type":"model","model":"demo:hurt_body"}},
+              {"type":"condition","property":"custom_model_data","index":0,"on_false":{"type":"model","model":"demo:eyes"},"on_true":{"type":"model","model":"demo:hurt_eyes"}},
+              {"type":"condition","property":"custom_model_data","index":1,"on_false":{"type":"empty"},"on_true":{"type":"model","model":"demo:hat"}}
+            ]}}
+            """);
+        var variants=resolve("demo:composite");
+        assertGeyserAccepts(variants);assertEquals(4,variants.size());
+        for(var v:variants){
+            assertEquals(2,v.predicates().size());
+            boolean hurt=v.visualModels().getFirst().endsWith("hurt_body");
+            assertEquals(hurt?"demo:hurt_eyes":"demo:eyes",v.visualModels().get(1));
+        }
+        assertTrue(variants.stream().anyMatch(v->v.visualModels().equals(List.of("demo:body","demo:eyes","demo:hat"))));
+        assertTrue(variants.stream().anyMatch(v->v.visualModels().equals(List.of("demo:body","demo:eyes"))));
+    }
+
+    @Test void compositeRangesUseHighestReachedEntryAndKeepOptionalLayers() throws Exception {
+        write("assets/demo/items/composite.json", """
+            {"model":{"type":"composite","models":[
+              {"type":"model","model":"demo:base"},
+              {"type":"range_dispatch","property":"custom_model_data","entries":[
+                {"threshold":3,"model":{"type":"model","model":"demo:full"}}],
+                "fallback":{"type":"model","model":"demo:jar"}},
+              {"type":"range_dispatch","property":"custom_model_data","index":0,"entries":[
+                {"threshold":1,"model":{"type":"model","model":"demo:one"}},
+                {"threshold":2,"model":{"type":"model","model":"demo:two"}},
+                {"threshold":3,"model":{"type":"model","model":"demo:three"}}]}
+            ]}}
+            """);
+        var variants=resolve("demo:composite");
+        assertGeyserAccepts(variants);assertEquals(4,variants.size());
+        for(int value=0;value<=4;value++){
+            final int input=value;
+            var selected=variants.stream().filter(v->v.predicates().isEmpty() ||
+                v.predicates().get(0).getAsJsonObject().get("threshold").getAsDouble()<=input)
+                .max(java.util.Comparator.comparingInt(JavaItemDefinitionResolver.Variant::priority)).orElseThrow();
+            var expected=new java.util.ArrayList<>(List.of("demo:base",value>=3?"demo:full":"demo:jar"));
+            if(value>0)expected.add("demo:"+List.of("one","two","three").get(Math.min(value,3)-1));
+            assertEquals(expected,selected.visualModels());
+        }
+    }
+
+    @Test void nestedUnsupportedConditionsUseUsualBranchWithoutDroppingComposite() throws Exception {
+        write("assets/demo/items/composite.json", """
+            {"model":{"type":"composite","models":[
+             {"type":"model","model":"demo:base"},
+             {"type":"condition","property":"using_item","on_true":{"type":"model","model":"demo:active"},
+             "on_false":{"type":"composite","models":[{"type":"empty"},{"type":"model","model":"demo:idle"}]}}
+            ]}}
+            """);
+        var variants=resolve("demo:composite");
+        assertEquals(1,variants.size());assertTrue(variants.getFirst().predicates().isEmpty());
+        assertEquals(List.of("demo:base","demo:idle"),variants.getFirst().visualModels());
+    }
+
     @Test void fishingRodsUseGeysersPropertyName() throws Exception {
         write("assets/default/items/topaz_rod.json", """
                 {"model":{"type":"minecraft:condition","property":"minecraft:fishing_rod/cast",

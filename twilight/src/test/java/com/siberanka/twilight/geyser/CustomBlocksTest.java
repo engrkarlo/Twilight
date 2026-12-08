@@ -81,6 +81,40 @@ final class CustomBlocksTest {
         assertEquals(90, CustomBlocks.bedrockRotation(270));
     }
 
+    @Test
+    void blockItemCopyPreservesFullIconSetAndDyeState() {
+        var icons = proxy(org.geysermc.geyser.api.item.custom.v2.CustomItemIcons.class,
+                (p, m, args) -> { throw new AssertionError("Icon set should be copied intact"); });
+        for (Integer color : java.util.Arrays.asList(null, 0, 0x12ABCD)) {
+            var options = proxy(org.geysermc.geyser.api.item.custom.v2.CustomItemBedrockOptions.class,
+                    (p, m, args) -> switch (m.getName()) {
+                        case "allowOffhand" -> true;
+                        case "displayHandheld" -> false;
+                        case "protectionValue" -> 3;
+                        case "icons" -> icons;
+                        case "defaultDyeableColor" -> color;
+                        case "creativeCategory", "creativeGroup" -> null;
+                        case "tags" -> java.util.Set.of();
+                        default -> throw new AssertionError("Unexpected getter: " + m.getName());
+                    });
+            var seen = new java.util.HashMap<String, Object>();
+            var builder = proxy(org.geysermc.geyser.api.item.custom.v2.CustomItemBedrockOptions.Builder.class,
+                    (p, m, args) -> { seen.put(m.getName(), args[0]); return p; });
+            org.junit.jupiter.api.Assertions.assertSame(builder, CustomBlocks.copyBedrockOptions(options, builder));
+            org.junit.jupiter.api.Assertions.assertSame(icons, seen.get("icons"));
+            assertEquals(true, seen.get("allowOffhand"));
+            assertEquals(false, seen.get("displayHandheld"));
+            assertEquals(3, seen.get("protectionValue"));
+            assertEquals(color, seen.get("dyeable"));
+            assertEquals(color != null, seen.containsKey("dyeable"));
+            assertFalse(seen.containsKey("icon"));
+        }
+    }
+
+    private static <T> T proxy(Class<T> type, java.lang.reflect.InvocationHandler handler) {
+        return type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler));
+    }
+
     private Path pack(String name, String blocks) throws Exception {
         Path pack = root.resolve(name);
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(pack))) {

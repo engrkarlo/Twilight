@@ -31,7 +31,12 @@ import java.util.zip.ZipFile;
  * @param heads   variants of player heads, by skin hash
  */
 public record DisplayIndex(Map<String, Variant> items, Map<String, Variant> models, Map<String, Variant> vanilla,
-                           Map<String, Variant> blocks, Set<Integer> flat, Map<String, Variant> heads) {
+                           Map<String, Variant> blocks, Set<Integer> flat, Map<String, Variant> heads,
+                           Map<String,List<DatapackDisplaySelector.Rule>> datapackSelectors) {
+    public DisplayIndex(Map<String, Variant> items, Map<String, Variant> models, Map<String, Variant> vanilla,
+                        Map<String, Variant> blocks, Set<Integer> flat, Map<String, Variant> heads) {
+        this(items,models,vanilla,blocks,flat,heads,Map.of());
+    }
     public DisplayIndex(Map<String, Variant> items, Map<String, Variant> models) {
         this(items, models, Map.of(), Map.of(), Set.of(), Map.of());
     }
@@ -125,7 +130,9 @@ public record DisplayIndex(Map<String, Variant> items, Map<String, Variant> mode
                 if (!used.contains(ordinal) || flat.size() >= MAX_VARIANTS) throw new IOException("Invalid flat display variant");
                 flat.add(ordinal);
             }
-            return new DisplayIndex(items, models, vanilla, blocks, Set.copyOf(flat), heads);
+            var selectors=object.has("datapack_selectors")
+                    ? DatapackDisplaySelector.read(object.getAsJsonObject("datapack_selectors"),items) : Map.<String,List<DatapackDisplaySelector.Rule>>of();
+            return new DisplayIndex(items, models, vanilla, blocks, Set.copyOf(flat), heads,selectors);
         } catch (RuntimeException malformed) {
             throw new IOException("Malformed display variant index", malformed);
         }

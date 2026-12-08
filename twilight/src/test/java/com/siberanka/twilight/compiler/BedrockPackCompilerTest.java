@@ -74,6 +74,7 @@ class BedrockPackCompilerTest {
         assertTrue(result.problems().isEmpty(),result.problems().toString());
         assertEquals(8,result.converted());
         try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())){
+            assertNull(zip.getEntry("ui/server_form.json"),"native forms are the default");
             var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
             String shared=null;
             for(String type:List.of("leather_helmet","diamond_helmet","netherite_helmet","paper")){
@@ -187,6 +188,7 @@ class BedrockPackCompilerTest {
             List.of(new CustomItemDescriptor("Oraxen","minecraft:paper",Optional.of("demo:hat"),OptionalInt.empty(),"Hat")));
         assertTrue(result.problems().isEmpty(),result.problems().toString());
         try(ZipFile zip=new ZipFile(result.outputDirectory().resolve("pack.zip").toFile())) {
+            assertNull(zip.getEntry("ui/server_form.json"),"native forms are the default");
             var mappings=read(zip,"twilight/geyser_item_mappings.json").getAsJsonObject("items");
             var hat=mappings.getAsJsonArray("minecraft:paper").get(0).getAsJsonObject();
             assertEquals("head",hat.getAsJsonObject("components").getAsJsonObject("minecraft:equippable").get("slot").getAsString());
@@ -500,6 +502,7 @@ class BedrockPackCompilerTest {
             JsonObject index = read(zip, "twilight/display-index-v3.json");
             assertEquals(1, index.getAsJsonObject("variants").size(), index.toString());
             assertTrue(index.getAsJsonObject("vanilla").has("demo:wand"));
+            assertFalse(index.getAsJsonObject("models").has("demo:wand"), "reuse the existing own-item variant");
             assertTrue(index.getAsJsonObject("blocks").has("block=demo:lamp[facing=east]"));
             JsonArray flat = index.getAsJsonArray("flat");
             assertEquals(2, flat.size(), "the paper note and the wand are flat; the lamp is not");
@@ -518,6 +521,7 @@ class BedrockPackCompilerTest {
         JsonObject report = JsonParser.parseString(Files.readString(result.outputDirectory().resolve("build-report.json")))
                 .getAsJsonObject();
         assertTrue(report.getAsJsonArray("notices").toString().contains("block=demo:none"), report.toString());
+        assertTrue(report.getAsJsonArray("unmapped_with_display_representation_ids").contains(new com.google.gson.JsonPrimitive("demo:wand")));
     }
 
     /**

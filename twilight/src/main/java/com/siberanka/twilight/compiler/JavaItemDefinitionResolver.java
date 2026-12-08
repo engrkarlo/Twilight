@@ -9,6 +9,9 @@ import com.siberanka.twilight.source.ResourceIndex;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.Set;
 
 /**
@@ -26,6 +29,7 @@ final class JavaItemDefinitionResolver {
     static final Set<String> MATCHES = Set.of("charge_type", "trim_material", "context_dimension", "custom_model_data");
     static final Set<String> RANGES = Set.of("bundle_fullness", "damage", "count", "custom_model_data");
 
+    private static final int MAX_VARIANTS = 4096;
     private final ResourceIndex resources;
 
     JavaItemDefinitionResolver(ResourceIndex resources) {
@@ -40,7 +44,11 @@ final class JavaItemDefinitionResolver {
         JsonElement model = root.get("model");
         if (model == null || !model.isJsonObject()) throw new IOException("Item definition has no model object: " + qualified);
         List<Variant> variants = new ArrayList<>();
-        visit(model.getAsJsonObject(), JavaModelResolver.namespace(qualified), new JsonArray(), 0, variants, 0);
+        try {
+            visit(model.getAsJsonObject(), JavaModelResolver.namespace(qualified), new JsonArray(), 0, variants, 0);
+        } catch (IOException failure) {
+            throw new IOException("Item definition " + qualified + ": " + failure.getMessage(), failure);
+        }
         if (variants.isEmpty()) throw new IOException("Item definition has no renderable model: " + qualified);
         return List.copyOf(variants);
     }
@@ -151,7 +159,13 @@ final class JavaItemDefinitionResolver {
 
     private void visit(JsonObject node, String namespace, JsonArray predicates, int priority,
                        List<Variant> output, int depth) throws IOException {
+        visit(node, namespace, predicates, priority, output, depth, false);
+    }
+
+    private void visit(JsonObject node, String namespace, JsonArray predicates, int priority,
+                       List<Variant> output, int depth, boolean includeEmpty) throws IOException {
         if (depth > 64) throw new IOException("Item definition nesting exceeds 64 levels");
+        if (output.size() >= MAX_VARIANTS) throw new IOException("Item definition exceeds " + MAX_VARIANTS + " variants");
         String type = namespaced(node, "type", "minecraft:model");
         switch (type) {
             case "minecraft:model" -> {
@@ -162,14 +176,14 @@ final class JavaItemDefinitionResolver {
             case "minecraft:condition" -> {
                 if (!CONDITIONS.contains(property(node))) {
                     // Bedrock cannot tell: the usual state (not using, not selected, ...).
-                    visit(requiredObject(node, "on_false"), namespace, predicates, priority, output, depth + 1);
+                    visit(requiredObject(node, "on_false"), namespace, predicates, priority, output, depth + 1, includeEmpty);
                     return;
                 }
                 JsonObject predicate = conditionPredicate(node, true);
-                visit(requiredObject(node, "on_true"), namespace, append(predicates, predicate), priority + 1, output, depth + 1);
+                visit(requiredObject(node, "on_true"), namespace, append(predicates, predicate), priority + 1, output, depth + 1, includeEmpty);
                 JsonObject inverse = predicate.deepCopy();
                 inverse.addProperty("expected", false);
-                visit(requiredObject(node, "on_false"), namespace, append(predicates, inverse), priority, output, depth + 1);
+                visit(requiredObject(node, "on_false"), namespace, append(predicates, inverse), priority, output, depth + 1, includeEmpty);
             }
             case "minecraft:range_dispatch" -> {
                 String property = property(node);
@@ -187,7 +201,8 @@ final class JavaItemDefinitionResolver {
                             }
                         }
                     }
-                    if (usual != null) visit(usual, namespace, predicates, priority, output, depth + 1);
+                    if (usual != null) visit(usual, namespace, predicates, priority, output, depth + 1, includeEmpty);
+                    else if (includeEmpty) output.add(new Variant(List.of(), predicates.deepCopy(), priority));
                     return;
                 }
                 // Java takes the entry with the highest threshold the value reaches; Geyser matches every threshold
@@ -206,11 +221,11 @@ final class JavaItemDefinitionResolver {
                         predicate.addProperty("threshold", entry.get("threshold").getAsDouble() / node.get("scale").getAsDouble());
                     }
                     visit(requiredObject(entry, "model"), namespace, append(predicates, predicate), priority + rank++,
-                            output, depth + 1);
+                            output, depth + 1, includeEmpty);
                 }
                 if (node.has("fallback") && node.get("fallback").isJsonObject()) {
-                    visit(node.getAsJsonObject("fallback"), namespace, predicates, priority, output, depth + 1);
-                }
+                    visit(node.getAsJsonObject("fallback"), namespace, predicates, priority, output, depth + 1, includeEmpty);
+                } else if (includeEmpty) output.add(new Variant(List.of(), predicates.deepCopy(), priority));
             }
             case "minecraft:select" -> {
                 String property = property(node);
@@ -220,7 +235,8 @@ final class JavaItemDefinitionResolver {
                     if (usual == null && !cases.isEmpty() && cases.get(0).isJsonObject()) {
                         usual = requiredObject(cases.get(0).getAsJsonObject(), "model");
                     }
-                    if (usual != null) visit(usual, namespace, predicates, priority, output, depth + 1);
+                    if (usual != null) visit(usual, namespace, predicates, priority, output, depth + 1, includeEmpty);
+                    else if (includeEmpty) output.add(new Variant(List.of(), predicates.deepCopy(), priority));
                     return;
                 }
                 for (JsonElement caseValue : cases) {
@@ -234,25 +250,53 @@ final class JavaItemDefinitionResolver {
                         predicate.addProperty("value", value.getAsString());
                         copy(node, predicate, "index");
                         visit(requiredObject(selected, "model"), namespace, append(predicates, predicate), priority + 1,
-                                output, depth + 1);
+                                output, depth + 1, includeEmpty);
                     }
                 }
                 if (node.has("fallback") && node.get("fallback").isJsonObject()) {
-                    visit(node.getAsJsonObject("fallback"), namespace, predicates, priority, output, depth + 1);
-                }
+                    visit(node.getAsJsonObject("fallback"), namespace, predicates, priority, output, depth + 1, includeEmpty);
+                } else if (includeEmpty) output.add(new Variant(List.of(), predicates.deepCopy(), priority));
             }
             case "minecraft:composite" -> {
                 JsonArray models = node.has("models") ? node.getAsJsonArray("models") : new JsonArray();
-                List<String> visualModels = new ArrayList<>();
-                for (JsonElement child : models) collectStaticModels(child.getAsJsonObject(), namespace, visualModels, depth + 1);
-                if (!visualModels.isEmpty()) output.add(new Variant(List.copyOf(visualModels), predicates.deepCopy(), priority));
+                List<Variant> combined = List.of(new Variant(List.of(), predicates.deepCopy(), priority));
+                for (JsonElement child : models) {
+                    List<Variant> alternatives = new ArrayList<>();
+                    visit(child.getAsJsonObject(), namespace, new JsonArray(), 0, alternatives, depth + 1, true);
+                    Map<String, Variant> next = new LinkedHashMap<>();
+                    long attempts=0;
+                    for (Variant left : combined) for (Variant right : alternatives) {
+                        if (++attempts > 1_000_000) throw new IOException("Composite item expansion exceeds work budget");
+                        JsonArray merged = mergePredicates(left.predicates(), right.predicates());
+                        if (merged == null) continue;
+                        List<String> layers = new ArrayList<>(left.visualModels());
+                        layers.addAll(right.visualModels());
+                        Variant candidate = new Variant(List.copyOf(layers), merged, left.priority() + right.priority());
+                        // Equal predicates can occur when two layers dispatch on the
+                        // same range. Keep the higher-priority combination, exactly
+                        // as Geyser chooses the most specific matching threshold.
+                        String key = merged.toString();
+                        Variant previous = next.get(key);
+                        if (previous == null || previous.priority() < candidate.priority()) next.put(key, candidate);
+                        if (next.size() > MAX_VARIANTS) throw new IOException("Composite item exceeds " + MAX_VARIANTS + " variants");
+                    }
+                    combined = List.copyOf(next.values());
+                }
+                for (Variant variant : combined) {
+                    if (includeEmpty || !variant.visualModels().isEmpty()) {
+                        if (output.size() >= MAX_VARIANTS) throw new IOException("Item definition exceeds variant budget");
+                        output.add(variant);
+                    }
+                }
             }
             case "minecraft:special" -> {
                 if (!node.has("base")) throw new IOException("Special item model has no base model");
                 output.add(new Variant(List.of(JavaModelResolver.itemModel(node.get("base").getAsString(), namespace, resources)),
                         predicates.deepCopy(), priority));
             }
-            case "minecraft:empty" -> { }
+            case "minecraft:empty" -> {
+                if (includeEmpty) output.add(new Variant(List.of(), predicates.deepCopy(), priority));
+            }
             default -> throw new IOException("Unsupported item definition node: " + type);
         }
     }
@@ -266,22 +310,39 @@ final class JavaItemDefinitionResolver {
         return predicate;
     }
 
-    private void collectStaticModels(JsonObject node, String namespace, List<String> output, int depth) throws IOException {
-        if (depth > 64) throw new IOException("Composite item definition nesting exceeds 64 levels");
-        String type = namespaced(node, "type", "minecraft:model");
-        if (type.equals("minecraft:model")) {
-            if (!node.has("model")) throw new IOException("Composite minecraft:model node has no model identifier");
-            output.add(JavaModelResolver.itemModel(node.get("model").getAsString(), namespace, resources));
-            return;
-        }
-        if (type.equals("minecraft:composite")) {
-            if (!node.has("models") || !node.get("models").isJsonArray()) return;
-            for (JsonElement child : node.getAsJsonArray("models")) {
-                collectStaticModels(child.getAsJsonObject(), namespace, output, depth + 1);
+    /**
+     * Merge independent layer selectors into a conjunction. A flag cannot be
+     * both true and false, and a string selector cannot equal two values.
+     * Numeric thresholds on the same channel reduce to their strongest
+     * bound. Canonical order also deduplicates identical combinations.
+     */
+    private static JsonArray mergePredicates(JsonArray left, JsonArray right) {
+        Map<String,JsonObject> merged = new TreeMap<>();
+        for (JsonArray array : List.of(left,right)) for (JsonElement element : array) {
+            JsonObject p=element.getAsJsonObject().deepCopy();
+            String type=p.get("type").getAsString(), property=p.get("property").getAsString();
+            if (property.equals("custom_model_data") && !p.has("index")) p.addProperty("index",0);
+            JsonObject channel=p.deepCopy();
+            channel.remove("expected");channel.remove("value");channel.remove("threshold");
+            String key=channel.toString();
+            JsonObject previous=merged.get(key);
+            if (previous == null) {merged.put(key,p);continue;}
+            switch (type) {
+                case "condition" -> {
+                    if (previous.get("expected").getAsBoolean()!=p.get("expected").getAsBoolean()) return null;
+                }
+                case "match" -> {
+                    if (!previous.get("value").equals(p.get("value"))) return null;
+                }
+                case "range_dispatch" -> {
+                    if (p.get("threshold").getAsDouble()>previous.get("threshold").getAsDouble()) merged.put(key,p);
+                }
+                default -> { if (!previous.equals(p)) return null; }
             }
-            return;
         }
-        if (!type.equals("minecraft:empty")) throw new IOException("Dynamic node inside composite is unsupported: " + type);
+        JsonArray result=new JsonArray();
+        merged.values().forEach(result::add);
+        return result;
     }
 
     /** The property under Geyser's name ({@code fishing_rod/cast} is {@code fishing_rod_cast}). */

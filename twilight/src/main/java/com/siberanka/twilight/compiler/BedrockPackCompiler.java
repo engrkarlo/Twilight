@@ -221,13 +221,16 @@ public final class BedrockPackCompiler {
         try (VanillaAssetCache vanillaAssets = minecraftVersion == null ? null : new VanillaAssetCache(
                      dataDirectory, minecraftVersion, config.downloadVanillaAssets());
              ResourceIndex resources = vanillaAssets == null ? ResourceIndex.build(sources, config)
-                     : ResourceIndex.build(sources, config, vanillaAssets::packFormat)) {
+                     : ResourceIndex.buildForConversion(sources, config, vanillaAssets::packFormat)) {
             return build(resources, liveItems, vanillaAssets);
         }
     }
 
     private BuildResult build(ResourceIndex resources, List<CustomItemDescriptor> liveItems,
                               VanillaAssetCache vanillaAssets) throws IOException {
+        if (!resources.sourceProblems().isEmpty() && resources.paths().isEmpty()) {
+            throw new ConversionException("No usable content sources remain after pack metadata validation: " + resources.sourceProblems().getFirst(), resources.sourceProblems());
+        }
         TextureAnimation.MODE.set(TextureAnimation.Mode.of(config.animatedTextures()));
         TextureSet.MAX_ANIMATED_FRAME.set(maxAnimatedFrame);
         var datapack = com.siberanka.twilight.source.DatapackItemCollector.collect(resources);
@@ -258,7 +261,7 @@ public final class BedrockPackCompiler {
         Map<String, byte[]> packFiles = new LinkedHashMap<>();
         JsonObject textureData = new JsonObject();
         JsonObject mappedItems = new JsonObject();
-        List<String> problems = new ArrayList<>();
+        List<String> problems = new ArrayList<>(resources.sourceProblems());
         List<String> notices = new ArrayList<>(datapack.notices());
         DisplayEntityResources displays = new DisplayEntityResources();
         DisplayModels displayModels = new DisplayModels(resources, vanillaAssets, resolver);
@@ -550,7 +553,8 @@ public final class BedrockPackCompiler {
                 boolean offhandVisible = packFiles.containsKey("attachables/" + safe + ".json")
                         && !firstOffhand.hidden() && !hiddenOffhand(
                             firstOffhand.model() == null ? model : firstOffhand.model(), "firstperson_lefthand");
-                addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment, offhandVisible);
+                addMapping(mappedItems, candidate, identifier, iconKey, model.handheld(), equipment, offhandVisible,
+                        datapack.useComponents().get(candidate.baseItem()+"|"+candidate.mappingModel()));
                 if (offhandVisible) visibleOffhand.add(identifier);
                 if (providerLook != null && providerLook.sprite() != null) {
                     wearProvider(resources, vanillaAssets, safe, identifier, equipment, providerLook.sprite(), packFiles, notices);
@@ -608,6 +612,42 @@ public final class BedrockPackCompiler {
                 notices.add("display " + key + ": " + missing.getMessage() + "; Java draws its missing model, Bedrock shows nothing");
             } catch (IOException | RuntimeException failure) {
                 notices.add("display " + key + ": " + failure.getMessage() + "; it shows nothing on Bedrock");
+            }
+        }
+        // A placed datapack model must not depend on Geyser having registered
+        // every item identifier. Keep an independent selector table for the
+        // exact display variants generated for its Java stack.
+        for(ItemCandidate candidate:candidates){
+            if(candidate.customModelData().isEmpty()&&datapack.displayModels().contains("model="+candidate.mappingModel()))
+                displays.datapackSelector(candidate,bedrockIdentifier(candidate));
+        }
+        Set<String> knownSelectors=new HashSet<>();
+        for(var entry:mappedItems.entrySet())for(var value:entry.getValue().getAsJsonArray()){
+            var mapping=value.getAsJsonObject();
+            if(mapping.has("model"))knownSelectors.add(mapping.get("model").getAsString());
+        }
+        Set<String> defaultDisplayFallbacks=new java.util.TreeSet<>();
+        if(itemDisplays){
+            // Referenced models have first claim on the bounded display budget.
+            // Unreferenced definitions may be selected by runtime macros, so compile
+            // their default visual too, without guessing a vanilla item carrier.
+            Set<String> fallbackCandidates=new java.util.LinkedHashSet<>(new java.util.TreeSet<>(datapack.referencedModels()));
+            for(String path:new java.util.TreeSet<>(resources.pathsStartingWith("assets/"))){
+                String[] parts=path.split("/",4);
+                if(parts.length==4&&!parts[1].equals("minecraft")&&parts[2].equals("items")&&parts[3].endsWith(".json")&&!parts[3].contains("._"))
+                    fallbackCandidates.add(parts[1]+":"+parts[3].substring(0,parts[3].length()-5));
+            }
+            for(String id:fallbackCandidates){
+                if(knownSelectors.contains(id)||id.startsWith("minecraft:"))continue;
+                if(defaultDisplayFallbacks.size()>=512||displays.size()>=DisplayEntityResources.MAX_VARIANTS-64){
+                    notices.add("Referenced display fallback limit reached (512)");break;
+                }
+                if(resources.find(JavaItemDefinitionResolver.itemPath(id)).isEmpty())continue;
+                try{
+                    if(displayModels.addReferencedModel(id,displays,notices))defaultDisplayFallbacks.add(id);
+                }catch(IOException|RuntimeException failure){
+                    notices.add("referenced display fallback "+id+": "+failure.getMessage());
+                }
             }
         }
         displays.finish(packFiles);
@@ -725,6 +765,7 @@ public final class BedrockPackCompiler {
             packFiles.put(JavaContainerUi.PATH, jsonBytes(JavaContainerUi.chestScreen(fonts.layout() != null,
                     layerSurfaces.contains(TextLayoutTable.CHEST_LAYERS), pocketJavaLayout)));
             packFiles.put(JavaContainerUi.COMMON_PATH, jsonBytes(JavaContainerUi.commonScreen()));
+            if(pocketJavaLayout)packFiles.put(JavaContainerUi.REDSTONE_PATH,jsonBytes(JavaContainerUi.hopperScreen()));
         }
         if (layerSurfaces.contains(TextLayoutTable.BOSS_LAYERS)) {
             packFiles.put(JavaHudUi.PATH, jsonBytes(JavaHudUi.hudScreen(styledBars, barSprites)));
@@ -770,6 +811,10 @@ public final class BedrockPackCompiler {
         writeZip(pack, packFiles);
         Files.write(staging.resolve("custom_mappings/geyser_item_mappings.json"), jsonBytes(mappings));
         JsonObject report = new JsonObject();
+        var longPaths=packFiles.keySet().stream().filter(p->p.length()>=80).sorted().toList();
+        report.addProperty("pack_paths_at_least_80_characters",longPaths.size());
+        report.add("long_pack_path_examples",GSON.toJsonTree(longPaths.stream().limit(25).toList()));
+        if(!longPaths.isEmpty())notices.add("Bedrock path portability: "+longPaths.size()+" paths reach 80 characters; see build-report.json");
         report.add("pack_texture_optimization", textureStats.json());
         report.addProperty("animated_equipment_attachables", packFiles.keySet().stream()
                 .filter(p -> p.startsWith("render_controllers/") && p.endsWith("_equipment.json")).count());
@@ -803,6 +848,16 @@ public final class BedrockPackCompiler {
         report.addProperty("unmapped_custom_item_definitions", unmapped.size());
         report.add("unmapped_custom_item_models", GSON.toJsonTree(unmapped));
         List<String> referencedUnmapped=unmapped.stream().filter(datapack.referencedModels()::contains).toList();
+        report.addProperty("referenced_default_display_fallbacks",defaultDisplayFallbacks.size());
+        report.add("referenced_default_display_fallback_ids",GSON.toJsonTree(defaultDisplayFallbacks));
+        List<String> displayCovered=unmapped.stream().filter(id->displays.contains(DisplayEntityResources.Section.MODEL,id)
+                ||displays.contains(DisplayEntityResources.Section.VANILLA,id)).toList();
+        List<String> unresolved=unmapped.stream().filter(id->!displayCovered.contains(id)).toList();
+        report.addProperty("unmapped_with_display_representation",displayCovered.size());
+        report.add("unmapped_with_display_representation_ids",GSON.toJsonTree(displayCovered));
+        report.addProperty("unmapped_without_display_representation",unresolved.size());
+        report.add("unmapped_without_display_representation_ids",GSON.toJsonTree(unresolved));
+        report.addProperty("unmapped_referenced_without_display_representation",referencedUnmapped.stream().filter(id->!displayCovered.contains(id)).count());
         report.addProperty("unmapped_referenced_custom_models",referencedUnmapped.size());
         report.add("unmapped_referenced_custom_model_ids",GSON.toJsonTree(referencedUnmapped));
         report.addProperty("candidates", candidates.size());
@@ -1266,6 +1321,7 @@ public final class BedrockPackCompiler {
                 uv.add(mapFace(faceEntry.getKey()), mapped);
             }
             cube.add("uv", uv);
+            stabilizePlanarCube(cube);
             cubes.add(cube);
         }
         JsonObject description = new JsonObject();
@@ -1287,6 +1343,37 @@ public final class BedrockPackCompiler {
         JsonArray geometries = new JsonArray(); geometries.add(geometry);
         JsonObject root = new JsonObject(); root.addProperty("format_version", "1.21.0"); root.add("minecraft:geometry", geometries);
         return root;
+    }
+
+
+    /** Bedrock draws both sides of zero-depth cubes on the same plane.
+     * Give actual planar elements a sub-pixel thickness without changing UVs,
+     * pivots or authored rotations. This also separates a rim from a solid
+     * cube sharing its original plane (e.g. a plate or tray). */
+    static void stabilizePlanarCube(JsonObject cube) {
+        JsonArray size = cube.getAsJsonArray("size"), origin = cube.getAsJsonArray("origin");
+        int axis = -1;
+        for (int i = 0; i < 3; i++) {
+            double extent = size.get(i).getAsDouble();
+            if (extent == 0.0) {
+                if (axis != -1) return; // lines and points are not planes
+                axis = i;
+            } else if (extent < 0.0 || !Double.isFinite(extent)) return;
+        }
+        if (axis < 0) return;
+        double thickness = 0.02;
+        origin.set(axis, new com.google.gson.JsonPrimitive(origin.get(axis).getAsDouble() - thickness / 2));
+        size.set(axis, new com.google.gson.JsonPrimitive(thickness));
+        // Do not turn originally degenerate side faces into visible ribbons.
+        JsonObject uv = cube.getAsJsonObject("uv");
+        if (uv != null) {
+            String[] normals = switch (axis) {
+                case 0 -> new String[]{"east", "west"};
+                case 1 -> new String[]{"up", "down"};
+                default -> new String[]{"north", "south"};
+            };
+            uv.keySet().removeIf(face -> !face.equals(normals[0]) && !face.equals(normals[1]));
+        }
     }
 
     /**
@@ -2171,7 +2258,7 @@ public final class BedrockPackCompiler {
     }
 
     private static void addMapping(JsonObject mappedItems, ItemCandidate candidate, String identifier, String iconKey,
-                                   boolean displayHandheld, CustomItemDescriptor.Equipment equipment, boolean offhandVisible) {
+                                   boolean displayHandheld, CustomItemDescriptor.Equipment equipment, boolean offhandVisible,JsonObject explicitUse) {
         JsonArray definitions = mappedItems.has(candidate.baseItem()) ? mappedItems.getAsJsonArray(candidate.baseItem()) : new JsonArray();
         JsonObject mapping = new JsonObject();
         if (candidate.customModelData().isPresent()) { mapping.addProperty("type", "legacy"); mapping.addProperty("custom_model_data", candidate.customModelData().getAsInt()); }
@@ -2210,6 +2297,15 @@ public final class BedrockPackCompiler {
             JsonObject components = mapping.has("components") ? mapping.getAsJsonObject("components") : new JsonObject();
             components.addProperty("minecraft:max_stack_size", 1);
             mapping.add("components", components);
+        }
+        if(explicitUse!=null&&!explicitUse.isEmpty()){
+            JsonObject components=mapping.has("components")?mapping.getAsJsonObject("components"):new JsonObject();
+            explicitUse.entrySet().forEach(e->{
+                String key=e.getKey(),opposite=key.startsWith("!")?key.substring(1):"!"+key;
+                components.remove(opposite);
+                components.add(key,e.getValue().deepCopy());
+            });
+            mapping.add("components",components);
         }
         definitions.add(mapping); mappedItems.add(candidate.baseItem(), definitions);
     }

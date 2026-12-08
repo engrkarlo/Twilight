@@ -3,7 +3,7 @@ name: Build and Release
 on:
   workflow_dispatch:
   push:
-    branches: [datapack-discovery]
+    branches: [datapack-discovery, 'feat/dialog-support']
 
 permissions:
   contents: read
@@ -30,7 +30,20 @@ jobs:
       - name: Build and test
         run: |
           chmod +x gradlew
-          ./gradlew clean :twilight:build --no-daemon
+          ./gradlew clean :twilight:build :twilight-proxy:build --no-daemon
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Test-reports-${{ github.sha }}
+          path: |
+            twilight/build/test-results/
+            twilight/build/reports/tests/
+            twilight-proxy/build/test-results/
+            twilight-proxy/build/reports/tests/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Create checksum
         working-directory: twilight/build/libs
@@ -43,6 +56,14 @@ jobs:
           path: |
             twilight/build/libs/Twilight.jar
             twilight/build/libs/Twilight.jar.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload proxy build artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: TwilightProxy-${{ github.sha }}
+          path: twilight-proxy/build/libs/TwilightProxy.jar
           if-no-files-found: error
           retention-days: 14
 

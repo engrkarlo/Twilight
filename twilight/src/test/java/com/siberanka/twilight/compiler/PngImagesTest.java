@@ -87,6 +87,14 @@ class PngImagesTest {
     }
 
     @Test
+    void rejectsOversizedHeaderBeforeRasterAllocationInBothDecoders() throws Exception {
+        byte[] png = encode(new int[][]{{1}}, 6, 8, false, null, null, false);
+        ByteBuffer.wrap(png).putInt(16, 8192).putInt(20, 8192);
+        assertThrows(IOException.class, () -> PngImages.read(png));
+        assertThrows(PngImages.TooLarge.class, () -> PngImages.decodeLenient(png));
+    }
+
+    @Test
     void validImagesStillUseImageIoAndGarbageIsRejected() throws Exception {
         BufferedImage source = new BufferedImage(3, 2, BufferedImage.TYPE_INT_ARGB);
         source.setRGB(1, 1, 0x80FF0000);

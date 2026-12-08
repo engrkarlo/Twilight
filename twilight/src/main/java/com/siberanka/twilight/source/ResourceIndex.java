@@ -23,15 +23,15 @@ public final class ResourceIndex implements AutoCloseable {
     static final int MAX_ARCHIVE_ENTRY_BYTES = 128 * 1024 * 1024;
     private final Map<String, Asset> assets;
     private final Map<String, List<Asset>> alternatives;
-    private final List<ZipFile> archives;
+    private final ArchiveBytes archiveBytes;
     private final List<String> sourceProblems;
     private AtlasSprites atlasSprites;
 
-    private ResourceIndex(Map<String, Asset> assets, Map<String, List<Asset>> alternatives, List<ZipFile> archives, List<String> sourceProblems) {
+    private ResourceIndex(Map<String, Asset> assets, Map<String, List<Asset>> alternatives, ArchiveBytes archiveBytes, List<String> sourceProblems) {
         this.sourceProblems = List.copyOf(sourceProblems);
         this.assets = Map.copyOf(assets);
         this.alternatives = Map.copyOf(alternatives);
-        this.archives = List.copyOf(archives);
+        this.archiveBytes = archiveBytes;
     }
 
     public static ResourceIndex build(List<ContentSource> sources, TwilightConfig config) throws IOException {
@@ -51,34 +51,29 @@ public final class ResourceIndex implements AutoCloseable {
                                        boolean isolateMetadata) throws IOException {
         Map<String, Asset> assets = new LinkedHashMap<>();
         Map<String, List<Asset>> alternatives = new LinkedHashMap<>();
-        List<ZipFile> archives = new ArrayList<>();
+        ArchiveBytes archiveBytes = new ArchiveBytes();
         List<String> sourceProblems = new ArrayList<>();
         try {
             for (ContentSource source : sources) {
-                ZipFile archive = null;
                 try {
                     if (source.kind() == ContentSource.Kind.MODEL_SOURCE) indexModelDirectory(source, assets, alternatives, config);
                     else if (source.kind() == ContentSource.Kind.PROVIDER_DATA) indexProviderData(source, assets, alternatives, config);
                     else if (Files.isDirectory(source.path())) indexDirectory(source, assets, alternatives, config, packFormat);
                     else {
-                        archive = new ZipFile(source.path().toFile());
-                        archives.add(archive);
-                        indexArchive(source, archive, assets, alternatives, config, packFormat);
+                        try (ZipFile archive = new ZipFile(source.path().toFile())) {
+                            indexArchive(source, archive, assets, alternatives, config, packFormat, archiveBytes);
+                        }
                     }
                 } catch (PackOverlays.MetadataException invalid) {
                     if (!isolateMetadata) throw invalid;
                     // Overlay selection occurs before any assets from this source enter the index.
-                    if (archive != null) {
-                        archive.close();
-                        archives.remove(archive);
-                    }
                     sourceProblems.add("Rejected pack metadata: " + source.provider() + " (" + source.kind() + "): " + invalid.getMessage());
                 }
             }
             alternatives.replaceAll((ignored, stack) -> List.copyOf(stack.reversed()));
-            return new ResourceIndex(assets, alternatives, archives, sourceProblems);
+            return new ResourceIndex(assets, alternatives, archiveBytes, sourceProblems);
         } catch (IOException | RuntimeException failure) {
-            for (ZipFile archive : archives) try { archive.close(); } catch (IOException suppressed) { failure.addSuppressed(suppressed); }
+            try { archiveBytes.close(); } catch (IOException suppressed) { failure.addSuppressed(suppressed); }
             if (failure instanceof IOException io) throw io;
             throw (RuntimeException) failure;
         }
@@ -111,7 +106,7 @@ public final class ResourceIndex implements AutoCloseable {
     }
 
     private static void indexArchive(ContentSource source, ZipFile zip, Map<String, Asset> target,
-                                     Map<String, List<Asset>> alternatives, TwilightConfig config, PackFormatSupplier packFormat) throws IOException {
+                                     Map<String, List<Asset>> alternatives, TwilightConfig config, PackFormatSupplier packFormat, ArchiveBytes archiveBytes) throws IOException {
             Map<String, Asset> collected = new LinkedHashMap<>();
             if (zip.size() > config.maximumArchiveEntries()) throw new IOException("Archive entry limit exceeded: " + source.path());
         var seen = new HashSet<String>();
@@ -129,33 +124,31 @@ public final class ResourceIndex implements AutoCloseable {
                 String logical = logicalPath(original);
                 // Entries Twilight never reads (sounds, other files) are not decompressed or counted.
                 if ((logical == null && !original.endsWith("pack.mcmeta")) || collected.containsKey(original)) continue;
+                long offset = archiveBytes.position();
                 long size;
                 try (InputStream input = zip.getInputStream(zip.getEntry(name))) {
-                    size = measureEntry(input, buffer, config.maximumSourceBytes() - expandedBytes, source.path(), name);
+                    size = measureEntry(input, buffer, config.maximumSourceBytes() - expandedBytes, source.path(), name, archiveBytes);
                 }
                 expandedBytes += size;
-                collected.put(original, new Asset(source, logical, size, () -> {
-                    ZipEntry selected = zip.getEntry(name);
-                    if (selected == null) throw new IOException("Archive entry disappeared: " + name);
-                    try (InputStream input = zip.getInputStream(selected)) {
-                        byte[] bytes = input.readNBytes((int) size + 1);
-                        if (bytes.length != size) throw new IOException("Source archive changed while reading " + name
-                                + " in " + source.path() + "; retry the build after the archive has finished writing");
-                        return bytes;
-                    }
-                }));
+                collected.put(original, new Asset(source, logical, size, () -> archiveBytes.read(offset, (int) size)));
             }
             selectLayers(collected, target, alternatives, packFormat, source.kind());
     }
 
     /** Validate the archive before handing any asset to a caller that might skip unreadable input. */
     static long measureEntry(InputStream input, byte[] buffer, long remaining, Path archive, String name) throws IOException {
+        return measureEntry(input, buffer, remaining, archive, name, null);
+    }
+
+    private static long measureEntry(InputStream input, byte[] buffer, long remaining, Path archive, String name,
+                                     ArchiveBytes archiveBytes) throws IOException {
         long limit = Math.min(remaining, MAX_ARCHIVE_ENTRY_BYTES);
         long size = 0;
         while (size <= limit) {
             int read = input.read(buffer, 0, (int) Math.min(buffer.length, limit - size + 1));
             if (read < 0) return size;
             size += read;
+            if (size <= limit && archiveBytes != null) archiveBytes.append(buffer, read);
         }
         if (size > remaining) throw new IOException("Expanded archive exceeds size limit: " + archive
                 + ". Raise generation.maximum-source-bytes to allow a larger archive.");
@@ -291,6 +284,7 @@ public final class ResourceIndex implements AutoCloseable {
 
     private static byte[] readFile(Path root, Path file, long maximum) throws IOException {
         if (!file.toRealPath().startsWith(root)) throw new IOException("Source entry escapes root: " + file);
+        if (maximum > MAX_ARCHIVE_ENTRY_BYTES) throw new IOException("Source entry exceeds 128 MiB: " + file);
         try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             return readLimited(input, maximum, file.toString());
         }
@@ -305,15 +299,43 @@ public final class ResourceIndex implements AutoCloseable {
     }
 
     @Override
-    public void close() throws IOException {
-        IOException failure = null;
-        for (ZipFile archive : archives) {
-            try { archive.close(); }
-            catch (IOException closeFailure) {
-                if (failure == null) failure = closeFailure;
-                else failure.addSuppressed(closeFailure);
+    public void close() throws IOException { archiveBytes.close(); }
+
+    /** One disk-backed snapshot of the bytes actually validated, not ZIP size metadata. */
+    private static final class ArchiveBytes implements AutoCloseable {
+        private java.nio.channels.FileChannel channel;
+        private long position;
+
+        long position() { return position; }
+
+        void append(byte[] bytes, int count) throws IOException {
+            if (count == 0) return;
+            if (channel == null) {
+                Path temporary = Files.createTempFile("twilight-archive-", ".cache");
+                try {
+                    channel = java.nio.channels.FileChannel.open(temporary, java.nio.file.StandardOpenOption.READ,
+                            java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.DELETE_ON_CLOSE);
+                } catch (IOException | RuntimeException failure) {
+                    Files.deleteIfExists(temporary);
+                    throw failure;
+                }
             }
+            var buffer = java.nio.ByteBuffer.wrap(bytes, 0, count);
+            while (buffer.hasRemaining()) position += channel.write(buffer);
         }
-        if (failure != null) throw failure;
+
+        byte[] read(long offset, int size) throws IOException {
+            byte[] bytes = new byte[size];
+            if (size == 0) return bytes;
+            var buffer = java.nio.ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) {
+                if (channel.read(buffer, offset + buffer.position()) < 0) throw new IOException("Truncated validated archive cache");
+            }
+            return bytes;
+        }
+
+        @Override public void close() throws IOException {
+            if (channel != null) channel.close();
+        }
     }
 }

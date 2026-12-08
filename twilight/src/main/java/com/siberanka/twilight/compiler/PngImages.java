@@ -25,7 +25,8 @@ import java.util.zip.Inflater;
  */
 public final class PngImages {
     private static final byte[] SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-    private static final long MAX_PIXELS = 1L << 26;
+    // Decoding can retain the compressed stream, 16-bit scanlines and an ARGB raster at once.
+    private static final long MAX_PIXELS = Math.min(1L << 24, Math.max(1L, Runtime.getRuntime().maxMemory() / 32));
     // Adam7 passes: x start, y start, x step, y step.
     private static final int[][] ADAM7 = {{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4},
             {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}};
@@ -65,7 +66,7 @@ public final class PngImages {
             try {
                 reader.setInput(input, true, true);
                 int width = reader.getWidth(0), height = reader.getHeight(0);
-                if (width < 1 || height < 1 || width > maxWidth || height > maxHeight || (long) width * height > maxPixels) {
+                if (width < 1 || height < 1 || width > maxWidth || height > maxHeight || (long) width * height > Math.min(maxPixels, MAX_PIXELS)) {
                     throw new TooLarge();
                 }
                 return reader.read(0);
@@ -130,6 +131,7 @@ public final class PngImages {
                     ByteBuffer header = ByteBuffer.wrap(data);
                     width = header.getInt();
                     height = header.getInt();
+                    if (width < 1 || height < 1 || (long) width * height > MAX_PIXELS) throw new TooLarge();
                     depth = header.get() & 0xFF;
                     colorType = header.get() & 0xFF;
                     header.get(); // compression method

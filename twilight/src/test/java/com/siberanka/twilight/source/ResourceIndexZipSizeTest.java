@@ -133,6 +133,15 @@ class ResourceIndexZipSizeTest {
     }
 
     @Test
+    void validatedBytesRemainStableAfterSourceReplacement() throws Exception {
+        Path pack = archive("snapshot.zip", Map.of(MODEL, utf8("original")));
+        try (var index = ResourceIndex.build(sources(pack), config(4096))) {
+            archive("snapshot.zip", Map.of(MODEL, utf8("changed!")));
+            assertEquals("original", index.find(MODEL).orElseThrow().readUtf8());
+        }
+    }
+
+    @Test
     void singleEntryCeilingIsIndependentOfTheArchiveBudget() {
         int ceiling = ResourceIndex.MAX_ARCHIVE_ENTRY_BYTES;
         var input = new InputStream() {

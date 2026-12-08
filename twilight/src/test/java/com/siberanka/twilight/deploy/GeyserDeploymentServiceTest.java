@@ -20,6 +20,15 @@ class GeyserDeploymentServiceTest {
     @TempDir Path root;
 
     @Test
+    void sameTimestampBackupsAreDistinctAndOrdered() throws Exception {
+        Path first = GeyserDeploymentService.createSnapshotDirectory(root, "20261208-054816-580");
+        Path second = GeyserDeploymentService.createSnapshotDirectory(root, "20261208-054816-580");
+        assertTrue(Files.isDirectory(first));
+        assertTrue(Files.isDirectory(second));
+        assertTrue(first.getFileName().compareTo(second.getFileName()) < 0);
+    }
+
+    @Test
     void deploysOnlyOwnedFilesRetainsThreeSnapshotsAndRollsBack() throws Exception {
         Path geyser = Files.createDirectories(root.resolve("plugins/Geyser-Spigot"));
         Files.createDirectories(geyser.resolve("packs"));
@@ -33,7 +42,6 @@ class GeyserDeploymentServiceTest {
             Files.writeString(output.resolve("geyser_item_mappings.json"), "mapping-" + version);
             DeploymentResult result = service.deploy(data.resolve("build/current"));
             assertTrue(result.success());
-            Thread.sleep(2);
         }
 
         assertEquals("pack-5", readTexture(geyser.resolve("packs/twilight.zip")));

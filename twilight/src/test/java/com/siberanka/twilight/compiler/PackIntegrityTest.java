@@ -12,8 +12,8 @@ class PackIntegrityTest {
         byte[] a = {1}, b = {2};
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put("a", a); files.put("b", b);
-        assertEquals(BedrockPackCompiler.contentDigest(files), BedrockPackCompiler.contentDigest(Map.of("b", b, "a", a)));
-        assertNotEquals(BedrockPackCompiler.contentDigest(files), BedrockPackCompiler.contentDigest(Map.of("c", a, "b", b)));
+        assertEquals(PackIdentity.contentDigest(files), PackIdentity.contentDigest(Map.of("b", b, "a", a)));
+        assertNotEquals(PackIdentity.contentDigest(files), PackIdentity.contentDigest(Map.of("c", a, "b", b)));
     }
 
     @Test void decodedBudgetRejectsLargeTextures() throws IOException {

@@ -912,6 +912,8 @@ public final class TwilightPlugin extends JavaPlugin {
                 lastReport.set(report);
                 boolean unchanged = buildRequested && skipUnchanged &&
                         inputFingerprint.equals(lastSuccessfulInputFingerprint.get())
+                        && java.nio.file.Files.isRegularFile(getDataFolder().toPath().resolve(com.siberanka.twilight.deploy.PackExport.PACK))
+                        && java.nio.file.Files.isRegularFile(getDataFolder().toPath().resolve("build/current/pack.zip"))
                         && (!config.deployAfterBuild() || !localGeyser() || java.nio.file.Files.isRegularFile(servedPack()));
                 boolean rejectedUnchanged = buildRequested && skipUnchanged
                         && inputFingerprint.equals(lastRejectedMetadataFingerprint.get());

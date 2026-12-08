@@ -208,7 +208,8 @@ public final class GeyserDeploymentService {
         Path root = backupRoot();
         if (!Files.isDirectory(root)) return List.of();
         try (var stream = Files.list(root)) {
-            return stream.filter(Files::isDirectory).sorted(Comparator.comparing(Path::getFileName).reversed()).toList();
+            return stream.filter(Files::isDirectory).filter(path -> Files.isRegularFile(path.resolve("deployment.properties")))
+                    .sorted(Comparator.comparing(Path::getFileName).reversed()).toList();
         }
     }
 
@@ -325,7 +326,7 @@ public final class GeyserDeploymentService {
         }
         existing.sort(String::compareTo);
         if (existing.isEmpty()) return null;
-        Path snapshot = backupRoot().resolve(SNAPSHOT_TIME.format(LocalDateTime.now()));
+        Path snapshot = createSnapshotDirectory(backupRoot(), SNAPSHOT_TIME.format(LocalDateTime.now()));
         Files.createDirectories(snapshot.resolve("files"));
         for (String relative : existing) {
             Path source = resolveTarget(geyser, relative);
@@ -336,6 +337,15 @@ public final class GeyserDeploymentService {
         }
         writeProperties(snapshot.resolve("deployment.properties"), manifest);
         return snapshot;
+    }
+
+    static Path createSnapshotDirectory(Path root, String timestamp) throws IOException {
+        Files.createDirectories(root);
+        for (int sequence = 0; ; sequence++) {
+            Path candidate = root.resolve(sequence == 0 ? timestamp : timestamp + "-" + String.format(Locale.ROOT, "%09d", sequence));
+            try { return Files.createDirectory(candidate); }
+            catch (java.nio.file.FileAlreadyExistsException collision) { /* reserve the next ordered name */ }
+        }
     }
 
     private void stageAndVerify(Path staging, Map<String, Path> artifacts) throws IOException {

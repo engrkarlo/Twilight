@@ -175,7 +175,14 @@ public final class GeyserDialogBridge implements AutoCloseable {
                 var live=pages;
                 if (!closed && live!=null) {
                     if (packet instanceof ClientboundShowDialogGamePacket game) {
-                        if (!game.getDialog().isId() && live.show(session,game.getDialog().custom())) return;
+                        // A failing compatibility renderer must release its old view
+                        // before the original Geyser route receives the new definition.
+                        try {
+                            if (!game.getDialog().isId() && live.show(session,game.getDialog().custom())) return;
+                            if (game.getDialog().isId())DialogTrace.log(session,"live page declined: REGISTERED_DIALOG_ROUTE");
+                        } catch (RuntimeException | LinkageError failure) {
+                            DialogTrace.log(session,"live page declined: RENDERER_EXCEPTION "+failure.getClass().getSimpleName());
+                        }
                         live.clear(session);
                     } else if (packet instanceof ClientboundClearDialogPacket) live.clear(session);
                 }

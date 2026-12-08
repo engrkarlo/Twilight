@@ -65,6 +65,25 @@ class DialogPageTest {
         assertTrue(page.sprites().stream().allMatch(sprite->files.containsKey(sprite.texture()+".png")));
     }
 
+    @Test void identicalGlyphTexturesShareTintAcrossFontProviders() throws Exception {
+        var fonts=JsonParser.parseString("""
+            {"demo:first":{"65":{"texture":"textures/twilight/dialog/g0001"}},
+             "demo:second":{"66":{"texture":"textures/twilight/dialog/g0002"}}}
+            """).getAsJsonObject();
+        var cell=new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        cell.setRGB(0,0,0xffffffff);
+        byte[] png=TextureSet.png(cell);
+        var files=new HashMap<String,byte[]>();
+        files.put("textures/twilight/dialog/g0001.png",png);
+        files.put("textures/twilight/dialog/g0002.png",png.clone());
+        assertEquals(1,DialogPageAssets.installTintVariants(fonts,Set.of(0x7b613a),files));
+        var first=fonts.getAsJsonObject("demo:first").getAsJsonObject("65").get("7b613a").getAsString();
+        var second=fonts.getAsJsonObject("demo:second").getAsJsonObject("66").get("7b613a").getAsString();
+        assertEquals(first,second);
+        assertTrue(files.containsKey(first+".png"));
+        assertEquals(3,files.size());
+    }
+
     @Test void bothChestProfilesKeepTheirExistingRoutes(){
         var files=new HashMap<String,byte[]>();
         var chest=JavaContainerUi.chestScreen(true,true,true);

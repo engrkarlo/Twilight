@@ -68,29 +68,7 @@ final class DialogPageAssets {
             files.put(alias+".png",files.get(texture+".png"));
             glyph.addProperty("texture",alias);
         }
-        int variants=0;
-        long pixels=0;
-        // Tint printable font cells first. Source packs often have thousands of full-colour item icons.
-        for (boolean printable : List.of(true,false)) {
-            for (var font : catalog.entrySet()) for (var entry : font.getValue().getAsJsonObject().entrySet()) {
-                int cp=Integer.parseInt(entry.getKey());
-                var glyph=entry.getValue().getAsJsonObject();
-                if ((cp>=32 && cp<=0x024f)!=printable || !glyph.has("texture") || colors.isEmpty()) continue;
-                String texture=glyph.get("texture").getAsString();
-                byte[] png=files.get(texture+".png");
-                if (png==null || variants>=4096 || pixels>=4_000_000) continue;
-                var source=ImageIO.read(new ByteArrayInputStream(png));
-                if(source==null)continue;
-                for (int color : colors) {
-                    long area=(long)source.getWidth()*source.getHeight();
-                    if (variants>=4096 || pixels+area>4_000_000) break;
-                    String name=String.format(Locale.ROOT,"textures/twilight/dialog/t%04d",++variants);
-                    files.put(name+".png",TextureSet.png(GraphicalBodyCompiler.tint(source,color)));
-                    glyph.addProperty(Integer.toHexString(color),name);
-                    pixels+=area;
-                }
-            }
-        }
+        int variants=installTintVariants(catalog,colors,files);
         var root=new JsonObject();
         root.add("fonts",catalog);
         var lang=new JsonObject();
@@ -101,5 +79,52 @@ final class DialogPageAssets {
         files.put(DialogPageLayout.PATH,data);
         DialogPageUi.install(files);
         notices.add("live dialog pages: "+catalog.size()+" fonts, "+variants+" tinted cells");
+    }
+
+    // Identical source pixels with the same tint can be shared by every font
+    // provider. Count actual PNG allocations rather than references.
+    static int installTintVariants(JsonObject catalog, Set<Integer> colors, Map<String,byte[]> files) throws IOException {
+        record Tint(String sourceHash,int color) {}
+        var shared=new HashMap<Tint,String>();
+        int variants=0;
+        long pixels=0;
+        // Tint printable font cells first. Source packs often have thousands of full-colour item icons.
+        for (boolean printable : List.of(true,false)) {
+            for (var font : catalog.entrySet()) for (var entry : font.getValue().getAsJsonObject().entrySet()) {
+                int cp=Integer.parseInt(entry.getKey());
+                var glyph=entry.getValue().getAsJsonObject();
+                if ((cp>=32 && cp<=0x024f)!=printable || !glyph.has("texture") || colors.isEmpty()) continue;
+                String texture=glyph.get("texture").getAsString();
+                byte[] png=files.get(texture+".png");
+                if (png==null) continue;
+                String hash=sha256(png);
+                java.awt.image.BufferedImage source=null;
+                for (int color : colors) {
+                    var key=new Tint(hash,color);
+                    String name=shared.get(key);
+                    if(name==null){
+                        if(variants>=4096 || pixels>=4_000_000)continue;
+                        if(source==null)source=ImageIO.read(new ByteArrayInputStream(png));
+                        if(source==null)break;
+                        long area=(long)source.getWidth()*source.getHeight();
+                        if(pixels+area>4_000_000)continue;
+                        name=String.format(Locale.ROOT,"textures/twilight/dialog/t%04d",++variants);
+                        files.put(name+".png",TextureSet.png(GraphicalBodyCompiler.tint(source,color)));
+                        shared.put(key,name);
+                        pixels+=area;
+                    }
+                    glyph.addProperty(Integer.toHexString(color),name);
+                }
+            }
+        }
+        return variants;
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch(java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 }

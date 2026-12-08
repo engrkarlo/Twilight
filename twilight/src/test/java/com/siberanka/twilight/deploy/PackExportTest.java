@@ -13,6 +13,17 @@ class PackExportTest {
     @TempDir Path root;
 
     @Test
+    void recoversAnInterruptedPublication() throws Exception {
+        Path current = root.resolve("export");
+        Path previous = Files.createDirectories(root.resolve("export.previous"));
+        Files.writeString(previous.resolve("Twilight.mcpack"), "last good");
+        DirectoryPublication.recover(current);
+        assertEquals("last good", Files.readString(current.resolve("Twilight.mcpack")));
+        assertThrows(java.io.IOException.class, () -> DirectoryPublication.publish(root.resolve("missing"), current));
+        assertEquals("last good", Files.readString(current.resolve("Twilight.mcpack")));
+    }
+
+    @Test
     void exportsThePackAndCurrentMappingsOnly() throws Exception {
         Path output = root.resolve("build/current");
         Files.createDirectories(output.resolve("custom_mappings"));

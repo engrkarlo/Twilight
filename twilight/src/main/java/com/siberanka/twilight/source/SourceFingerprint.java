@@ -37,9 +37,18 @@ public final class SourceFingerprint {
             else hashFile(digest, source.path(), config.maximumSourceBytes());
         }
         runtimeItems.stream().map(SourceFingerprint::itemToken).sorted().forEach(value -> token(digest, value));
-        // The animation mode changes the pack: a build after switching it is never a duplicate (full adds nothing).
-        if (!config.modelsRender().equals("display")) token(digest, "models-render=" + config.modelsRender());
-        if (!config.animatedTextures().equals("full")) token(digest, "animated-textures=" + config.animatedTextures());
+        token(digest, "vanillaOverride=" + config.vanillaOverride());
+        token(digest, "downloadVanillaAssets=" + config.downloadVanillaAssets());
+        token(digest, "javaContainerLayout=" + config.javaContainerLayout());
+        token(digest, "javaTextLayout=" + config.javaTextLayout());
+        token(digest, "javaTextSurfaces=" + config.javaTextSurfaces());
+        token(digest, "bedrockBiomeMatching=" + config.bedrockBiomeMatching());
+        token(digest, "javaGlyphTint=" + config.javaGlyphTint());
+        token(digest, "javaTranslations=" + config.javaTranslations());
+        token(digest, "javaTextLayers=" + config.javaTextLayers());
+        token(digest, "nametagBackground=" + config.nametagBackground());
+        token(digest, "modelsRender=" + config.modelsRender());
+        token(digest, "animatedTextures=" + config.animatedTextures());
         return HexFormat.of().withUpperCase().formatHex(digest.digest());
     }
 

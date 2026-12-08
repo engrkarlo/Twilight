@@ -38,7 +38,8 @@ final class PackTextureOptimizer {
         Set<String> referenced=new HashSet<>();
         if(!aliases.isEmpty()) for(var entry:files.entrySet()) {
             String path=entry.getKey();
-            if(!(path.startsWith("attachables/") || path.equals("textures/item_texture.json"))) continue;
+            if(!(path.startsWith("attachables/") || path.equals("textures/item_texture.json")
+                    || path.equals("textures/terrain_texture.json"))) continue;
             if(!path.endsWith(".json")) continue;
             JsonElement root;
             try{root=JsonParser.parseString(new String(entry.getValue(),StandardCharsets.UTF_8));}
@@ -88,6 +89,12 @@ final class PackTextureOptimizer {
             } else changed|=rewrite(value,aliases,referenced);
         }
         return changed;
+    }
+    static void checkBudget(Stats stats, long maxMiB) throws java.io.IOException {
+        if (maxMiB > 0 && stats.rgbaAfter() / (1024.0 * 1024.0) > maxMiB) {
+            throw new java.io.IOException("Estimated decoded PNG texture memory exceeds generation.max-decoded-texture-mib ("
+                    + stats.rgbaAfter() / (1024 * 1024) + " MiB > " + maxMiB + " MiB). Largest textures: " + stats.largeTextures());
+        }
     }
     private static long rgba(Map<String,byte[]> files){long sum=0;for(var e:files.entrySet())sum+=rgba(e.getValue(),e.getKey());return sum;}
     private static long rgba(byte[] data,String path){

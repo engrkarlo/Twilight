@@ -1,5 +1,7 @@
 # Twilight 1.0.2 release build
 
+These are the original upstream release binaries, not builds of this fork's current branch. For the fork's current binaries, use [GitHub Actions](https://github.com/engrkarlo/Twilight/actions).
+
 > Türkçe: [aşağıda](#türkçe)
 
 [Download Twilight.jar](Twilight.jar?raw=true) | [SHA-256](Twilight.jar.sha256) (backend servers)

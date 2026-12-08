@@ -11,6 +11,9 @@ generation:
   provider-command-delay-ticks: 100
   maximum-source-bytes: 1073741824
   maximum-archive-entries: 100000
+  # Reject packs over this estimated decoded PNG memory (MiB), after deduplication; 0 disables.
+  # This is not a device RAM guarantee and does not include geometry or mipmaps.
+  max-decoded-texture-mib: 512
   # Hash-verified Mojang client/asset caches resolve explicit vanilla dependencies.
   download-vanilla-assets: true
   # Animated textures (.png.mcmeta). Blocks play as Bedrock flipbooks, held items and item displays through

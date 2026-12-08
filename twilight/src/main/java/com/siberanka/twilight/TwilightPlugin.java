@@ -107,6 +107,12 @@ public final class TwilightPlugin extends JavaPlugin {
             saveDefaultConfig();
             maintainConfig();
             reloadConfig();
+            try {
+                com.siberanka.twilight.deploy.DirectoryPublication.recover(getDataFolder().toPath().resolve("build/current"));
+                com.siberanka.twilight.deploy.DirectoryPublication.recover(getDataFolder().toPath().resolve("export"));
+            } catch (java.io.IOException failure) {
+                getLogger().log(Level.WARNING, "Could not recover interrupted Twilight publication", failure);
+            }
             startCustomBlocks();
             startPlayerHeads();
             readConflictSettings();
@@ -850,6 +856,17 @@ public final class TwilightPlugin extends JavaPlugin {
                 else getLogger().warning(text);
             }
         }
+        final boolean buildHeads = playerHeadsEnabled();
+        final boolean entityTextures = getConfig().getBoolean("geyser.entity-textures", true);
+        final boolean entityVariants = getConfig().getBoolean("geyser.entity-texture-variants", true);
+        final boolean elytraOverride = getConfig().getBoolean("geyser.elytra-override", false);
+        final boolean elytraPerPlayer = getConfig().getBoolean("geyser.elytra-per-player", true);
+        final boolean customBlocks = getConfig().getBoolean("geyser.custom-blocks", true);
+        final int headLimit = getConfig().getInt("geyser.datapack-head-limit", 64);
+        final int glyphCell = getConfig().getInt("ui.max-glyph-cell", 512);
+        final int animatedFrame = getConfig().getInt("generation.max-animated-texture-frame", 0);
+        final long textureBudget = Math.max(0L, getConfig().getLong("generation.max-decoded-texture-mib", 512L));
+        final boolean pocketLayout = pocketContainerLayout();
         operationLog.info("runtime-worlds", runtimeWorlds);
         send(sender, (buildRequested ? "Build" : "Scan") + " started off the server thread.");
         CompletableFuture.supplyAsync(() -> {
@@ -869,19 +886,19 @@ public final class TwilightPlugin extends JavaPlugin {
                 operationLog.info("source-discovery", sources);
                 WorldInputs world = buildRequested ? worldInputs(operationLog) : WorldInputs.NONE;
                 // Build options that change the pack without changing its sources.
-                String inputFingerprint = SourceFingerprint.compute(sources, liveItems, config) + world.fingerprint()
+                String inputFingerprint = buildRequested ? SourceFingerprint.compute(sources, liveItems, config) + world.fingerprint()
                         + "|minecraft=" + minecraftVersion + "|strict=" + config.strict()
-                        + "|displays=" + displays + "|shown=" + (shownItems == null ? "all"
-                                : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
-                        + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
-                        + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
-                        + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
-                        + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
-                        + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
-                        + "|blocks=" + getConfig().getBoolean("geyser.custom-blocks", true)
-                        + "|lights=" + Integer.toHexString(new java.util.TreeMap<>(blockLights).hashCode())
-                        + "|cell=" + getConfig().getInt("ui.max-glyph-cell", 512)
-                        + "|animated-frame=" + getConfig().getInt("generation.max-animated-texture-frame",0);
+                        + "|displays=" + displays + "|shown=" + (shownItems == null ? "all" : new java.util.TreeSet<>(shownItems))
+                        + "|own=" + new java.util.TreeSet<>(shownOwn)
+                        + "|heads=" + new java.util.TreeSet<>(headSkins) + "|names=" + new java.util.TreeSet<>(headNames)
+                        + "|joined=" + new java.util.TreeSet<>(joinedSkins) + "|heads-enabled=" + buildHeads
+                        + "|pocket=" + pocketLayout + "|entity-textures=" + entityTextures
+                        + "|entity-texture-variants=" + entityVariants + "|datapack-head-limit=" + headLimit
+                        + "|elytra-override=" + elytraOverride + "|elytra-per-player=" + elytraPerPlayer
+                        + "|blocks=" + customBlocks + "|lights=" + new java.util.TreeMap<>(blockLights)
+                        + "|cell=" + glyphCell + "|animated-frame=" + animatedFrame + "|texture-budget=" + textureBudget : "";
+                if (buildRequested) inputFingerprint = java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(inputFingerprint.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                 operationLog.info("input-fingerprint", inputFingerprint);
                 ContentReport report = new ContentInspector(config).inspect(sources);
                 operationLog.info("content-report", report);
@@ -907,20 +924,19 @@ public final class TwilightPlugin extends JavaPlugin {
                 if (unchanged) operationLog.info("build-skip", "normalized inputs are unchanged");
                 BuildResult build = null;
                 if (buildRequested && !unchanged) {
-                    try {
-                        build = new BedrockPackCompiler(getDataFolder().toPath(), config, minecraftVersion)
+                    java.util.function.Function<TwilightConfig, BedrockPackCompiler> compiler = settings ->
+                            new BedrockPackCompiler(getDataFolder().toPath(), settings, minecraftVersion)
                                 .withServerBiomes(world.biomes(), world.current())
                                 .withNameplatePlugin(world.nameplates()).withItemDisplays(displays).withDisplayedItems(shownItems).withDisplayedOwnModels(shownOwn)
-                                .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
-                                .withPlayerSkins(joinedSkins)
-                                .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
-                                .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
-                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
-                                .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
-                                .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
-                                .withPocketContainerLayout(pocketContainerLayout())
-                                .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
-                                .build(sources, liveItems);
+                                .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), buildHeads)
+                                .withPlayerSkins(joinedSkins).withDatapackHeadLimit(headLimit)
+                                .withEntityTextures(entityTextures, entityVariants)
+                                .withElytraOverride(elytraOverride).withElytraPerPlayer(elytraPerPlayer)
+                                .withMaxGlyphCell(glyphCell).withMaxAnimatedFrame(animatedFrame)
+                                .withPocketContainerLayout(pocketLayout).withCustomBlocks(customBlocks).withBlockLights(blockLights)
+                                .withTextureBudgetMiB(textureBudget);
+                    try {
+                        build = compiler.apply(config).build(sources, liveItems);
                     } catch (ConversionException rejected) {
                         if (!firstPack) {
                             if (rejected.problems().stream().anyMatch(problem -> problem.startsWith("Rejected pack metadata:")))
@@ -931,19 +947,7 @@ public final class TwilightPlugin extends JavaPlugin {
                         getLogger().warning("Strict conversion found " + rejected.problems().size() + " problem(s) and no "
                                 + "Bedrock pack is deployed yet: deploying a first pack without that content. Later builds "
                                 + "stay strict. Details: " + operationLog.path());
-                        build = new BedrockPackCompiler(getDataFolder().toPath(), config.withStrict(false), minecraftVersion)
-                                .withServerBiomes(world.biomes(), world.current())
-                                .withNameplatePlugin(world.nameplates()).withItemDisplays(displays).withDisplayedItems(shownItems).withDisplayedOwnModels(shownOwn)
-                                .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
-                                .withPlayerSkins(joinedSkins)
-                                .withDatapackHeadLimit(getConfig().getInt("geyser.datapack-head-limit", 64))
-                                .withEntityTextures(getConfig().getBoolean("geyser.entity-textures", true), getConfig().getBoolean("geyser.entity-texture-variants", true))
-                                .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
-                                .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
-                                .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
-                                .withPocketContainerLayout(pocketContainerLayout())
-                                .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
-                                .build(sources, liveItems);
+                        build = compiler.apply(config.withStrict(false)).build(sources, liveItems);
                     }
                 }
                 if (build != null) {

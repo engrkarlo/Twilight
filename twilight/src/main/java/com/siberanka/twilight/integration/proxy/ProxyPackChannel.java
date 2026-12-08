@@ -57,6 +57,11 @@ public final class ProxyPackChannel implements PluginMessageListener, Listener, 
             return size() > NONCE_MEMORY;
         }
     });
+    private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "Twilight-ProxyPackIO");
+        thread.setDaemon(true);
+        return thread;
+    });
     private volatile Fingerprint fingerprint;
     private Transfer active;
     private long lastCompleted;
@@ -232,10 +237,15 @@ public final class ProxyPackChannel implements PluginMessageListener, Listener, 
 
     private void announce(Player player) {
         if (!player.isOnline()) return;
-        Fingerprint current = fingerprint();
-        if (current == null) return;
-        player.sendPluginMessage(plugin, PackChannel.CHANNEL,
-                PackChannel.announce(keys.getFirst(), System.currentTimeMillis(), current.sha256, current.size));
+        if (io.isShutdown()) return;
+        io.execute(() -> {
+            Fingerprint current = fingerprint();
+            if (current == null || io.isShutdown()) return;
+            later.accept(() -> {
+                if (player.isOnline() && !io.isShutdown()) player.sendPluginMessage(plugin, PackChannel.CHANNEL,
+                        PackChannel.announce(keys.getFirst(), System.currentTimeMillis(), current.sha256, current.size));
+            }, 1L);
+        });
     }
 
     @Override
@@ -260,7 +270,7 @@ public final class ProxyPackChannel implements PluginMessageListener, Listener, 
         }
         if (!(decoded instanceof PackChannel.Request request)) return;
         if (usedNonces.put(HexFormat.of().formatHex(request.nonce()), Boolean.TRUE) != null) return;
-        Fingerprint current = fingerprint();
+        Fingerprint current = fingerprint;
         if (current == null || !MessageDigest.isEqual(current.sha256, request.sha256())) return;
         synchronized (this) {
             long now = System.currentTimeMillis();
@@ -276,30 +286,48 @@ public final class ProxyPackChannel implements PluginMessageListener, Listener, 
         synchronized (this) { transfer = active; }
         if (transfer == null) return;
         Player player = Bukkit.getPlayer(transfer.player);
-        Fingerprint current = fingerprint();
-        if (player == null || !player.isOnline() || current == null || !MessageDigest.isEqual(current.sha256, transfer.pack.sha256)) {
+        if (player == null || !player.isOnline() || io.isShutdown()) {
             finish(transfer, false);
             return;
         }
         int total = (int) ((transfer.pack.size + PackChannel.CHUNK_BYTES - 1) / PackChannel.CHUNK_BYTES);
-        byte[] buffer = new byte[PackChannel.CHUNK_BYTES];
-        try (FileChannel file = FileChannel.open(pack, StandardOpenOption.READ)) {
-            for (int sent = 0; sent < CHUNKS_PER_TICK && transfer.next < total; sent++, transfer.next++) {
-                ByteBuffer target = ByteBuffer.wrap(buffer);
-                long position = (long) transfer.next * PackChannel.CHUNK_BYTES;
-                while (target.hasRemaining() && position + target.position() < transfer.pack.size) {
-                    if (file.read(target, position + target.position()) < 0) break;
-                }
-                player.sendPluginMessage(plugin, PackChannel.CHANNEL,
-                        PackChannel.chunk(keys.getFirst(), transfer.nonce, transfer.next, total, buffer, target.position()));
+        int first = transfer.next;
+        io.execute(() -> {
+            List<byte[]> chunks = new ArrayList<>();
+            Fingerprint current = fingerprint();
+            if (current == null || !MessageDigest.isEqual(current.sha256, transfer.pack.sha256)) {
+                finish(transfer, false);
+                return;
             }
-        } catch (IOException failure) {
-            plugin.getLogger().log(Level.WARNING, "Could not read the exported pack for twilight-proxy", failure);
-            finish(transfer, false);
-            return;
-        }
-        if (transfer.next >= total) finish(transfer, true);
-        else later.accept(this::pump, 1L);
+            try (FileChannel file = FileChannel.open(pack, StandardOpenOption.READ)) {
+                for (int index = first; index < total && index < first + CHUNKS_PER_TICK; index++) {
+                    long position = (long) index * PackChannel.CHUNK_BYTES;
+                    byte[] buffer = new byte[(int) Math.min(PackChannel.CHUNK_BYTES, transfer.pack.size - position)];
+                    ByteBuffer target = ByteBuffer.wrap(buffer);
+                    while (target.hasRemaining()) {
+                        if (file.read(target, position + target.position()) < 0) throw new IOException("Pack changed during transfer");
+                    }
+                    chunks.add(PackChannel.chunk(keys.getFirst(), transfer.nonce, index, total, buffer, buffer.length));
+                }
+            } catch (IOException failure) {
+                plugin.getLogger().log(Level.WARNING, "Could not read the exported pack for twilight-proxy", failure);
+                finish(transfer, false);
+                return;
+            }
+            if (io.isShutdown()) return;
+            later.accept(() -> {
+                synchronized (this) { if (active != transfer) return; }
+                Player carrier = Bukkit.getPlayer(transfer.player);
+                if (carrier == null || !carrier.isOnline()) {
+                    finish(transfer, false);
+                    return;
+                }
+                for (byte[] chunk : chunks) carrier.sendPluginMessage(plugin, PackChannel.CHANNEL, chunk);
+                transfer.next = first + chunks.size();
+                if (transfer.next >= total) finish(transfer, true);
+                else pump();
+            }, 1L);
+        });
     }
 
     private synchronized void finish(Transfer transfer, boolean complete) {
@@ -333,6 +361,7 @@ public final class ProxyPackChannel implements PluginMessageListener, Listener, 
         messenger.unregisterOutgoingPluginChannel(plugin, PackChannel.CHANNEL);
         HandlerList.unregisterAll(this);
         synchronized (this) { active = null; }
+        io.shutdownNow();
     }
 
     private record Fingerprint(byte[] sha256, long size, long modified) {}

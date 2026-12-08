@@ -31,6 +31,16 @@ class SourceFingerprintTest {
         assertNotEquals(first, changed);
     }
 
+    @Test
+    void outputSettingsInvalidateFingerprint() throws Exception {
+        TwilightConfig base = config();
+        String original = SourceFingerprint.compute(List.of(), List.of(), base);
+        assertNotEquals(original, SourceFingerprint.compute(List.of(), List.of(), base.withAnimatedTextures("off")));
+        TwilightConfig layout = new TwilightConfig(false, true, false, true, 40, 100, 10_000_000, 1000,
+                true, true, List.of(), "auto", false, false, 3, !base.javaContainerLayout());
+        assertNotEquals(original, SourceFingerprint.compute(List.of(), List.of(), layout));
+    }
+
     private TwilightConfig config() {
         return new TwilightConfig(false, true, false, true, 40, 100, 10_000_000, 1000,
                 true, true, List.of(), "auto", false, false, 3);

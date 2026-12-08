@@ -50,6 +50,7 @@ final class GeyserBridge implements Sessions {
             // Through GeyserEvents: Floodgate's copy of Geyser's event library must never be linked against.
             GeyserEvents.subscribe(bridge.registrar, SessionLoadResourcePacksEvent.class, event -> {
                 GeyserConnection connection = event.connection();
+                bridge.dialogPacks.remove(connection);
                 String xuid = connection.xuid();
                 if (xuid != null && !xuid.isEmpty()) bridge.sessionPacks.remove(xuid);
                 core.packFor(xuid).ifPresent(pack -> bridge.registerSessionPack(event, xuid, pack, core));
@@ -83,6 +84,12 @@ final class GeyserBridge implements Sessions {
                 // Geyser's folders are unknown: no item mappings are written and nothing is retired.
             }
             bridge.attachBiomes(owner, core);
+            try {
+                bridge.dialogs = com.siberanka.twilight.dialog.JavaDialogBridge.start(owner,
+                        session -> Boolean.TRUE.equals(bridge.dialogPacks.get(session)), proxyLog(core));
+            } catch (RuntimeException | LinkageError failure) {
+                core.warn("Java dialog presentation unavailable; using Geyser forms: " + Sessions.describe(failure));
+            }
             return Attach.attached(bridge);
         } catch (RuntimeException | LinkageError failure) {
             bridge.close();
@@ -93,6 +100,9 @@ final class GeyserBridge implements Sessions {
     /** The Twilight pack each Bedrock session loaded, by XUID: its biome tables say how that session maps custom biomes. */
     private final java.util.Map<String, java.nio.file.Path> sessionPacks = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile AutoCloseable biomes;
+    private volatile AutoCloseable dialogs;
+    private final java.util.Map<GeyserConnection, Boolean> dialogPacks =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     /** Do not associate a session with biome tables from a pack Geyser rejected. */
     private void registerSessionPack(SessionLoadResourcePacksEvent event, String xuid,
@@ -109,6 +119,7 @@ final class GeyserBridge implements Sessions {
                 }
             }
             remember(xuid, file);
+            dialogPacks.put(event.connection(), com.siberanka.twilight.dialog.DialogRoute.inPack(file));
         } catch (RuntimeException failure) {
             String reason = Sessions.describe(failure);
             if (warned.add(file + ":" + reason)) {
@@ -257,6 +268,10 @@ final class GeyserBridge implements Sessions {
 
     @Override
     public void close() {
+        if (dialogs != null) {
+            try { dialogs.close(); } catch (Exception | LinkageError ignored) { }
+        }
+        dialogPacks.clear();
         AutoCloseable running = biomes;
         if (running != null) {
             try { running.close(); } catch (Exception | LinkageError ignored) { }

@@ -1,0 +1,612 @@
+{
+  "namespace": "server_form",
+  "main_screen_content": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "controls": [
+      {
+        "server_form_factory": {
+          "type": "factory",
+          "control_ids": {
+            "long_form": "@server_form.tw_dialog_router",
+            "custom_form": "@server_form.custom_form"
+          }
+        }
+      }
+    ]
+  },
+  "tw_dialog_router": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "controls": [
+      {
+        "stock": {
+          "type": "panel",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "bindings": [
+            {
+              "binding_name": "#title_text",
+              "binding_condition": "once"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "((#title_text - 'tw:dialog:v2:') = #title_text)",
+              "target_property_name": "#visible",
+              "binding_condition": "once"
+            }
+          ],
+          "controls": [
+            {
+              "stock_locked": {
+                "type": "panel",
+                "size": [
+                  "100%",
+                  "100%"
+                ],
+                "bindings": [
+                  {
+                    "binding_name": "#title_text",
+                    "binding_condition": "once"
+                  },
+                  {
+                    "binding_type": "view",
+                    "source_property_name": "((#title_text - 'tw:dialog:locked:v2:') = #title_text)",
+                    "target_property_name": "#visible",
+                    "binding_condition": "once"
+                  }
+                ],
+                "controls": [
+                  {
+                    "native@server_form.long_form": {}
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "normal@server_form.tw_dialog_open": {}
+      },
+      {
+        "locked@server_form.tw_dialog_locked": {}
+      }
+    ]
+  },
+  "tw_dialog_button": {
+    "type": "button",
+    "size": [
+      "100%",
+      24
+    ],
+    "default_control": "idle",
+    "hover_control": "hover",
+    "pressed_control": "pressed",
+    "sound_name": "random.click",
+    "button_mappings": [
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "button.form_button_click",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_ok",
+        "to_button_id": "button.form_button_click",
+        "mapping_type": "focused"
+      }
+    ],
+    "bindings": [
+      {
+        "binding_type": "collection_details",
+        "binding_collection_name": "form_buttons"
+      }
+    ],
+    "controls": [
+      {
+        "idle": {
+          "type": "panel",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "art": {
+                "type": "image",
+                "texture": "textures/twilight/dialog/button",
+                "keep_ratio": false,
+                "fill": true,
+                "size": [
+                  "100% - 4px",
+                  22
+                ],
+                "layer": 1
+              }
+            },
+            {
+              "label": {
+                "type": "label",
+                "text": "#form_button_text",
+                "size": [
+                  "100% - 8px",
+                  "default"
+                ],
+                "max_size": [
+                  "100% - 8px",
+                  "100%"
+                ],
+                "text_alignment": "center",
+                "shadow": true,
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "layer": 2,
+                "bindings": [
+                  {
+                    "binding_type": "collection",
+                    "binding_collection_name": "form_buttons",
+                    "binding_name": "#form_button_text",
+                    "binding_condition": "once"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "hover": {
+          "type": "panel",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "art": {
+                "type": "image",
+                "texture": "textures/twilight/dialog/button_focus",
+                "keep_ratio": false,
+                "fill": true,
+                "size": [
+                  "100% - 4px",
+                  22
+                ],
+                "layer": 1
+              }
+            },
+            {
+              "label": {
+                "type": "label",
+                "text": "#form_button_text",
+                "size": [
+                  "100% - 8px",
+                  "default"
+                ],
+                "max_size": [
+                  "100% - 8px",
+                  "100%"
+                ],
+                "text_alignment": "center",
+                "shadow": true,
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "layer": 2,
+                "bindings": [
+                  {
+                    "binding_type": "collection",
+                    "binding_collection_name": "form_buttons",
+                    "binding_name": "#form_button_text",
+                    "binding_condition": "once"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "pressed": {
+          "type": "panel",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "art": {
+                "type": "image",
+                "texture": "textures/twilight/dialog/button_pressed",
+                "keep_ratio": false,
+                "fill": true,
+                "size": [
+                  "100% - 4px",
+                  22
+                ],
+                "layer": 1
+              }
+            },
+            {
+              "label": {
+                "type": "label",
+                "text": "#form_button_text",
+                "size": [
+                  "100% - 8px",
+                  "default"
+                ],
+                "max_size": [
+                  "100% - 8px",
+                  "100%"
+                ],
+                "text_alignment": "center",
+                "shadow": true,
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "layer": 2,
+                "bindings": [
+                  {
+                    "binding_type": "collection",
+                    "binding_collection_name": "form_buttons",
+                    "binding_name": "#form_button_text",
+                    "binding_condition": "once"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "tw_dialog_page": {
+    "type": "stack_panel",
+    "orientation": "vertical",
+    "size": [
+      "100% - 4px",
+      "100%c"
+    ],
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "controls": [
+      {
+        "body": {
+          "type": "label",
+          "size": [
+            "100%",
+            "default"
+          ],
+          "max_size": [
+            "100%",
+            "default"
+          ],
+          "text": "#form_text",
+          "text_alignment": "center",
+          "shadow": true,
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "bindings": [
+            {
+              "binding_name": "#form_text"
+            }
+          ]
+        }
+      },
+      {
+        "gap": {
+          "type": "panel",
+          "size": [
+            "100%",
+            6
+          ]
+        }
+      },
+      {
+        "actions": {
+          "type": "stack_panel",
+          "orientation": "vertical",
+          "size": [
+            "100%",
+            "100%c"
+          ],
+          "collection_name": "form_buttons",
+          "factory": {
+            "name": "buttons",
+            "control_name": "server_form.tw_dialog_button"
+          },
+          "bindings": [
+            {
+              "binding_name": "#form_button_length",
+              "binding_name_override": "#collection_length",
+              "binding_condition": "always_when_visible"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "tw_dialog_open": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "visible": false,
+    "bindings": [
+      {
+        "binding_name": "#title_text",
+        "binding_condition": "once"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "((not ((#title_text - 'tw:dialog:v2:') = #title_text)) and ((#title_text - 'tw:dialog:locked:v2:') = #title_text))",
+        "target_property_name": "#visible",
+        "binding_condition": "once"
+      }
+    ],
+    "controls": [
+      {
+        "shade": {
+          "type": "image",
+          "texture": "textures/twilight/dialog/shade",
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 0
+        }
+      },
+      {
+        "dialog_frame": {
+          "type": "panel",
+          "size": [
+            280,
+            "100% - 24px"
+          ],
+          "max_size": [
+            "100% - 12px",
+            "100% - 24px"
+          ],
+          "controls": [
+            {
+              "frame": {
+                "type": "image",
+                "texture": "textures/twilight/dialog/frame",
+                "keep_ratio": false,
+                "fill": true,
+                "size": [
+                  "100%",
+                  "100%"
+                ],
+                "layer": 1
+              }
+            },
+            {
+              "title": {
+                "type": "label",
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  6
+                ],
+                "size": [
+                  "100% - 40px",
+                  20
+                ],
+                "text": "#text",
+                "text_alignment": "center",
+                "shadow": true,
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_name": "#title_text",
+                    "binding_name_override": "#tw_title"
+                  },
+                  {
+                    "binding_type": "view",
+                    "source_property_name": "(#tw_title - 'tw:dialog:v2:')",
+                    "target_property_name": "#text"
+                  }
+                ]
+              }
+            },
+            {
+              "scroll@common.scrolling_panel": {
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  32
+                ],
+                "size": [
+                  "100% - 16px",
+                  "100% - 40px"
+                ],
+                "layer": 2,
+                "$show_background": false,
+                "$scrolling_content": "server_form.tw_dialog_page",
+                "$scroll_size": [
+                  5,
+                  "100% - 4px"
+                ],
+                "$scrolling_pane_size": [
+                  "100% - 6px",
+                  "100% - 2px"
+                ],
+                "$scrolling_pane_offset": [
+                  2,
+                  0
+                ]
+              }
+            },
+            {
+              "close@common.close_button": {
+                "anchor_from": "top_right",
+                "anchor_to": "top_right",
+                "offset": [
+                  -8,
+                  6
+                ],
+                "layer": 4
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "tw_dialog_locked": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "visible": false,
+    "bindings": [
+      {
+        "binding_name": "#title_text",
+        "binding_condition": "once"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not ((#title_text - 'tw:dialog:locked:v2:') = #title_text))",
+        "target_property_name": "#visible",
+        "binding_condition": "once"
+      }
+    ],
+    "controls": [
+      {
+        "shade": {
+          "type": "image",
+          "texture": "textures/twilight/dialog/shade",
+          "keep_ratio": false,
+          "fill": true,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 0
+        }
+      },
+      {
+        "dialog_frame": {
+          "type": "panel",
+          "size": [
+            280,
+            "100% - 24px"
+          ],
+          "max_size": [
+            "100% - 12px",
+            "100% - 24px"
+          ],
+          "controls": [
+            {
+              "frame": {
+                "type": "image",
+                "texture": "textures/twilight/dialog/frame",
+                "keep_ratio": false,
+                "fill": true,
+                "size": [
+                  "100%",
+                  "100%"
+                ],
+                "layer": 1
+              }
+            },
+            {
+              "title": {
+                "type": "label",
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  6
+                ],
+                "size": [
+                  "100% - 40px",
+                  20
+                ],
+                "text": "#text",
+                "text_alignment": "center",
+                "shadow": true,
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_name": "#title_text",
+                    "binding_name_override": "#tw_title"
+                  },
+                  {
+                    "binding_type": "view",
+                    "source_property_name": "(#tw_title - 'tw:dialog:locked:v2:')",
+                    "target_property_name": "#text"
+                  }
+                ]
+              }
+            },
+            {
+              "scroll@common.scrolling_panel": {
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  32
+                ],
+                "size": [
+                  "100% - 16px",
+                  "100% - 40px"
+                ],
+                "layer": 2,
+                "$show_background": false,
+                "$scrolling_content": "server_form.tw_dialog_page",
+                "$scroll_size": [
+                  5,
+                  "100% - 4px"
+                ],
+                "$scrolling_pane_size": [
+                  "100% - 6px",
+                  "100% - 2px"
+                ],
+                "$scrolling_pane_offset": [
+                  2,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

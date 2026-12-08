@@ -31,7 +31,7 @@ final class JavaDialogUi {
         byte[] bytes = null;
         try {
             var override = resources == null ? null : resources.find(asset).orElse(null);
-            if (override != null && override.size() <= 1_000_000) bytes = override.readBytes(1_000_000);
+            if (override != null && override.size() <= 1_000_000) bytes = override.readBytes();
             else if (override == null && vanilla != null) bytes = vanilla.readTexture(asset).orElse(null);
             if (bytes != null && bytes.length <= 1_000_000) {
                 var decoded = ImageIO.read(new ByteArrayInputStream(bytes));

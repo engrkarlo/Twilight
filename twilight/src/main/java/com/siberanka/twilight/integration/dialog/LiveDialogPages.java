@@ -114,12 +114,17 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         int artworkEnd=artworkStart+resolved.artworkActions().size();
         for(int i=0;i<buttons.size();i++){
             String hit=i>=artworkStart&&i<artworkEnd?hits.get(buttons.get(i)):null;
-            if(hit!=null){hitActions.add(actions.get(i));hitNames.add(hit);}
-            else{orderedActions.add(actions.get(i));slotNames.add("[tw:caption]"+captions.get(i));}
+            // The initial client trial proved that a valid server-side rectangle
+            // does not prove a visible interactive control. Retain every action.
+            orderedActions.add(actions.get(i));slotNames.add("[tw:caption]"+captions.get(i));
+            if(hit!=null && buttons.size()+hitNames.size()<DialogPageUi.SLOTS-DialogPageUi.ACTION_SLOT){
+                hitActions.add(actions.get(i));hitNames.add(hit);
+            }
         }
         orderedActions.addAll(hitActions);slotNames.addAll(hitNames);
         DialogTrace.log(session,"graphical artwork actions="+resolved.artworkActions().size()
-                +" regions="+resolved.hitRegions().size()+" positioned="+hitNames.size()
+                +" regions="+resolved.hitRegions().size()+" positioned="+hitNames.size()+" footer="+buttons.size()
+                +" draws="+layout.sprites().size()+" groups="+encoded.size()+" bounds="+layout.width()+"x"+layout.height()
                 +" appearance=JAVA_STYLE_PENDING interaction="+(hitNames.size()<resolved.artworkActions().size()?"DEGRADED_OR_PENDING":"PENDING"));
         String lifecycle=afterAction;
         java.util.function.Consumer<DialogHolder> present=holder->{

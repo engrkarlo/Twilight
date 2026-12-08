@@ -189,6 +189,15 @@ class DialogPageTest {
         assertTrue(routes.get(original.size()).toString().contains(DialogPageUi.TITLE));
         assertEquals(chest.get("small_chest_screen"),ui.get("small_chest_screen"));
         assertTrue(ui.has("tw_glyph_7"));
+        for(int i=0;i<DialogPageUi.GROUP;i++){
+            var glyph=ui.getAsJsonObject("tw_glyph_"+i);
+            assertFalse(glyph.toString().contains("#tw_raw"));
+            assertFalse(glyph.toString().contains("#tw_rec"));
+            assertTrue(glyph.getAsJsonObject("property_bag").has("#texture"));
+            assertTrue(glyph.getAsJsonArray("bindings").toString().contains("#hover_text"));
+        }
+        assertEquals("top_middle",ui.getAsJsonObject("tw_page_content").get("anchor_from").getAsString());
+        assertEquals(248,ui.getAsJsonObject("tw_page_content").getAsJsonArray("size").get(0).getAsInt());
         assertFalse(ui.has("tw_art_hit")); // unchanged default carrier
         assertEquals("collection_panel",ui.getAsJsonObject("tw_live_dialog").get("type").getAsString());
         var canvas=ui.getAsJsonObject("tw_page_content").getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("art");

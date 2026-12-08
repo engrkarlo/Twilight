@@ -932,7 +932,7 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
                         + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
-                        + "|dialog-graphical-runtime-pages-v8=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-graphical-runtime-pages-v9=" + getConfig().getBoolean("dialogs.graphical-body",false)
                         + "|dialog-hit-targets=" + getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)

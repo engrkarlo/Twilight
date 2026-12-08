@@ -77,6 +77,9 @@ public final class DialogPageUi {
     private static JsonObject nameBinding(){
         return obj("{binding_type:'collection',binding_collection_name:'container_items',binding_name:'#hover_text'}");
     }
+    // Decode directly from the collection binding. The client must not depend
+    // on evaluation ordering of undeclared intermediate view properties.
+    private static final String RAW="(((#hover_text - '§r') - '§f') - '§o')";
     private static String slice(String src,int start,int length){
         String head="('%."+ (start+length)+"s' * "+src+")";
         return start==0?head:"("+head+" - ('%."+start+"s' * "+src+"))";
@@ -113,23 +116,23 @@ public final class DialogPageUi {
         label.getAsJsonArray("bindings").add(view("(#hover_text - '[tw:caption]')","#text"));
         label.getAsJsonArray("bindings").add(view("(not ((#hover_text - '[tw:caption]') = #hover_text))","#visible"));
         ui.add("tw_page_label",label);
-        var content=obj("{type:'stack_panel',orientation:'vertical',size:['100%','100%c'],controls:[]}");
+        var content=obj("{type:'stack_panel',orientation:'vertical',size:[248,'100%c'],anchor_from:'top_middle',anchor_to:'top_middle',controls:[]}");
         var controls=content.getAsJsonArray("controls");
-        var canvas=obj("{type:'collection_panel',collection_name:'container_items',size:[248,168],controls:[]}");
+        var canvas=obj("{type:'collection_panel',collection_name:'container_items',size:[248,168],anchor_from:'top_middle',anchor_to:'top_middle',controls:[]}");
         var layers=canvas.getAsJsonArray("controls");
         for(int index=0;index<GROUP;index++){
-            var image=obj("{type:'image',texture:'#texture',size:[1,1],anchor_from:'top_left',anchor_to:'top_left',use_anchored_offset:true,keep_ratio:false,bindings:[]}");
+            var image=obj("{type:'image',size:[1,1],anchor_from:'top_left',anchor_to:'top_left',use_anchored_offset:true,keep_ratio:false,bindings:[]}");
             var bindings=image.getAsJsonArray("bindings");
             bindings.add(nameBinding());
-            bindings.add(view("(((#hover_text - '§r') - '§f') - '§o')","#tw_raw"));
-            bindings.add(view(slice("#tw_raw",index*RECORD,RECORD),"#tw_rec"));
-            bindings.add(view("("+slice("#tw_rec",0,1)+" = '"+(char)('A'+index)+"')","#visible"));
-            bindings.add(view("('textures/twilight/dialog/' + "+slice("#tw_rec",13,5)+")","#texture"));
+            int base=index*RECORD;
+            bindings.add(view("("+slice(RAW,base,1)+" = '"+(char)('A'+index)+"')","#visible"));
+            bindings.add(view("('textures/twilight/dialog/' + "+slice(RAW,base+13,5)+")","#texture"));
             String[] props={"#anchored_offset_value_x","#anchored_offset_value_y","#size_binding_x_absolute","#size_binding_y_absolute"};
             var bag=new JsonObject();
+            bag.addProperty("#texture","textures/twilight/dialog_ui/shade");
             for(int field=0;field<props.length;field++){
-                bag.addProperty(props[field],0.0);
-                bindings.add(view("(0.0 + "+slice("#tw_rec",1+field*3,3)+")",props[field]));
+                bag.addProperty(props[field],1.0);
+                bindings.add(view(slice(RAW,base+1+field*3,3),props[field]));
             }
             image.add("property_bag",bag);ui.add("tw_glyph_"+index,image);
         }
@@ -140,18 +143,17 @@ public final class DialogPageUi {
             layers.add(ref("sprite_"+i+"@chest.tw_glyph_"+(i%GROUP),instance));
         }
         // Official container button prototype, with a distinct source slot for
-        // each candidate region. A positioned action has no duplicate footer button.
+        // each candidate region. Keep a footer route until client input is verified.
         if(hitTargets){
         var target=obj("{type:'panel',size:[1,1],anchor_from:'top_left',anchor_to:'top_left',use_anchored_offset:true,bindings:[],controls:[{'click@common.container_slot_button_prototype':{$item_collection_name:'container_items',size:['100%','100%'],layer:1}}]}");
         var hitBindings=target.getAsJsonArray("bindings");
         hitBindings.add(nameBinding());
-        hitBindings.add(view("(((#hover_text - '§r') - '§f') - '§o')","#tw_raw"));
-        hitBindings.add(view("("+slice("#tw_raw",0,HIT_PREFIX.length())+" = '"+HIT_PREFIX+"')","#visible"));
+        hitBindings.add(view("("+slice(RAW,0,HIT_PREFIX.length())+" = '"+HIT_PREFIX+"')","#visible"));
         var hitBag=new JsonObject();
         String[] hitProps={"#anchored_offset_value_x","#anchored_offset_value_y","#size_binding_x_absolute","#size_binding_y_absolute"};
         for(int i=0;i<hitProps.length;i++){
-            hitBag.addProperty(hitProps[i],0.0);
-            hitBindings.add(view("(0.0 + "+slice("#tw_raw",HIT_PREFIX.length()+i*3,3)+")",hitProps[i]));
+            hitBag.addProperty(hitProps[i],1.0);
+            hitBindings.add(view(slice(RAW,HIT_PREFIX.length()+i*3,3),hitProps[i]));
         }
         target.add("property_bag",hitBag);
         ui.add("tw_art_hit",target);
@@ -159,27 +161,37 @@ public final class DialogPageUi {
             var instance=new JsonObject();
             instance.addProperty("collection_index",slot);
             instance.addProperty("layer",DialogPageLayout.LIMIT+slot);
+            var hitChildren=target.getAsJsonArray("controls").deepCopy();
+            hitChildren.get(0).getAsJsonObject().getAsJsonObject("click@common.container_slot_button_prototype").addProperty("collection_index",slot);
+            instance.add("controls",hitChildren);
             layers.add(ref("hit_"+slot+"@chest.tw_art_hit",instance));
         }
         }
         controls.add(ref("art",canvas));
         // Fixed collection indices attach genuine vanilla container input to each server-owned button.
         for(int slot=ACTION_SLOT;slot<SLOTS;slot+=2){
-            var row=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],controls:[]}");
+            var row=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],anchor_from:'top_middle',anchor_to:'top_middle',controls:[]}");
             for(int col=0;col<2 && slot+col<SLOTS;col++){
                 var button=obj("""
-                    {type:'panel',size:[121,20],bindings:[],controls:[
+                    {type:'panel',size:[121,20],anchor_from:'center',anchor_to:'center',bindings:[],controls:[
                       {background:{type:'image',texture:'textures/twilight/dialog_ui/button',size:['100%','100%'],keep_ratio:false}},
                       {'caption@chest.tw_page_label':{size:['100% - 4px',16],font_scale_factor:0.85}},
                       {'click@common.container_slot_button_prototype':{$item_collection_name:'container_items',size:['100%','100%'],layer:5}}]}
                     """);
                 button.addProperty("collection_index",slot+col);
+                for(var child:button.getAsJsonArray("controls")){
+                    var control=child.getAsJsonObject();
+                    if(control.has("click@common.container_slot_button_prototype"))
+                        control.getAsJsonObject("click@common.container_slot_button_prototype").addProperty("collection_index",slot+col);
+                    if(control.has("caption@chest.tw_page_label"))
+                        control.getAsJsonObject("caption@chest.tw_page_label").addProperty("collection_index",slot+col);
+                }
                 button.add("offset",JsonParser.parseString(col==0?"[-62,0]":"[62,0]"));
                 button.getAsJsonArray("bindings").add(nameBinding());
                 button.getAsJsonArray("bindings").add(view(hitTargets?"(not ((#hover_text - '[tw:caption]') = #hover_text))":"(not (#hover_text = ''))","#visible"));
                 row.getAsJsonArray("controls").add(ref("button_"+col,button));
             }
-            var wrapper=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],controls:[]}");
+            var wrapper=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],anchor_from:'top_middle',anchor_to:'top_middle',controls:[]}");
             row.addProperty("collection_index",slot);
             var visible=new JsonArray();visible.add(nameBinding());visible.add(view(hitTargets?"(not ((#hover_text - '[tw:caption]') = #hover_text))":"(not (#hover_text = ''))","#visible"));
             row.add("bindings",visible);

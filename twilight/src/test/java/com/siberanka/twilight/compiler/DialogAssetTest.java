@@ -45,6 +45,45 @@ class DialogAssetTest {
             .getAsJsonObject().getAsJsonObject("fonts").getAsJsonObject("demo:book");
         assertEquals(-17,glyphs.getAsJsonObject("66").get("advance").getAsInt());
     }
+    @Test void referencedFontsKeepProviderPrecedenceAndShareIdenticalGlyphPixels() throws Exception {
+        Path source=root.resolve("font-graph"),low=root.resolve("font-graph-low");
+        Path base=source.resolve("assets/demo/font/base.json"),alias=source.resolve("assets/demo/font/alias.json"),
+                cycle=source.resolve("assets/demo/font/cycle.json"),texture=source.resolve("assets/demo/textures/book.png"),
+                lowBase=low.resolve("assets/demo/font/base.json");
+        for(Path path:List.of(base,alias,cycle,texture,lowBase))Files.createDirectories(path.getParent());
+        Files.writeString(base,"""
+            {"providers":[{"type":"bitmap","file":"demo:book.png","chars":["A"],"height":8,"ascent":7}]}
+            """);
+        Files.writeString(lowBase,"""
+            {"providers":[{"type":"space","advances":{"A":-9,"Z":-3}}]}
+            """);
+        Files.writeString(alias,"""
+            {"providers":[{"type":"space","advances":{"Z":-5}},
+                {"type":"reference","id":"demo:base"},{"type":"reference","id":"demo:cycle"}]}
+            """);
+        Files.writeString(cycle,"""
+            {"providers":[{"type":"reference","id":"demo:alias"}]}
+            """);
+        var image=new BufferedImage(8,8,BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(7,7,0xffffffff);
+        ImageIO.write(image,"png",texture.toFile());
+        var config=new TwilightConfig(false,true,false,true,40,100,10_000_000,10_000,true,true,List.of(),"auto",false,false,3);
+        Map<String,byte[]> files=new LinkedHashMap<>();List<String> notices=new ArrayList<>();
+        try(var index=ResourceIndex.build(List.of(new ContentSource("low",ContentSource.Kind.RESOURCE_PACK,low,1),
+                new ContentSource("high",ContentSource.Kind.RESOURCE_PACK,source,2)),config)){
+            assertTrue(DialogCompiler.compile(index,files,notices)>=2);
+        }
+        var catalog=com.siberanka.twilight.dialog.DialogGlyphCatalog.parse(JsonParser.parseString(
+                new String(files.get(DialogCompiler.CATALOG_PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject(),files::containsKey);
+        var first=catalog.glyph("demo:base",'A');
+        var second=catalog.glyph("demo:alias",'A');
+        assertNotNull(first);assertNotNull(second);assertEquals(first.texture(),second.texture());
+        assertEquals(9f,first.advance());assertEquals(-5f,catalog.glyph("demo:alias",'Z').advance());
+        assertEquals(-3f,catalog.glyph("demo:base",'Z').advance());
+        assertEquals(1L,files.keySet().stream().filter(p->p.matches("textures/twilight/dialog/g[0-9]+\\.png")).count());
+        assertTrue(notices.stream().anyMatch(n->n.contains("reference cycle")));
+    }
+
     @Test void nonDivisibleBookFontExtractsFloorCellsAndKeepsOriginalPixels() throws Exception {
         Path source=root.resolve("odd-grid"),font=source.resolve("assets/demo/font/book.json"),
             texture=source.resolve("assets/demo/textures/book.png");

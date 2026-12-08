@@ -22,6 +22,7 @@ final class DialogCompiler {
     static int compile(ResourceIndex resources,Map<String,byte[]> files,List<String> notices,VanillaAssetCache vanilla) {
         Map<String,byte[]> staged=new LinkedHashMap<>();
         JsonObject fonts=new JsonObject();
+        Map<String,String> sharedGlyphImages=new HashMap<>();
         int count=0;long pixels=0;
         try {
             Set<String> preferred=dialogNamespaces(resources);
@@ -29,16 +30,11 @@ final class DialogCompiler {
                     .sorted(Comparator.<String>comparingInt(path->preferred.contains(path.split("/")[1])?0:1)
                             .thenComparing(Comparator.naturalOrder())).toList();
             outer: for(String path:paths){
-                if(!path.matches("assets/[^/]+/font/.+\\.json")||path.startsWith("assets/minecraft/font/"))continue;
-                var asset=resources.find(path).orElseThrow();
-                if(asset.size()>2_000_000)continue;
-                JsonObject root;
-                try {root=JsonParser.parseString(asset.readUtf8()).getAsJsonObject();}
-                catch(RuntimeException | IOException invalid){notices.add("dialog font ignored: "+path);continue;}
-                if(!root.has("providers"))continue;
                 JsonObject font=new JsonObject();
                 String id=path.substring(7,path.indexOf('/',7))+":"+path.substring(path.indexOf("/font/")+6,path.length()-5);
-                for(JsonElement entry:root.getAsJsonArray("providers")){
+                var providers=new ArrayList<JsonObject>();
+                collectProviders(resources,path,new HashSet<>(),providers,new int[]{0},notices);
+                for(JsonElement entry:providers){
                     if(!entry.isJsonObject())continue;
                     JsonObject p=entry.getAsJsonObject();
                     if(!p.has("type"))continue;
@@ -87,20 +83,32 @@ final class DialogCompiler {
                             int ink=0;
                             for(int x=0;x<cw;x++)for(int yy=0;yy<ch;yy++)
                                 if((image.getRGB(col*cw+x,row*ch+yy)>>>24)!=0)ink=Math.max(ink,x+1);
-                            if(count>=MAX_GLYPHS||pixels+(long)cw*ch>MAX_PIXELS){
+                            if(count>=MAX_GLYPHS){
                                 if(!font.isEmpty())fonts.add(id,font);
                                 notices.add("graphical dialog glyph budget reached; remaining fonts use native fallback");
                                 break outer;
                             }
-                            count++;pixels+=(long)cw*ch;
                             JsonObject g=new JsonObject();
                             g.addProperty("advance",Math.round(ink*(float)h/ch)+1);
                             if(ink>0){
-                                String out=PREFIX+String.format(Locale.ROOT,"g%04d",count);
+                                byte[] cell=TextureSet.png(image.getSubimage(col*cw,row*ch,cw,ch));
+                                String hash=sha256(cell);
+                                String out=sharedGlyphImages.get(hash);
+                                if(out==null){
+                                    if(pixels+(long)cw*ch>MAX_PIXELS){
+                                        if(!font.isEmpty())fonts.add(id,font);
+                                        notices.add("graphical dialog unique-pixel budget reached; remaining fonts use native fallback");
+                                        break outer;
+                                    }
+                                    out=PREFIX+String.format(Locale.ROOT,"g%04d",count+1);
+                                    sharedGlyphImages.put(hash,out);
+                                    staged.put(out+".png",cell);
+                                    pixels+=(long)cw*ch;
+                                }
                                 g.addProperty("texture",out);g.addProperty("width",Math.max(1,Math.round(cw*(float)h/ch)));
                                 g.addProperty("height",h);g.addProperty("ascent",ascent);
-                                staged.put(out+".png",TextureSet.png(image.getSubimage(col*cw,row*ch,cw,ch)));
                             }
+                            count++;
                             font.add(key,g);
                         }
                     }
@@ -112,13 +120,60 @@ final class DialogCompiler {
             JsonObject catalog=new JsonObject();catalog.addProperty("format",2);catalog.add("fonts",fonts);catalog.add("sprites",sprites);
             staged.put(CATALOG_PATH,BedrockPackCompiler.jsonBytes(catalog));
             files.putAll(staged);
-            notices.add("offline dialog assets: "+count+" glyphs, "+sprites.size()+" sprite keys");
+            notices.add("offline dialog assets: "+count+" glyphs, "+sharedGlyphImages.size()
+                    +" unique glyph PNGs, "+pixels+" glyph pixels, "+sprites.size()+" sprite keys");
             return count;
         }catch(IOException|RuntimeException failure){
             notices.add("graphical dialogs unavailable: "+failure.getMessage()+"; keeping native forms");
             return 0;
         }
     }
+    /** Traverse the effective provider graph in Java's first-match order:
+     * higher resource-pack layers first, then provider order within each layer.
+     * References reuse their source providers, not a second generated font. */
+    private static void collectProviders(ResourceIndex resources,String path,Set<String> active,
+                                         List<JsonObject> target,int[] work,List<String> notices){
+        if(work[0]>=8192 || target.size()>=2048)return;
+        if(active.size()>=32 || !active.add(path)){
+            notices.add("dialog font reference cycle/depth: "+path);
+            return;
+        }
+        try{
+            for(var asset:resources.findAll(path)){
+                if(++work[0]>8192 || target.size()>=2048)break;
+                if(asset.size()>2_000_000)continue;
+                try{
+                    var root=JsonParser.parseString(asset.readUtf8()).getAsJsonObject();
+                    if(!root.has("providers") || !root.get("providers").isJsonArray())continue;
+                    var providers=root.getAsJsonArray("providers");
+                    boolean valid=true;
+                    for(var provider:providers)if(!provider.isJsonObject()){valid=false;break;}
+                    if(!valid){notices.add("dialog font ignored: "+path);continue;}
+                    for(var element:providers){
+                        if(++work[0]>8192 || target.size()>=2048)break;
+                        var provider=element.getAsJsonObject();
+                        if(!provider.has("type"))continue;
+                        String type=provider.get("type").getAsString();
+                        if(type.equals("reference") || type.equals("minecraft:reference")){
+                            if(!provider.has("id"))continue;
+                            String id=provider.get("id").getAsString();
+                            if(!id.contains(":"))id="minecraft:"+id;
+                            if(!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))continue;
+                            String[] parts=id.split(":",2);
+                            if(Arrays.asList(parts[1].split("/")).contains(".."))continue;
+                            collectProviders(resources,"assets/"+parts[0]+"/font/"+parts[1]+".json",active,target,work,notices);
+                        }else target.add(provider);
+                    }
+                }catch(IOException|RuntimeException invalid){notices.add("dialog font ignored: "+path);}
+            }
+        }finally{active.remove(path);}
+    }
+
+    private static String sha256(byte[] bytes){
+        try{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}
+        catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+    }
+
     /** Copy namespaced atlas sprites used in modern dialog text components. */
     private static JsonObject compileSprites(ResourceIndex resources,Map<String,byte[]> staged,List<String> notices) throws IOException {
         JsonObject sprites=new JsonObject();

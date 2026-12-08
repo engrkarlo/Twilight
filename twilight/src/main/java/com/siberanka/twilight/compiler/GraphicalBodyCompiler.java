@@ -36,6 +36,7 @@ final class GraphicalBodyCompiler {
         // Prefer full-sized artwork first, then smaller bitmap glyphs. Limit scan and output.
         var singles=new ArrayList<List<GraphicalBody.Run>>();
         for(var font:fonts.entrySet()){
+            if(font.getKey().equals("minecraft:default"))continue;
             for(var entry:font.getValue().getAsJsonObject().entrySet()){
                 var glyph=entry.getValue().getAsJsonObject();
                 if(!glyph.has("texture"))continue;
@@ -191,8 +192,9 @@ final class GraphicalBodyCompiler {
         if(width<16||height<16||width>1024||height>1024||width%16!=0||height%16!=0)return;
         var image=ImageIO.read(new ByteArrayInputStream(png));if(image==null)return;
         int cw=width/16,ch=height/16;
-        var font=new JsonObject();
+        var font=fonts.has("minecraft:default")?fonts.getAsJsonObject("minecraft:default"):new JsonObject();
         for(int cp=32;cp<=126;cp++){
+            if(font.has(Integer.toString(cp)))continue;
             var glyph=new JsonObject();
             int x=(cp%16)*cw,y=(cp/16)*ch,ink=0;
             for(int i=0;i<cw;i++)for(int j=0;j<ch;j++)

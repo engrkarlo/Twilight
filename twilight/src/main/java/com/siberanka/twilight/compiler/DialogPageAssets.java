@@ -81,6 +81,7 @@ final class DialogPageAssets {
         int variants=installTintVariants(catalog,colors,files);
         var root=new JsonObject();
         root.add("fonts",catalog);
+        root.addProperty("hit_targets",1);
         var lang=new JsonObject();
         translations.forEach(lang::addProperty);
         root.add("language",lang);

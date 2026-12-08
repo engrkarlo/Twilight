@@ -155,6 +155,20 @@ class DialogPageTest {
         assertEquals(List.of(first,next),original.getList("body",org.cloudburstmc.nbt.NbtType.COMPOUND));
     }
 
+    @Test void positionedArtworkUsesExactRectangularBoundsAndRejectsOverlap(){
+        var button=org.cloudburstmc.nbt.NbtMap.builder().putString("label","Next").build();
+        var other=org.cloudburstmc.nbt.NbtMap.builder().putString("label","Previous").build();
+        var page=new DialogPageLayout.Page(100,100,List.of());
+        var a=new DialogPageLayout.HitRegion(10,20,5,6,0,button);
+        var b=new DialogPageLayout.HitRegion(15,20,5,6,1,button);
+        var resolved=new DialogPageLayout.ResolvedPage("READY",page,List.of(button),List.of(a,b));
+        assertEquals("[tw:hit]084054010006",DialogPageUi.encodeHits(resolved).get(button));
+        var overlap=new DialogPageLayout.HitRegion(12,20,5,6,2,other);
+        assertTrue(DialogPageUi.encodeHits(new DialogPageLayout.ResolvedPage("READY",page,List.of(button,other),List.of(a,b,overlap))).isEmpty());
+        var gap=new DialogPageLayout.HitRegion(16,20,5,6,1,button);
+        assertTrue(DialogPageUi.encodeHits(new DialogPageLayout.ResolvedPage("READY",page,List.of(button),List.of(a,gap))).isEmpty());
+    }
+
     @Test void bothChestProfilesKeepTheirExistingRoutes(){
         var files=new HashMap<String,byte[]>();
         var chest=JavaContainerUi.chestScreen(true,true,true);
@@ -167,6 +181,8 @@ class DialogPageTest {
         assertTrue(routes.get(original.size()).toString().contains(DialogPageUi.TITLE));
         assertEquals(chest.get("small_chest_screen"),ui.get("small_chest_screen"));
         assertTrue(ui.has("tw_glyph_7"));
+        assertTrue(ui.has("tw_art_hit"));
+        assertTrue(ui.getAsJsonObject("tw_art_hit").toString().contains("common.container_slot_button_prototype"));
         assertEquals("collection_panel",ui.getAsJsonObject("tw_live_dialog").get("type").getAsString());
         var canvas=ui.getAsJsonObject("tw_page_content").getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("art");
         assertEquals("container_items",canvas.get("collection_name").getAsString());

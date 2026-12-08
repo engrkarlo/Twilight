@@ -22,13 +22,15 @@ public final class DialogPageLayout {
     private final Map<String,JsonObject> variants=new java.util.HashMap<>();
     private final Map<String,String> language;
     private final Map<String,Map<String,String>> locales;
+    private final boolean hitTargets;
+    public boolean supportsHitTargets(){return hitTargets;}
 
     DialogPageLayout(JsonObject fonts, Map<String,String> language) {
-        this(fonts,language,Map.of(),ignored->true);
+        this(fonts,language,Map.of(),false,ignored->true);
     }
 
     private DialogPageLayout(JsonObject fonts, Map<String,String> language,
-                             Map<String,Map<String,String>> locales, java.util.function.Predicate<String> textureExists) {
+                             Map<String,Map<String,String>> locales, boolean hitTargets, java.util.function.Predicate<String> textureExists) {
         var root=new JsonObject();
         root.addProperty("format",2);
         root.add("fonts",fonts);
@@ -51,6 +53,7 @@ public final class DialogPageLayout {
         }
         this.language = Map.copyOf(language);
         this.locales=Map.copyOf(locales);
+        this.hitTargets=hitTargets;
     }
 
     public String translate(String key, String localized) {
@@ -104,6 +107,7 @@ public final class DialogPageLayout {
                 var language = new java.util.HashMap<String,String>();
                 root.getAsJsonObject("language").entrySet().forEach(e -> language.put(e.getKey(),e.getValue().getAsString()));
                 return new DialogPageLayout(root.getAsJsonObject("fonts"), language,readLocales(zip),
+                        root.has("hit_targets") && root.get("hit_targets").getAsInt()==1,
                         name->{var image=zip.getEntry(name);return image!=null&&!image.isDirectory();});
             }
         }

@@ -35,6 +35,9 @@ dialogs:
   graphical-body: false
   # Reuse one read-only container for compatible graphical pages on Geyser-Spigot.
   live-pages: true
+  # Opt-in positioned artwork controls. Requires a rebuilt pack and real-client validation.
+  # Unsupported or overlapping regions retain their ordinary action buttons.
+  experimental-artwork-hit-targets: false
   # Passive packet timeline for troubleshooting; restart to enable Java packet observation.
   trace: false
 

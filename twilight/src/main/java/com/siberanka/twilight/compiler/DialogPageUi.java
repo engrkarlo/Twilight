@@ -10,6 +10,7 @@ public final class DialogPageUi {
     public static final String TITLE="[tw:live-page:2]";
     public static final int GROUP=8, TITLE_SLOT=24, ACTION_SLOT=25, SLOTS=54, W=248, H=168;
     private static final int RECORD=18;
+    public static final String HIT_PREFIX="[tw:hit]";
     private DialogPageUi() {}
 
     public static List<String> encode(DialogPageLayout.Page page) {
@@ -28,6 +29,44 @@ public final class DialogPageUi {
         }
         if(!buf.isEmpty())groups.add(buf.toString());
         return List.copyOf(groups);
+    }
+
+    /** Only expose a positioned slot when one action has a single rectangular
+     * region, without an overlapping second action. Otherwise retain its button. */
+    public static Map<org.cloudburstmc.nbt.NbtMap,String> encodeHits(DialogPageLayout.ResolvedPage resolved){
+        var page=resolved.page();
+        if(page==null)return Map.of();
+        double scale=Math.min(1,Math.min((double)W/page.width(),(double)H/page.height()));
+        record Rect(int x,int y,int w,int h){
+            boolean intersects(Rect other){return x<other.x+other.w && x+w>other.x && y<other.y+other.h && y+h>other.y;}
+        }
+        var regions=new LinkedHashMap<org.cloudburstmc.nbt.NbtMap,List<Rect>>();
+        var invalid=new HashSet<org.cloudburstmc.nbt.NbtMap>();
+        for(var hit:resolved.hitRegions()){
+            int x=(int)Math.round((W-page.width()*scale)/2+hit.x()*scale);
+            int y=(int)Math.round((H-page.height()*scale)/2+hit.y()*scale);
+            int w=Math.max(1,(int)Math.round(hit.width()*scale));
+            int h=Math.max(1,(int)Math.round(hit.height()*scale));
+            if(x<0||y<0||x+w>W||y+h>H){invalid.add(hit.button());continue;}
+            regions.computeIfAbsent(hit.button(),ignored->new ArrayList<>()).add(new Rect(x,y,w,h));
+        }
+        var encoded=new LinkedHashMap<org.cloudburstmc.nbt.NbtMap,String>();
+        for(var entry:regions.entrySet()){
+            if(invalid.contains(entry.getKey()))continue;
+            var rectangles=entry.getValue();
+            int x=rectangles.stream().mapToInt(Rect::x).min().orElseThrow();
+            int y=rectangles.stream().mapToInt(Rect::y).min().orElseThrow();
+            int right=rectangles.stream().mapToInt(r->r.x+r.w).max().orElseThrow();
+            int bottom=rectangles.stream().mapToInt(r->r.y+r.h).max().orElseThrow();
+            var bounds=new Rect(x,y,right-x,bottom-y);
+            var coverage=new BitSet(W*H);
+            for(var r:rectangles)for(int row=r.y;row<r.y+r.h;row++)coverage.set(row*W+r.x,row*W+r.x+r.w);
+            if(coverage.cardinality()!=bounds.w*bounds.h)continue;
+            boolean overlap=regions.entrySet().stream().anyMatch(other->!other.getKey().equals(entry.getKey())
+                    &&other.getValue().stream().anyMatch(bounds::intersects));
+            if(!overlap)encoded.put(entry.getKey(),HIT_PREFIX+String.format(Locale.ROOT,"%03d%03d%03d%03d",x,y,bounds.w,bounds.h));
+        }
+        return Map.copyOf(encoded);
     }
 
     private static JsonObject obj(String source){return JsonParser.parseString(source).getAsJsonObject();}
@@ -99,6 +138,27 @@ public final class DialogPageUi {
             instance.addProperty("collection_index",i/GROUP);
             layers.add(ref("sprite_"+i+"@chest.tw_glyph_"+(i%GROUP),instance));
         }
+        // Official container button prototype, with a distinct source slot for
+        // each candidate region. A positioned action has no duplicate footer button.
+        var target=obj("{type:'panel',size:[1,1],anchor_from:'top_left',anchor_to:'top_left',use_anchored_offset:true,bindings:[],controls:[{'click@common.container_slot_button_prototype':{$item_collection_name:'container_items',size:['100%','100%'],layer:1}}]}");
+        var hitBindings=target.getAsJsonArray("bindings");
+        hitBindings.add(nameBinding());
+        hitBindings.add(view("(((#hover_text - '§r') - '§f') - '§o')","#tw_raw"));
+        hitBindings.add(view("("+slice("#tw_raw",0,HIT_PREFIX.length())+" = '"+HIT_PREFIX+"')","#visible"));
+        var hitBag=new JsonObject();
+        String[] hitProps={"#anchored_offset_value_x","#anchored_offset_value_y","#size_binding_x_absolute","#size_binding_y_absolute"};
+        for(int i=0;i<hitProps.length;i++){
+            hitBag.addProperty(hitProps[i],0.0);
+            hitBindings.add(view("(0.0 + "+slice("#tw_raw",HIT_PREFIX.length()+i*3,3)+")",hitProps[i]));
+        }
+        target.add("property_bag",hitBag);
+        ui.add("tw_art_hit",target);
+        for(int slot=ACTION_SLOT;slot<SLOTS;slot++){
+            var instance=new JsonObject();
+            instance.addProperty("collection_index",slot);
+            instance.addProperty("layer",DialogPageLayout.LIMIT+slot);
+            layers.add(ref("hit_"+slot+"@chest.tw_art_hit",instance));
+        }
         controls.add(ref("art",canvas));
         // Fixed collection indices attach genuine vanilla container input to each server-owned button.
         for(int slot=ACTION_SLOT;slot<SLOTS;slot+=2){
@@ -113,12 +173,12 @@ public final class DialogPageUi {
                 button.addProperty("collection_index",slot+col);
                 button.add("offset",JsonParser.parseString(col==0?"[-62,0]":"[62,0]"));
                 button.getAsJsonArray("bindings").add(nameBinding());
-                button.getAsJsonArray("bindings").add(view("(not (#hover_text = ''))","#visible"));
+                button.getAsJsonArray("bindings").add(view("(not ((#hover_text - '[tw:caption]') = #hover_text))","#visible"));
                 row.getAsJsonArray("controls").add(ref("button_"+col,button));
             }
             var wrapper=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],controls:[]}");
             row.addProperty("collection_index",slot);
-            var visible=new JsonArray();visible.add(nameBinding());visible.add(view("(not (#hover_text = ''))","#visible"));
+            var visible=new JsonArray();visible.add(nameBinding());visible.add(view("(not ((#hover_text - '[tw:caption]') = #hover_text))","#visible"));
             row.add("bindings",visible);
             wrapper.getAsJsonArray("controls").add(ref("slots",row));
             controls.add(ref("row_"+slot,wrapper));

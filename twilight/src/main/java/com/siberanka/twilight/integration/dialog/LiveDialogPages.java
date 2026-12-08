@@ -98,11 +98,34 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         }
         if(title==null)return decline(session,"UNRESOLVED_TITLE");
         Optional<DialogButton> cancel=plan.cancelIndex()<0?Optional.empty():Optional.of(actions.get(plan.cancelIndex()));
+        // Opt-in until actual client input, focus and geometry have been verified.
+        // Old deployed packs cannot receive positioned records.
+        var hits=plugin.getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false)
+                && catalog.supportsHitTargets()?DialogPageUi.encodeHits(resolved):Map.<NbtMap,String>of();
+        var orderedActions=new ArrayList<DialogButton>();
+        var slotNames=new ArrayList<String>();
+        var hitActions=new ArrayList<DialogButton>();
+        var hitNames=new ArrayList<String>();
+        int artworkStart=switch(type){
+            case "notice" -> 1;
+            case "confirmation" -> 2;
+            default -> original.getList("actions",NbtType.COMPOUND).size();
+        };
+        int artworkEnd=artworkStart+resolved.artworkActions().size();
+        for(int i=0;i<buttons.size();i++){
+            String hit=i>=artworkStart&&i<artworkEnd?hits.get(buttons.get(i)):null;
+            if(hit!=null){hitActions.add(actions.get(i));hitNames.add(hit);}
+            else{orderedActions.add(actions.get(i));slotNames.add("[tw:caption]"+captions.get(i));}
+        }
+        orderedActions.addAll(hitActions);slotNames.addAll(hitNames);
+        DialogTrace.log(session,"graphical artwork actions="+resolved.artworkActions().size()
+                +" regions="+resolved.hitRegions().size()+" positioned="+hitNames.size()
+                +" appearance=JAVA_STYLE_PENDING interaction="+(hitNames.size()<resolved.artworkActions().size()?"DEGRADED_OR_PENDING":"PENDING"));
         String lifecycle=afterAction;
         java.util.function.Consumer<DialogHolder> present=holder->{
             if(stopped || session.isClosed() || session.getDialogManager().open()!=holder)return;
             active.put(session.javaUuid(),holder);
-            Bukkit.getScheduler().runTask(plugin,()->display(session,original,holder,title,encoded,captions,actions,cancel,lifecycle));
+            Bukkit.getScheduler().runTask(plugin,()->display(session,original,holder,title,encoded,slotNames,orderedActions,cancel,lifecycle));
         };
         Dialog dialog=switch(type){
             case "notice" -> new NoticeDialog(session.javaRegistries(),original){
@@ -135,7 +158,7 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         var items=new ItemStack[DialogPageUi.SLOTS];
         for(int i=0;i<encoded.size();i++)items[i]=paper(encoded.get(i));
         items[DialogPageUi.TITLE_SLOT]=paper("[tw:caption]"+title);
-        for(int i=0;i<captions.size();i++)items[DialogPageUi.ACTION_SLOT+i]=paper("[tw:caption]"+captions.get(i));
+        for(int i=0;i<captions.size();i++)items[DialogPageUi.ACTION_SLOT+i]=paper(captions.get(i));
         var view=new View(inv,session,holder,actions,cancel,afterAction,new java.util.concurrent.atomic.AtomicLong());
         views.put(id,view);
         inv.setContents(items);

@@ -15,6 +15,10 @@ final class DialogPageAssets {
 
     static void install(ResourceIndex resources, JsonObject fonts, Map<String,String> translations,
                         Map<String,byte[]> files, List<String> notices) throws IOException {
+        install(resources,fonts,translations,files,notices,false);
+    }
+    static void install(ResourceIndex resources, JsonObject fonts, Map<String,String> translations,
+                        Map<String,byte[]> files, List<String> notices,boolean hitTargets) throws IOException {
         var colors=new LinkedHashSet<Integer>();
         long bytes=0;
         for (String path : new TreeSet<>(resources.paths())) {
@@ -81,14 +85,14 @@ final class DialogPageAssets {
         int variants=installTintVariants(catalog,colors,files);
         var root=new JsonObject();
         root.add("fonts",catalog);
-        root.addProperty("hit_targets",1);
+        if(hitTargets)root.addProperty("hit_targets",1);
         var lang=new JsonObject();
         translations.forEach(lang::addProperty);
         root.add("language",lang);
         byte[] data=BedrockPackCompiler.jsonBytes(root);
         if(data.length>8*1024*1024) { notices.add("live dialog page catalog exceeds 8 MiB"); return; }
         files.put(DialogPageLayout.PATH,data);
-        DialogPageUi.install(files);
+        DialogPageUi.install(files,hitTargets);
         notices.add("live dialog pages: "+catalog.size()+" fonts, "+variants+" tinted cells");
     }
 

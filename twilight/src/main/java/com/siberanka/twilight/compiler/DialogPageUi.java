@@ -81,7 +81,8 @@ public final class DialogPageUi {
         String head="('%."+ (start+length)+"s' * "+src+")";
         return start==0?head:"("+head+" - ('%."+start+"s' * "+src+"))";
     }
-    static void install(Map<String,byte[]> files){
+    static void install(Map<String,byte[]> files){install(files,false);}
+    static void install(Map<String,byte[]> files,boolean hitTargets){
         var old=files.get(JavaContainerUi.PATH);
         var ui=old==null?obj("{namespace:'chest'}"):obj(new String(old,StandardCharsets.UTF_8));
         var screen=ui.has("large_chest_screen")?ui.getAsJsonObject("large_chest_screen"):new JsonObject();
@@ -140,6 +141,7 @@ public final class DialogPageUi {
         }
         // Official container button prototype, with a distinct source slot for
         // each candidate region. A positioned action has no duplicate footer button.
+        if(hitTargets){
         var target=obj("{type:'panel',size:[1,1],anchor_from:'top_left',anchor_to:'top_left',use_anchored_offset:true,bindings:[],controls:[{'click@common.container_slot_button_prototype':{$item_collection_name:'container_items',size:['100%','100%'],layer:1}}]}");
         var hitBindings=target.getAsJsonArray("bindings");
         hitBindings.add(nameBinding());
@@ -159,6 +161,7 @@ public final class DialogPageUi {
             instance.addProperty("layer",DialogPageLayout.LIMIT+slot);
             layers.add(ref("hit_"+slot+"@chest.tw_art_hit",instance));
         }
+        }
         controls.add(ref("art",canvas));
         // Fixed collection indices attach genuine vanilla container input to each server-owned button.
         for(int slot=ACTION_SLOT;slot<SLOTS;slot+=2){
@@ -173,12 +176,12 @@ public final class DialogPageUi {
                 button.addProperty("collection_index",slot+col);
                 button.add("offset",JsonParser.parseString(col==0?"[-62,0]":"[62,0]"));
                 button.getAsJsonArray("bindings").add(nameBinding());
-                button.getAsJsonArray("bindings").add(view("(not ((#hover_text - '[tw:caption]') = #hover_text))","#visible"));
+                button.getAsJsonArray("bindings").add(view(hitTargets?"(not ((#hover_text - '[tw:caption]') = #hover_text))":"(not (#hover_text = ''))","#visible"));
                 row.getAsJsonArray("controls").add(ref("button_"+col,button));
             }
             var wrapper=obj("{type:'collection_panel',collection_name:'container_items',size:[248,22],controls:[]}");
             row.addProperty("collection_index",slot);
-            var visible=new JsonArray();visible.add(nameBinding());visible.add(view("(not ((#hover_text - '[tw:caption]') = #hover_text))","#visible"));
+            var visible=new JsonArray();visible.add(nameBinding());visible.add(view(hitTargets?"(not ((#hover_text - '[tw:caption]') = #hover_text))":"(not (#hover_text = ''))","#visible"));
             row.add("bindings",visible);
             wrapper.getAsJsonArray("controls").add(ref("slots",row));
             controls.add(ref("row_"+slot,wrapper));

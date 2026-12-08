@@ -169,6 +169,14 @@ class DialogPageTest {
         assertTrue(DialogPageUi.encodeHits(new DialogPageLayout.ResolvedPage("READY",page,List.of(button),List.of(a,gap))).isEmpty());
     }
 
+    @Test void experimentalControlsAreNotGeneratedUnlessRequested(){
+        var files=new HashMap<String,byte[]>();
+        DialogPageUi.install(files,true);
+        var ui=JsonParser.parseString(new String(files.get(JavaContainerUi.PATH),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        assertTrue(ui.has("tw_art_hit"));
+        assertTrue(ui.getAsJsonObject("tw_art_hit").toString().contains("common.container_slot_button_prototype"));
+    }
+
     @Test void bothChestProfilesKeepTheirExistingRoutes(){
         var files=new HashMap<String,byte[]>();
         var chest=JavaContainerUi.chestScreen(true,true,true);
@@ -181,8 +189,7 @@ class DialogPageTest {
         assertTrue(routes.get(original.size()).toString().contains(DialogPageUi.TITLE));
         assertEquals(chest.get("small_chest_screen"),ui.get("small_chest_screen"));
         assertTrue(ui.has("tw_glyph_7"));
-        assertTrue(ui.has("tw_art_hit"));
-        assertTrue(ui.getAsJsonObject("tw_art_hit").toString().contains("common.container_slot_button_prototype"));
+        assertFalse(ui.has("tw_art_hit")); // unchanged default carrier
         assertEquals("collection_panel",ui.getAsJsonObject("tw_live_dialog").get("type").getAsString());
         var canvas=ui.getAsJsonObject("tw_page_content").getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("art");
         assertEquals("container_items",canvas.get("collection_name").getAsString());

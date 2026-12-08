@@ -206,6 +206,8 @@ public final class BedrockPackCompiler {
         return this;
     }
     private boolean graphicalBodies;
+    private boolean dialogHitTargets;
+    public BedrockPackCompiler withDialogHitTargets(boolean enabled){dialogHitTargets=enabled;return this;}
     public BedrockPackCompiler withGraphicalBodies(boolean enabled){graphicalBodies=enabled;return this;}
 
     public BedrockPackCompiler withMaxAnimatedFrame(int pixels) {
@@ -789,7 +791,7 @@ public final class BedrockPackCompiler {
             // A failed optional bitmap build must never prevent the known-good R4 pack from publishing.
             Map<String,byte[]> stagedScenes=new java.util.LinkedHashMap<>(packFiles);
             try{
-                graphicalScenes=GraphicalBodyCompiler.install(resources,stagedScenes,notices,vanillaAssets);
+                graphicalScenes=GraphicalBodyCompiler.install(resources,stagedScenes,notices,vanillaAssets,dialogHitTargets);
                 // Runtime glyph metrics are useful even if no static scene matches.
                 packFiles.putAll(stagedScenes);
             }catch(IOException|RuntimeException failure){

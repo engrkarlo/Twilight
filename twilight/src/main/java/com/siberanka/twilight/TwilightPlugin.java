@@ -932,7 +932,8 @@ public final class TwilightPlugin extends JavaPlugin {
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
                         + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
-                        + "|dialog-graphical-runtime-pages-v7=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-graphical-runtime-pages-v8=" + getConfig().getBoolean("dialogs.graphical-body",false)
+                        + "|dialog-hit-targets=" + getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
@@ -978,6 +979,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
+                                .withDialogHitTargets(getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -1003,6 +1005,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
                                 .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
                                 .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
+                                .withDialogHitTargets(getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);

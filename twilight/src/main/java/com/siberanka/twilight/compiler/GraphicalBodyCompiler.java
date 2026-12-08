@@ -27,6 +27,10 @@ final class GraphicalBodyCompiler {
 
     static int install(ResourceIndex resources,Map<String,byte[]> files,List<String> notices,
                        VanillaAssetCache vanilla) throws IOException {
+        return install(resources,files,notices,vanilla,false);
+    }
+    static int install(ResourceIndex resources,Map<String,byte[]> files,List<String> notices,
+                       VanillaAssetCache vanilla,boolean hitTargets) throws IOException {
         byte[] data=files.get(DialogCompiler.CATALOG_PATH), uiBytes=files.get(NormalDialogUi.PATH);
         if(data==null||uiBytes==null)return 0;
         var catalogJson=JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject();
@@ -88,7 +92,7 @@ final class GraphicalBodyCompiler {
         var glyphCatalog=DialogGlyphCatalog.parse(catalogJson,files::containsKey);
         var pageFiles=new LinkedHashMap<>(files);
         try {
-            DialogPageAssets.install(resources,fonts,translations,pageFiles,notices);
+            DialogPageAssets.install(resources,fonts,translations,pageFiles,notices,hitTargets);
             if(pageFiles.containsKey(DialogPageLayout.PATH))files.putAll(pageFiles);
         } catch(IOException|RuntimeException failure) {
             notices.add("live dialog pages unavailable: "+failure.getMessage());

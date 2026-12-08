@@ -27,6 +27,20 @@ final class RegistryPacketAccess {
         return ((List<?>)invoke(packet,"getEntries")).size();
     }
 
+    /** Read raw dialog definitions without resolving keys or shifting known-pack holes.
+     * Unknown entries must remain unavailable, never borrowed from another ordinal. */
+    static java.util.Map<Integer,NbtMap> definitions(Object packet) throws ReflectiveOperationException {
+        int count=dialogCount(packet);
+        if(count<0 || count>4096)return java.util.Map.of();
+        var entries=(List<?>)invoke(packet,"getEntries");
+        var result=new java.util.HashMap<Integer,NbtMap>();
+        for(int i=0;i<entries.size();i++){
+            Object data=invoke(entries.get(i),"getData");
+            if(data instanceof NbtMap definition)result.put(i,definition);
+        }
+        return java.util.Map.copyOf(result);
+    }
+
     /** Rebuild only changed entries. Retain null (known-pack) entries and all numeric IDs. */
     static ClientboundRegistryDataPacket decorate(ClientboundRegistryDataPacket packet) throws ReflectiveOperationException {
         if (dialogCount(packet) < 0) return packet;

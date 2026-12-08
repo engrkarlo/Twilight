@@ -38,7 +38,18 @@ public final class GeyserDialogBridge implements AutoCloseable {
         boolean show(GeyserSession session, org.cloudburstmc.nbt.NbtMap dialog);
         void clear(GeyserSession session);
     }
+    private record RegistrySnapshot(long epoch,java.util.Map<Integer,org.cloudburstmc.nbt.NbtMap> definitions) {}
+    private final java.util.Map<GeyserSession,RegistrySnapshot> registeredDialogs=
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private volatile Pages pages;
+
+    private org.cloudburstmc.nbt.NbtMap definition(GeyserSession session,Holder<org.cloudburstmc.nbt.NbtMap> holder){
+        if(!holder.isId())return holder.custom();
+        var snapshot=registeredDialogs.get(session);
+        // Geyser increments this epoch before clearing registries during reconfiguration.
+        if(snapshot==null || snapshot.epoch()!=session.getReconfigCount())return null;
+        return snapshot.definitions().get(holder.id());
+    }
     public GeyserDialogBridge withPages(Pages pages) {
         this.pages=pages;
         clear.attach();
@@ -151,22 +162,34 @@ public final class GeyserDialogBridge implements AutoCloseable {
         var h=session.getInventoryHolder();
         return h==null?"none":h.inventory().getClass().getSimpleName();
     }
-    private final class Observer<P extends Packet> extends PacketTranslator<P> implements TranslatorChain.Link{
+    private final class Observer<P extends Packet>{
         private final Class<P> type;
-        private PacketTranslator<P> downstream;
+        private volatile Hook<P> installed;
         Observer(Class<P> type){this.type=type;}
         @SuppressWarnings("unchecked")
-        void attach(){
+        synchronized void attach(){
             var translators=Registries.JAVA_PACKET_TRANSLATORS.get();
             var current=translators.get(type);
-            if(current==null||TranslatorChain.installed(current,this))return;
-            downstream=(PacketTranslator<P>)current;
-            translators.put(type,this);
+            if(current==null || (installed!=null && TranslatorChain.installed(current,installed)))return;
+            var replacement=new Hook<>(this,(PacketTranslator<P>)current);
+            installed=replacement;
+            translators.put(type,replacement);
         }
-        void detach(){
-            if(downstream!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(type,this,downstream);
+        synchronized void detach(){
+            var previous=installed;
+            installed=null;
+            if(previous!=null)Registries.JAVA_PACKET_TRANSLATORS.get().replace(type,previous,previous.downstream);
         }
+    }
+
+    // Never reassign a wrapper's downstream after registration. An opaque
+    // third-party wrapper may still reference an older Twilight hook.
+    private final class Hook<P extends Packet> extends PacketTranslator<P> implements TranslatorChain.Link{
+        private final Observer<P> owner;
+        private final PacketTranslator<P> downstream;
+        Hook(Observer<P> owner,PacketTranslator<P> downstream){this.owner=owner;this.downstream=downstream;}
         @Override public void translate(GeyserSession session,P packet){
+            if(closed || owner.installed!=this){downstream.translate(session,packet);return;}
             P original = packet;
             try {
                 if(!closed && PersistentDialogViewer.owns(session) && (packet instanceof ClientboundShowDialogGamePacket
@@ -174,21 +197,28 @@ public final class GeyserDialogBridge implements AutoCloseable {
                         ||packet instanceof ClientboundOpenScreenPacket))PersistentDialogViewer.close(session);
                 var live=pages;
                 if (!closed && live!=null) {
+                    if(packet instanceof ClientboundRegistryDataPacket registryPacket &&
+                            RegistryPacketAccess.dialogCount(registryPacket)>=0){
+                        registeredDialogs.remove(session);
+                        registeredDialogs.put(session,new RegistrySnapshot(session.getReconfigCount(),
+                                RegistryPacketAccess.definitions(registryPacket)));
+                    }
                     if (packet instanceof ClientboundShowDialogGamePacket game) {
                         // A failing compatibility renderer must release its old view
                         // before the original Geyser route receives the new definition.
                         try {
-                            if (!game.getDialog().isId() && live.show(session,game.getDialog().custom())) return;
-                            if (game.getDialog().isId())DialogTrace.log(session,"live page declined: REGISTERED_DIALOG_ROUTE");
+                            var raw=definition(session,game.getDialog());
+                            if(raw!=null && live.show(session,raw))return;
+                            if(raw==null)DialogTrace.log(session,"live page declined: REGISTRY_DEFINITION_UNAVAILABLE");
                         } catch (RuntimeException | LinkageError failure) {
                             DialogTrace.log(session,"live page declined: RENDERER_EXCEPTION "+failure.getClass().getSimpleName());
                         }
                         live.clear(session);
                     } else if (packet instanceof ClientboundClearDialogPacket) live.clear(session);
                 }
-                if (!closed && normalLayout) packet = type.cast(decorate(session,packet));
+                if (!closed && normalLayout) packet = owner.type.cast(decorate(session,packet));
                 if (!closed && DialogTrace.enabled()) {
-                    String info = "java " + type.getSimpleName() + " holder=" + holder(session);
+                    String info = "java " + owner.type.getSimpleName() + " holder=" + holder(session);
                     if (original instanceof ClientboundShowDialogGamePacket showPacket)
                         info += showPacket.getDialog().isId() ? " registered id=" + showPacket.getDialog().id() : " inline";
                     if (original instanceof ClientboundRegistryDataPacket registryPacket) {
@@ -244,6 +274,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
 
     @Override public synchronized void close(){
         closed=true;
+        registeredDialogs.clear();
         GeyserEvents.unregisterAll(registrar);
         // Keep the guard installed until each owned fake inventory is closed on
         // its session event loop. Do not detach ahead of those queued closes.

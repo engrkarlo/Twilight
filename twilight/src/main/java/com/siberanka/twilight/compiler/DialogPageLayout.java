@@ -84,8 +84,13 @@ public final class DialogPageLayout {
         return "layout "+com.siberanka.twilight.dialog.RuntimeGlyphLayout.layout(runs,metrics,1024,LIMIT).failure();
     }
 
-    public record ResolvedPage(String reason,Page page,List<org.cloudburstmc.nbt.NbtMap> artworkActions) {
-        public ResolvedPage { artworkActions=List.copyOf(artworkActions); }
+    public record HitRegion(int x,int y,int width,int height,int layer,org.cloudburstmc.nbt.NbtMap button){}
+    public record ResolvedPage(String reason,Page page,List<org.cloudburstmc.nbt.NbtMap> artworkActions,
+                               List<HitRegion> hitRegions) {
+        public ResolvedPage { artworkActions=List.copyOf(artworkActions);hitRegions=List.copyOf(hitRegions); }
+        public ResolvedPage(String reason,Page page,List<org.cloudburstmc.nbt.NbtMap> artworkActions){
+            this(reason,page,artworkActions,List.of());
+        }
     }
 
     /** The shared runtime layout is authoritative for the live renderer too. The
@@ -93,7 +98,8 @@ public final class DialogPageLayout {
     public ResolvedPage resolve(org.cloudburstmc.nbt.NbtMap original,
                                 java.util.function.Function<String,String> translations) {
         var result=com.siberanka.twilight.dialog.RuntimeDialogLayout.resolve(original,metrics,translations);
-        if(result.page()==null)return new ResolvedPage(result.status().name(),null,List.of());
+        if(result.page()==null)return new ResolvedPage(result.status().name()+
+                (result.detail().isEmpty()?"":": "+result.detail()),null,List.of());
         var bodies=result.page().bodies();
         if(result.page().drawCount()>LIMIT)return new ResolvedPage("DRAW_CAPACITY",null,List.of());
         int width=0,height=0;
@@ -105,17 +111,21 @@ public final class DialogPageLayout {
         if(width<1 || height<1 || width>1024 || height>1024)
             return new ResolvedPage("PAGE_BOUNDS",null,List.of());
         var sprites=new ArrayList<Sprite>();
+        var regions=new ArrayList<HitRegion>();
         int y=0;
         for(var body:bodies){
             var part=body.layout();
             var page=toPage(part);
             if(page==null)return new ResolvedPage("UNAVAILABLE_TEXTURE",null,List.of());
             int x=(width-page.width())/2;
+            int baseLayer=sprites.size();
             for(var sprite:page.sprites())sprites.add(new Sprite(sprite.texture(),sprite.x()+x,
                     sprite.y()+y,sprite.width(),sprite.height(),sprite.rgb()));
+            for(var region:body.hitRegions())regions.add(new HitRegion(region.x()-part.minX()+x,
+                    region.y()-part.minY()+y,region.width(),region.height(),baseLayer+region.layer(),region.button()));
             y+=page.height()+4;
         }
-        return new ResolvedPage("READY",new Page(width,height,List.copyOf(sprites)),result.page().artworkActions());
+        return new ResolvedPage("READY",new Page(width,height,List.copyOf(sprites)),result.page().artworkActions(),regions);
     }
 
     public Page layout(List<GraphicalBody.Run> runs) {

@@ -44,7 +44,12 @@ public final class GraphicalBody {
         return result==null?List.of():result.runs();
     }
 
-    public record Artwork(List<Run> runs, List<NbtMap> actions) {}
+    /** Source offsets are Unicode code points, including newline and spacing glyphs. */
+    public record HitSpan(int from,int to,NbtMap button) {}
+    public record Artwork(List<Run> runs,List<NbtMap> actions,List<HitSpan> hitSpans) {
+        public Artwork { runs=List.copyOf(runs);actions=List.copyOf(actions);hitSpans=List.copyOf(hitSpans); }
+        public Artwork(List<Run> runs,List<NbtMap> actions){this(runs,actions,List.of());}
+    }
 
     /** Used by the source compiler and inline runtime; commands come only from the real
      * component. A tooltip becomes the action label, never a command supplied by the pack. */
@@ -55,37 +60,47 @@ public final class GraphicalBody {
     private static Artwork collect(Object component, Function<String,String> translations,boolean events) {
         var collector = new Collector(translations,events);
         try {
-            collector.visit(component,"minecraft:default",0xffffff,0);
-            return new Artwork(List.copyOf(collector.runs),List.copyOf(collector.actions.values()));
+            collector.visit(component,"minecraft:default",0xffffff,0,null);
+            return new Artwork(collector.runs,List.copyOf(collector.actions.values()),collector.hits);
         } catch (IllegalArgumentException rejected) { return null; }
     }
     private static final class Collector {
         final Function<String,String> translations;
         final List<Run> runs = new ArrayList<>();
         final Map<String,NbtMap> actions=new LinkedHashMap<>();
+        final List<HitSpan> hits=new ArrayList<>();
         final boolean events;
-        int nodes, chars;
+        int nodes, chars,codepoints;
         Collector(Function<String,String> translations,boolean events) { this.translations=translations;this.events=events; }
-        void add(String font, String text,int rgb) {
+        void add(String font, String text,int rgb,NbtMap action) {
             if (text.isEmpty()) return;
             if ((chars += text.length()) > 2048 || text.indexOf('\u00a7') >= 0) throw new IllegalArgumentException("text budget");
+            int start=codepoints;
+            codepoints+=text.codePointCount(0,text.length());
+            if(action!=null){
+                if(!hits.isEmpty() && hits.getLast().to()==start && hits.getLast().button().equals(action)){
+                    var previous=hits.removeLast();
+                    hits.add(new HitSpan(previous.from(),codepoints,action));
+                }else hits.add(new HitSpan(start,codepoints,action));
+            }
             if (!runs.isEmpty() && runs.getLast().font().equals(font) && runs.getLast().rgb()==rgb) {
                 Run old = runs.removeLast(); runs.add(new Run(font, old.text()+text,rgb));
             } else runs.add(new Run(font,text,rgb));
         }
-        void visit(Object value, String font,int rgb,int depth) {
+        NbtMap visit(Object value, String font,int rgb,int depth,NbtMap action) {
             if (++nodes > 256 || depth > 16) throw new IllegalArgumentException("component budget");
-            if (value instanceof String text) { add(font,text,rgb); return; }
+            if (value instanceof String text) { add(font,text,rgb,action); return action; }
             if (value instanceof List<?> list) {
-                if (list.isEmpty()) return;
+                if (list.isEmpty()) return action;
                 Object first = unwrap(list.getFirst());
-                visit(first,font,rgb,depth+1);
+                NbtMap inheritedAction=visit(first,font,rgb,depth+1,action);
                 String inherited = first instanceof NbtMap map ? font(map,font) : font;
-                for (int i=1;i<list.size();i++) visit(unwrap(list.get(i)),inherited,first instanceof NbtMap map ? color(map,rgb) : rgb,depth+1);
-                return;
+                for (int i=1;i<list.size();i++) visit(unwrap(list.get(i)),inherited,
+                        first instanceof NbtMap map ? color(map,rgb) : rgb,depth+1,inheritedAction);
+                return inheritedAction;
             }
             if (!(value instanceof NbtMap map)) throw new IllegalArgumentException("component type");
-            if (map.size()==1 && map.containsKey("")) { visit(map.get(""),font,rgb,depth+1); return; }
+            if (map.size()==1 && map.containsKey("")) return visit(map.get(""),font,rgb,depth+1,action);
             // Only supported solid colors and unmodified bitmap text are rendered.
             for (String field : map.keySet()) {
                 if (!Set.of("text","translate","fallback","with","extra","font","color","shadow_color",
@@ -98,9 +113,12 @@ public final class GraphicalBody {
             rgb=color(map,rgb);
             if (map.containsKey("shadow_color") && !(map.get("shadow_color") instanceof Number n && n.intValue()==0))
                 throw new IllegalArgumentException("shadow");
-            if(events) collectEvent(map);
+            if(events){
+                NbtMap own=collectEvent(map);
+                if(own!=null)action=own;
+            }
             font=font(map,font);
-            if (map.get("text") instanceof String literal) add(font,literal,rgb);
+            if (map.get("text") instanceof String literal) add(font,literal,rgb,action);
             else if (map.get("translate") instanceof String key) {
                 String translated=translations.apply(key);
                 if (translated==null || translated.equals(key)) translated=map.get("fallback") instanceof String fallback ? fallback:null;
@@ -111,23 +129,24 @@ public final class GraphicalBody {
                 while(matcher.find()) {
                     String part=translated.substring(end,matcher.start());
                     if(part.indexOf('%')>=0)throw new IllegalArgumentException("format");
-                    add(font,part,rgb);
-                    if(matcher.group(2).equals("%"))add(font,"%",rgb);
+                    add(font,part,rgb,action);
+                    if(matcher.group(2).equals("%"))add(font,"%",rgb,action);
                     else {
                         int index=matcher.group(1)==null?implicit++:Integer.parseInt(matcher.group(1))-1;
                         if(index<0||index>=args.size())throw new IllegalArgumentException("argument");
-                        visit(unwrap(args.get(index)),font,rgb,depth+1);
+                        visit(unwrap(args.get(index)),font,rgb,depth+1,action);
                     }
                     end=matcher.end();
                 }
                 String tail=translated.substring(end);
                 if(tail.indexOf('%')>=0)throw new IllegalArgumentException("format");
-                add(font,tail,rgb);
+                add(font,tail,rgb,action);
             } else throw new IllegalArgumentException("component content");
             if(map.get("extra") instanceof List<?> children)
-                for(Object child:children)visit(unwrap(child),font,rgb,depth+1);
+                for(Object child:children)visit(unwrap(child),font,rgb,depth+1,action);
+            return action;
         }
-        void collectEvent(NbtMap map) {
+        NbtMap collectEvent(NbtMap map) {
             Object label=null;
             if(map.containsKey("hover_event")){
                 if(!(map.get("hover_event") instanceof NbtMap hover)
@@ -137,14 +156,14 @@ public final class GraphicalBody {
                 if(label==null)label=hover.get("contents");
                 if(label==null)throw new IllegalArgumentException("missing hover text");
             }
-            if(!map.containsKey("click_event"))return;
+            if(!map.containsKey("click_event"))return null;
             if(!(map.get("click_event") instanceof NbtMap click)
                     || !Set.of("run_command","minecraft:run_command").contains(click.getString("action")))
                 throw new IllegalArgumentException("click event");
             String command=click.getString("command");
             if(command.isBlank()||command.length()>2048||command.indexOf('\n')>=0||command.indexOf('\r')>=0)
                 throw new IllegalArgumentException("click command");
-            if(actions.containsKey(command))return;
+            if(actions.containsKey(command))return actions.get(command);
             if(actions.size()>=16)throw new IllegalArgumentException("click budget");
             // Only preserve a simple literal or translation as a visible label. Never allow
             // a tooltip to introduce a new action, layout marker, or custom font.
@@ -160,9 +179,11 @@ public final class GraphicalBody {
             }
             if(caption.length()>128||caption.contains("[tw:")||caption.indexOf('\u00a7')>=0)
                 caption="Action "+(actions.size()+1);
-            actions.put(command,NbtMap.builder().putString("label",caption)
+            var button=NbtMap.builder().putString("label",caption)
                     .putCompound("action",NbtMap.builder().putString("type","minecraft:run_command")
-                            .putString("command",command).build()).build());
+                            .putString("command",command).build()).build();
+            actions.put(command,button);
+            return button;
         }
         Object unwrap(Object v) { return v instanceof NbtMap m && m.size()==1 && m.containsKey("") ? m.get(""):v; }
         int color(NbtMap map,int inherited){

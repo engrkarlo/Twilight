@@ -62,6 +62,24 @@ class RuntimeGlyphLayoutTest {
             assertEquals(action,result.page().original().getList("actions",NbtType.COMPOUND).getFirst());
         }
     }
+    @Test void inheritedArtworkActionsFollowRenderedGlyphsNotNegativeSpacing(){
+        var clickable=NbtMap.builder().putString("font","demo:book").putString("text","AX")
+                .putCompound("click_event",NbtMap.builder().putString("action","run_command")
+                        .putString("command","trigger page set 2").build())
+                .putList("extra",NbtType.COMPOUND,List.of(NbtMap.builder().putString("text","B").build())).build();
+        var body=NbtMap.builder().putString("type","plain_message").putCompound("contents",clickable).build();
+        var dialog=NbtMap.builder().putCompound("body",body).build();
+        var page=RuntimeDialogLayout.resolve(dialog,catalog(),k->null).page();
+        assertNotNull(page);
+        var draws=page.bodies().getFirst().layout().draws();
+        var regions=page.bodies().getFirst().hitRegions();
+        assertEquals(2,regions.size());
+        assertEquals(List.of(0,2),draws.stream().map(RuntimeGlyphLayout.Draw::sourceIndex).toList());
+        assertEquals(draws.getFirst().x(),regions.getFirst().x());
+        assertEquals(draws.getLast().x(),regions.getLast().x());
+        assertEquals(page.artworkActions().getFirst(),regions.getLast().button());
+    }
+
     @Test void missingTextureAndUnsupportedContentFailClosed(){
         var missing=DialogGlyphCatalog.parse(JsonParser.parseString(METRICS).getAsJsonObject(),name->!name.contains("g0001"));
         assertEquals(RuntimeGlyphLayout.Failure.MISSING_GLYPH,RuntimeGlyphLayout.layout(

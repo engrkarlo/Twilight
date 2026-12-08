@@ -40,7 +40,6 @@ final class ProxyRuntime implements AutoCloseable {
     private final GeyserTextLayoutBridge text;
     private final GeyserLanguageBridge language;
     private final LoadingGuard guard;
-    private com.siberanka.twilight.dialog.GeyserDialogBridge dialogs;
     private volatile GeyserDisplayBridge displays;
     private volatile GeyserWornElytra wornElytra;
     private volatile SessionDisplays sessionDisplays;
@@ -92,13 +91,6 @@ final class ProxyRuntime implements AutoCloseable {
             platform.warn("Loading protection is unavailable for this Geyser build.", failure);
         }
         ProxyRuntime runtime = new ProxyRuntime(text, language, guard);
-        if (config.normalDialogs()) {
-            try {
-                runtime.dialogs = com.siberanka.twilight.dialog.GeyserDialogBridge.start(owner, true);
-            } catch (RuntimeException | LinkageError failure) {
-                platform.warn("Java dialog styling is unavailable on this Geyser build.", failure);
-            }
-        }
         runtime.networkSettings = config.network();
         if (config.network().enabled()) {
             int threads = com.siberanka.twilight.network.Threads.network(config.network().threads(), 0);
@@ -274,7 +266,7 @@ final class ProxyRuntime implements AutoCloseable {
 
     @Override
     public void close() {
-        for (AutoCloseable part : new AutoCloseable[]{dialogs, network, text, language, guard, blocks, skulls, displays, wornElytra, models}) {
+        for (AutoCloseable part : new AutoCloseable[]{network, text, language, guard, blocks, skulls, displays, wornElytra, models}) {
             if (part == null) continue;
             try {
                 part.close();

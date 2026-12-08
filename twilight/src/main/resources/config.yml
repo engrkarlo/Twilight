@@ -26,21 +26,6 @@ generation:
   # Inventory sprite icons and glyphs are not resized. Rebuild after changing.
   max-animated-texture-frame: 0
 
-# Java dialog presentation for Bedrock players using Geyser.
-dialogs:
-  # Enable Java-style standard dialogs, then rebuild the pack and restart Geyser.
-  normal-layout: false
-  # Original bitmap artwork and compatible static compositions. Requires normal-layout.
-  # Glyph extraction is automatic; unsupported or unmatched dialogs use native Geyser forms.
-  graphical-body: false
-  # Reuse one read-only container for compatible graphical pages on Geyser-Spigot.
-  live-pages: true
-  # Opt-in positioned artwork controls. Requires a rebuilt pack and real-client validation.
-  # Unsupported or overlapping regions retain their ordinary action buttons.
-  experimental-artwork-hit-targets: false
-  # Passive packet timeline for troubleshooting; restart to enable Java packet observation.
-  trace: false
-
 models:
   # How ModelEngine and BetterModel models reach Bedrock players.
   #   auto:    every model that converts fully is one Bedrock custom entity (animations run on the player's device,

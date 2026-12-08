@@ -200,16 +200,6 @@ public final class BedrockPackCompiler {
     private int maxGlyphCell = 512;
     private int maxAnimatedFrame = 0;
     /** 0 preserves source resolution. The optional limit applies only to animated model atlases. */
-    private boolean normalDialogs;
-    public BedrockPackCompiler withNormalDialogs(boolean enabled) {
-        normalDialogs = enabled;
-        return this;
-    }
-    private boolean graphicalBodies;
-    private boolean dialogHitTargets;
-    public BedrockPackCompiler withDialogHitTargets(boolean enabled){dialogHitTargets=enabled;return this;}
-    public BedrockPackCompiler withGraphicalBodies(boolean enabled){graphicalBodies=enabled;return this;}
-
     public BedrockPackCompiler withMaxAnimatedFrame(int pixels) {
         maxAnimatedFrame = pixels == 0 ? 0 : Math.clamp(pixels, 64, 2048);
         return this;
@@ -783,26 +773,6 @@ public final class BedrockPackCompiler {
                     new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)));
         }
 
-        String dialogSpriteSource = normalDialogs
-                ? NormalDialogUi.install(packFiles, resources, vanillaAssets, notices) : "disabled";
-        int dialogGlyphs=(normalDialogs&&graphicalBodies)?DialogCompiler.compile(resources,packFiles,notices,vanillaAssets):0;
-        int graphicalScenes=0;
-        if(normalDialogs&&graphicalBodies){
-            // A failed optional bitmap build must never prevent the known-good R4 pack from publishing.
-            Map<String,byte[]> stagedScenes=new java.util.LinkedHashMap<>(packFiles);
-            try{
-                graphicalScenes=GraphicalBodyCompiler.install(resources,stagedScenes,notices,vanillaAssets,dialogHitTargets);
-                // Runtime glyph metrics are useful even if no static scene matches.
-                packFiles.putAll(stagedScenes);
-            }catch(IOException|RuntimeException failure){
-                notices.add("bitmap dialog scenes unavailable; retaining standard dialog UI: "+failure.getMessage());
-            }
-        }
-        int viewerGlyphs=0;
-        if(normalDialogs&&graphicalBodies){
-            try{viewerGlyphs=DialogViewerUi.install(packFiles);}
-            catch(RuntimeException failure){notices.add("dialog viewer diagnostic unavailable: "+failure.getMessage());}
-        }
         String background = config.nametagBackground();
         if ("hidden".equals(background) || "auto".equals(background) && nameplatePlugin) {
             packFiles.put(NametagMaterial.PATH, NametagMaterial.hiddenBackground());
@@ -846,12 +816,6 @@ public final class BedrockPackCompiler {
         report.add("long_pack_path_examples",GSON.toJsonTree(longPaths.stream().limit(25).toList()));
         if(!longPaths.isEmpty())notices.add("Bedrock path portability: "+longPaths.size()+" paths reach 80 characters; see build-report.json");
         report.add("pack_texture_optimization", textureStats.json());
-        report.addProperty("dialog_asset_glyphs",dialogGlyphs);
-        report.addProperty("dialog_graphical_scenes",graphicalScenes);
-        report.addProperty("dialog_viewer_palette",viewerGlyphs);
-        report.addProperty("dialog_live_pages",packFiles.containsKey(DialogPageLayout.PATH));
-        report.addProperty("dialog_renderer", normalDialogs ? "java_style_normal_v4" : "native_geyser");
-        report.addProperty("dialog_button_sprites", dialogSpriteSource);
         report.addProperty("animated_equipment_attachables", packFiles.keySet().stream()
                 .filter(p -> p.startsWith("render_controllers/") && p.endsWith("_equipment.json")).count());
         report.addProperty("custom_wearable_rigs", packFiles.keySet().stream()

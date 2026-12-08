@@ -20,9 +20,6 @@ import org.cloudburstmc.protocol.bedrock.packet.ChangeDimensionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityAbsolutePacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityDeltaPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
-import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
-import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
-import org.cloudburstmc.protocol.bedrock.packet.ClientboundCloseFormPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
@@ -71,7 +68,6 @@ public final class SessionNetwork extends ChannelDuplexHandler {
     /** What a connection needs from its server. */
     public interface Host {
         NetworkSettings settings();
-        default void dialogTrace(String event) {}
 
         default java.util.Set<String> horseArmor() { return java.util.Set.of(); }
         default java.util.Map<String,String> fishingRods() { return java.util.Map.of(); }
@@ -179,7 +175,6 @@ public final class SessionNetwork extends ChannelDuplexHandler {
 
     @Override
     public void write(ChannelHandlerContext ctx, Object message, ChannelPromise promise) throws Exception {
-        if(DialogTrace.enabled()&&message instanceof BedrockPacketWrapper w)tracePacket(w.getPacket(),"bedrock OUT");
         if (!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() != null) {
             boolean hold;
             try {
@@ -429,7 +424,6 @@ public final class SessionNetwork extends ChannelDuplexHandler {
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object message) throws Exception {
-        if(DialogTrace.enabled()&&message instanceof BedrockPacketWrapper w)tracePacket(w.getPacket(),"bedrock IN");
         if (!failed && message instanceof BedrockPacketWrapper wrapper && wrapper.getPacket() instanceof PlayerAuthInputPacket input) {
             try {
                 input(ctx, input);
@@ -438,30 +432,6 @@ public final class SessionNetwork extends ChannelDuplexHandler {
             }
         }
         ctx.fireChannelRead(message);
-    }
-
-    private void tracePacket(Object packet,String direction){
-        try{
-            if(packet instanceof ModalFormRequestPacket form){
-                String raw=form.getFormData();
-                int buttons=-1;
-                if(raw!=null&&raw.length()<=1_000_000){
-                    var json=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
-                    if(json.has("buttons")&&json.get("buttons").isJsonArray())buttons=json.getAsJsonArray("buttons").size();
-                }
-                host.dialogTrace(direction+" ModalFormRequest id="+form.getFormId()+" buttons="+buttons+" jsonBytes="+(raw==null?0:raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length));
-            }else if(packet instanceof ModalFormResponsePacket response){
-                String raw=response.getFormData();
-                String answer=raw!=null&&raw.strip().matches("[0-9]{1,9}")?raw.strip():"non-index or empty";
-                host.dialogTrace(direction+" ModalFormResponse id="+response.getFormId()+" cancel="+response.getCancelReason()+" index="+answer);
-            }else if(packet instanceof ClientboundCloseFormPacket){
-                host.dialogTrace(direction+" ClientboundCloseForm");
-            }else if(packet instanceof org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket open){
-                host.dialogTrace(direction+" ContainerOpen id="+open.getId()+" type="+open.getType());
-            }else if(packet instanceof org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket close){
-                host.dialogTrace(direction+" ContainerClose id="+close.getId());
-            }
-        }catch(RuntimeException|LinkageError failure){host.dialogTrace(direction+" trace unavailable "+failure.getClass().getSimpleName());}
     }
 
     private void input(ChannelHandlerContext ctx, PlayerAuthInputPacket input) {

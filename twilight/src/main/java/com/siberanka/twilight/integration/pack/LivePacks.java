@@ -74,50 +74,9 @@ public final class LivePacks implements AutoCloseable {
         private final FileStamp stamp;
         private volatile GeyserTextLayoutBridge.Layout layout;
         private volatile boolean layoutRead;
-        private volatile java.util.Set<String> dialogScenes;
-        private volatile com.siberanka.twilight.dialog.DialogGlyphCatalog dialogGlyphs;
-        private volatile boolean dialogGlyphsRead;
-        private volatile com.siberanka.twilight.dialog.ViewerPalette viewerPalette;
-        private volatile boolean viewerPaletteRead;
-
-        com.siberanka.twilight.dialog.ViewerPalette viewerPalette(){
-            if(!viewerPaletteRead)synchronized(this){
-                if(!viewerPaletteRead){
-                    try{viewerPalette=com.siberanka.twilight.dialog.ViewerPalette.read(file);}
-                    catch(IOException|RuntimeException invalid){viewerPalette=null;}
-                    viewerPaletteRead=true;
-                }
-            }
-            return viewerPalette;
-        }
-
-        com.siberanka.twilight.dialog.DialogGlyphCatalog dialogGlyphs(){
-            if(!dialogGlyphsRead)synchronized(this){
-                if(!dialogGlyphsRead){
-                    try{dialogGlyphs=com.siberanka.twilight.dialog.DialogGlyphCatalog.read(file);}
-                    catch(IOException|RuntimeException invalid){dialogGlyphs=null;}
-                    dialogGlyphsRead=true;
-                }
-            }
-            return dialogGlyphs;
-        }
-        private final com.siberanka.twilight.compiler.DialogPageLayout pages;
-
-        java.util.Set<String> dialogScenes() {
-            var cached=dialogScenes;
-            if(cached!=null)return cached;
-            synchronized(this){
-                if(dialogScenes==null){
-                    try{dialogScenes=com.siberanka.twilight.dialog.GraphicalBody.read(file);}
-                    catch(IOException|RuntimeException invalid){dialogScenes=java.util.Set.of();}
-                }
-                return dialogScenes;
-            }
-        }
 
         private Snapshot(Path file, UUID uuid, int[] version, ResourcePack pack, DisplayIndex index,
-                         EntityModelCatalog models, FileStamp stamp, com.siberanka.twilight.compiler.DialogPageLayout pages) {
-            this.pages=pages;
+                         EntityModelCatalog models, FileStamp stamp) {
             this.file = file;
             this.uuid = uuid;
             this.version = version;
@@ -218,7 +177,7 @@ public final class LivePacks implements AutoCloseable {
         // Hash and size now, not while the first player waits for the pack list.
         pack.codec().sha256();
         pack.codec().size();
-        current = new Snapshot(target, probe.uuid, probe.version, pack, probe.index, probe.models, FileStamp.read(target),probe.pages);
+        current = new Snapshot(target, probe.uuid, probe.version, pack, probe.index, probe.models, FileStamp.read(target));
         retire(target);
     }
 
@@ -251,28 +210,6 @@ public final class LivePacks implements AutoCloseable {
     public boolean hasModel(GeyserConnection session, EntityModelCatalog.Model model) {
         Snapshot offered = sessions.get(session);
         return ordered && offered != null && offered.models.supports(model);
-    }
-
-    /** Only use scenes from the verified archive actually offered to this connection. */
-    public java.util.Set<String> dialogScenes(GeyserConnection session){
-        Snapshot offered=sessions.get(session);
-        return offered==null?java.util.Set.of():offered.dialogScenes();
-    }
-
-    public com.siberanka.twilight.dialog.ViewerPalette viewerPalette(GeyserConnection session){
-        Snapshot offered=sessions.get(session);
-        return offered==null?null:offered.viewerPalette();
-    }
-
-    /** Runtime metrics only from the archive offered to this connection. */
-    public com.siberanka.twilight.dialog.DialogGlyphCatalog dialogGlyphs(GeyserConnection session){
-        Snapshot offered=sessions.get(session);
-        return offered==null?null:offered.dialogGlyphs();
-    }
-
-    public com.siberanka.twilight.compiler.DialogPageLayout dialogPages(GeyserConnection session) {
-        Snapshot offered=sessions.get(session);
-        return offered==null?null:offered.pages;
     }
 
     /** The text layout of the pack each session loaded. */
@@ -402,10 +339,7 @@ public final class LivePacks implements AutoCloseable {
         }
         DisplayIndex displays = DisplayIndex.read(file);
         if (!before.matches(file)) throw new IOException("The Twilight pack changed while reading it");
-        com.siberanka.twilight.compiler.DialogPageLayout pages=null;
-        try {pages=com.siberanka.twilight.compiler.DialogPageLayout.read(file);}
-        catch(IOException|RuntimeException e){logger.warning("Invalid live dialog page catalog: "+e.getMessage());}
-        return new Snapshot(file, uuid, version, null, displays, models, before,pages);
+        return new Snapshot(file, uuid, version, null, displays, models, before);
     }
 
     @Override

@@ -71,8 +71,6 @@ public final class TwilightPlugin extends JavaPlugin {
     /** Sends Bedrock players the pack deployed when they join; null when Geyser's start-up pack is all there is. */
     private com.siberanka.twilight.integration.pack.LivePacks livePacks;
     private com.siberanka.twilight.integration.text.GeyserTextLayoutBridge textBridge;
-    private com.siberanka.twilight.dialog.GeyserDialogBridge dialogBridge;
-    private com.siberanka.twilight.integration.dialog.LiveDialogPages dialogPages;
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
     private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
@@ -220,24 +218,6 @@ public final class TwilightPlugin extends JavaPlugin {
     }
 
     /** {@code /twilight diagnose}: the capability probe (which layers run, and why not) and every conflict finding. */
-    void diagnoseViewer(CommandSender sender) {
-        if(!(sender instanceof org.bukkit.entity.Player player)||dialogBridge==null||livePacks==null||
-                !getConfig().getBoolean("dialogs.trace",false)||!getConfig().getBoolean("dialogs.graphical-body",false)){
-            send(sender,"Viewer diagnostic requires a Bedrock player, graphical-body and trace.");return;
-        }
-        try{
-            var connection=org.geysermc.geyser.api.GeyserApi.api().connectionByUuid(player.getUniqueId());
-            if(!(connection instanceof org.geysermc.geyser.session.GeyserSession session)){
-                send(sender,"Viewer diagnostic is available on the local Bedrock connection only.");return;
-            }
-            var palette=livePacks.viewerPalette(session);
-            if(palette==null){send(sender,"No viewer palette in your offered pack. Reconvert and reconnect with Java container layout enabled.");return;}
-            dialogBridge.preview(session,palette,result->send(sender,
-                    result==com.siberanka.twilight.dialog.PersistentDialogViewer.OpenResult.OPENED
-                            ?result.message():"Viewer unavailable ["+result+"]: "+result.message()));
-        }catch(RuntimeException|LinkageError failure){send(sender,"Viewer unavailable: "+failure.getClass().getSimpleName());}
-    }
-
     void diagnose(CommandSender sender) {
         var environment = conflictEnvironment();
         var assessment = com.siberanka.twilight.conflicts.Conflicts.assess(environment, conflictSettings);
@@ -619,24 +599,6 @@ public final class TwilightPlugin extends JavaPlugin {
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Loading protection is unavailable for this Geyser build.", failure);
             }
-            com.siberanka.twilight.network.DialogTrace.configure(getConfig().getBoolean("dialogs.trace", false)?getLogger()::info:null);
-            boolean normalDialogs = getConfig().getBoolean("dialogs.normal-layout", false);
-            if (normalDialogs || getConfig().getBoolean("dialogs.trace", false)) {
-                try { dialogBridge=com.siberanka.twilight.dialog.GeyserDialogBridge.start(this, normalDialogs,
-                        session -> getConfig().getBoolean("dialogs.graphical-body",false) && livePacks!=null
-                                ? livePacks.dialogScenes(session):java.util.Set.of())
-                        .withGlyphSource(session -> getConfig().getBoolean("dialogs.graphical-body",false)&&livePacks!=null
-                                ? livePacks.dialogGlyphs(session):null);
-                    if(normalDialogs && getConfig().getBoolean("dialogs.graphical-body",false)
-                            && getConfig().getBoolean("dialogs.live-pages",true)) {
-                        dialogPages=new com.siberanka.twilight.integration.dialog.LiveDialogPages(this,
-                                session -> livePacks==null?null:livePacks.dialogPages(session));
-                        dialogBridge.withPages(dialogPages);
-                    }
-                }
-                catch (Exception | LinkageError failure) {getLogger().log(Level.WARNING,"Java dialog bridge unavailable; using native Geyser forms.",failure);}
-            }
-            warnLegacyDialogPack();
             if (config.javaTextLayout()) {
                 try {
                     textBridge = livePacks == null
@@ -801,9 +763,6 @@ public final class TwilightPlugin extends JavaPlugin {
             try { biomeBridge.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close biome matching", failure); }
         }
-        if(dialogBridge!=null)dialogBridge.close();
-        if(dialogPages!=null)dialogPages.close();
-        com.siberanka.twilight.network.DialogTrace.configure(null);
         if (textBridge != null) {
             try { textBridge.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close text layout", failure); }
@@ -818,21 +777,6 @@ public final class TwilightPlugin extends JavaPlugin {
         }
         getServer().getServicesManager().unregisterAll(this);
         if (worker != null) worker.shutdownNow();
-    }
-
-    /** An old deployed pack may still be offered until the clean build is deployed. */
-    private void warnLegacyDialogPack() {
-        var pack=servedPack();
-        if(!java.nio.file.Files.isRegularFile(pack))return;
-        try(var zip=new java.util.zip.ZipFile(pack.toFile())){
-            var entry=zip.getEntry("ui/server_form.json");
-            if(entry==null||entry.getSize()<0||entry.getSize()>2_000_000)return;
-            try(var in=zip.getInputStream(entry)){
-                String json=new String(in.readNBytes(2_000_001),java.nio.charset.StandardCharsets.UTF_8);
-                if(json.contains("twilight:dialog:v2")||json.contains("twilight_native_form"))
-                    getLogger().warning("Old Twilight graphical form override is still deployed. Run /twilight convert if auto-build is disabled; after deployment restart Geyser/server and reconnect before dialog testing.");
-            }
-        }catch(java.io.IOException failure){getLogger().warning("Could not inspect deployed pack for retired dialog UI: "+failure.getMessage());}
     }
 
     private void loadServices() {
@@ -931,9 +875,6 @@ public final class TwilightPlugin extends JavaPlugin {
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))
                         + "|own=" + Integer.toHexString(new java.util.TreeSet<>(shownOwn).hashCode())
                         + "|heads=" + Integer.toHexString(java.util.Objects.hash(headSkins, headNames)) + "|pocket=" + pocketContainerLayout()
-                        + "|normal-dialog-v4=" + getConfig().getBoolean("dialogs.normal-layout", false)
-                        + "|dialog-graphical-runtime-pages-v9=" + getConfig().getBoolean("dialogs.graphical-body",false)
-                        + "|dialog-hit-targets=" + getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false)
                         + "|entity-textures=" + getConfig().getBoolean("geyser.entity-textures", true)
                         + "|entity-texture-variants=" + getConfig().getBoolean("geyser.entity-texture-variants", true)
                         + "|datapack-head-limit=" + getConfig().getInt("geyser.datapack-head-limit", 64)
@@ -977,9 +918,6 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
-                                .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
-                                .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
-                                .withDialogHitTargets(getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);
@@ -1003,9 +941,6 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withElytraOverride(getConfig().getBoolean("geyser.elytra-override", false)).withElytraPerPlayer(getConfig().getBoolean("geyser.elytra-per-player", true))
                                 .withMaxGlyphCell(getConfig().getInt("ui.max-glyph-cell", 512))
                                 .withMaxAnimatedFrame(getConfig().getInt("generation.max-animated-texture-frame",0))
-                                .withNormalDialogs(getConfig().getBoolean("dialogs.normal-layout", false))
-                                .withGraphicalBodies(getConfig().getBoolean("dialogs.graphical-body",false))
-                                .withDialogHitTargets(getConfig().getBoolean("dialogs.experimental-artwork-hit-targets",false))
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .build(sources, liveItems);

@@ -1,5 +1,0 @@
-# Phase 0 dialog diagnostics
-
-Enable `dialogs.trace: true` and `bedrock-network.enabled: true`, restart, rebuild/deploy if needed, then restart Geyser and reconnect. Record client/Geyser version and whether other UI packs are active. The Java observers log registry count, show/clear/book/container events without replacing or dropping packets; Bedrock tracing logs form IDs, button counts, numeric response candidates and cancel reason. No form content or action payload is logged. Disable tracing after collection.
-
-Acceptance: ordinary native simple/custom forms open, accept a button/input, and dismiss; a standard registered and inline Java dialog preserve original actions; an ordinary written book behaves as stock Geyser. Graphical book artwork and clickable inline components are not Phase 0 acceptance targets. Verify clean pack contains no Twilight server_form override and no legacy marker; check unrelated item/block/furniture/entity conversions. A successful build is not a client test.

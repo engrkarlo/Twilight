@@ -84,8 +84,6 @@ local-backends:
 
 # Twilight's runtime for Bedrock players on this proxy's Geyser (what a backend's own Geyser would run).
 bedrock:
-  # Enable when the backend generates its pack with dialogs.normal-layout. Restart the proxy.
-  normal-dialogs: false
   # Lay out Java text with the server's fonts: custom glyphs (chat prefixes, menu titles, HUD images),
   # glyphs Twilight moved to other characters, named fonts and spacing. Without it such text shows the
   # plain characters.

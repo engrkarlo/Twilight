@@ -44,6 +44,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
     private final java.util.Map<GeyserSession,RegistrySnapshot> registeredDialogs=
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private volatile Pages pages;
+    private final java.util.Map<GeyserSession,String> dduiReports=java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     private org.cloudburstmc.nbt.NbtMap definition(GeyserSession session,Holder<org.cloudburstmc.nbt.NbtMap> holder){
         if(!holder.isId())return holder.custom();
@@ -198,6 +199,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
                 if(!closed && PersistentDialogViewer.owns(session) && (packet instanceof ClientboundShowDialogGamePacket
                         ||packet instanceof ClientboundClearDialogPacket||packet instanceof ClientboundOpenBookPacket
                         ||packet instanceof ClientboundOpenScreenPacket))PersistentDialogViewer.close(session);
+                if(packet instanceof ClientboundShowDialogGamePacket && DialogTrace.enabled())probeDdui(session);
                 var live=pages;
                 if (!closed && live!=null) {
                     if(packet instanceof ClientboundRegistryDataPacket registryPacket &&
@@ -239,6 +241,13 @@ public final class GeyserDialogBridge implements AutoCloseable {
         @Override public boolean shouldExecuteInEventLoop(){return downstream.shouldExecuteInEventLoop();}
         @Override public Object next(){return downstream;}
     }
+    private void probeDdui(GeyserSession session){
+        DduiCapabilities.Report report;
+        try{report=DduiCapabilities.inspect(session.getUpstream().getSession().getPeer().getCodec());}
+        catch(RuntimeException|LinkageError unavailable){report=DduiCapabilities.unavailable();}
+        String summary=report.toString();
+        if(!summary.equals(dduiReports.put(session,summary)))DialogTrace.log(session,"DDUI "+summary);
+    }
     private Packet decorate(GeyserSession session,Packet packet) throws ReflectiveOperationException {
         // Registry definitions can be opened later in a different locale. Keep their native
         // semantics; the initial scene experiment is limited to actual inline show packets.
@@ -278,6 +287,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
     @Override public synchronized void close(){
         closed=true;
         registeredDialogs.clear();
+        dduiReports.clear();
         GeyserEvents.unregisterAll(registrar);
         // Keep the guard installed until each owned fake inventory is closed on
         // its session event loop. Do not detach ahead of those queued closes.

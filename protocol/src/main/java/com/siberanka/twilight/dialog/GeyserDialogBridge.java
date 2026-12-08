@@ -37,6 +37,8 @@ public final class GeyserDialogBridge implements AutoCloseable {
     public interface Pages {
         boolean show(GeyserSession session, org.cloudburstmc.nbt.NbtMap dialog);
         void clear(GeyserSession session);
+        default void bindDefinitions(java.util.function.BiFunction<GeyserSession,
+                Holder<org.cloudburstmc.nbt.NbtMap>,org.cloudburstmc.nbt.NbtMap> resolver) {}
     }
     private record RegistrySnapshot(long epoch,java.util.Map<Integer,org.cloudburstmc.nbt.NbtMap> definitions) {}
     private final java.util.Map<GeyserSession,RegistrySnapshot> registeredDialogs=
@@ -51,6 +53,7 @@ public final class GeyserDialogBridge implements AutoCloseable {
         return snapshot.definitions().get(holder.id());
     }
     public GeyserDialogBridge withPages(Pages pages) {
+        pages.bindDefinitions(this::definition);
         this.pages=pages;
         clear.attach();
         return this;

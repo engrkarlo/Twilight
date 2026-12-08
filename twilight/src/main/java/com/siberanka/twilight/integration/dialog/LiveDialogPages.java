@@ -5,6 +5,7 @@ import com.siberanka.twilight.compiler.DialogPageLayout;
 import com.siberanka.twilight.compiler.DialogPageUi;
 import com.siberanka.twilight.dialog.GeyserDialogBridge;
 import com.siberanka.twilight.dialog.GraphicalBody;
+import com.siberanka.twilight.dialog.GraphicalActionPlan;
 import com.siberanka.twilight.network.DialogTrace;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -35,7 +36,14 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
     private final Map<UUID,View> views=new HashMap<>();
     private final java.util.concurrent.ConcurrentMap<UUID,DialogHolder> active=new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean stopped;
-    private record View(Inventory inventory, GeyserSession session, DialogHolder holder, List<DialogButton> actions, java.util.concurrent.atomic.AtomicLong lastTap) {}
+    private volatile java.util.function.BiFunction<GeyserSession,Holder<NbtMap>,NbtMap> definitions=
+            (session,holder)->holder==null||holder.isId()?null:holder.custom();
+    private record View(Inventory inventory, GeyserSession session, DialogHolder holder, List<DialogButton> actions,
+                        Optional<DialogButton> cancel,String afterAction,java.util.concurrent.atomic.AtomicLong lastTap) {}
+
+    @Override public void bindDefinitions(java.util.function.BiFunction<GeyserSession,Holder<NbtMap>,NbtMap> resolver){
+        definitions=Objects.requireNonNull(resolver);
+    }
 
     public LiveDialogPages(JavaPlugin plugin, Function<GeyserSession,DialogPageLayout> packs) {
         this.plugin=plugin;
@@ -50,10 +58,13 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
 
     @Override public boolean show(GeyserSession session,NbtMap original) {
         if(stopped || session.javaUuid()==null)return decline(session,"SESSION_UNAVAILABLE");
-        if(!Set.of("multi_action","minecraft:multi_action").contains(original.getString("type")))
+        String type=original.getString("type");
+        if(type.startsWith("minecraft:"))type=type.substring(10);
+        if(!Set.of("multi_action","notice","confirmation").contains(type))
             return decline(session,"UNSUPPORTED_DIALOG_TYPE");
-        if(!"none".equals(original.getString("after_action")) || original.containsKey("exit_action")
-                || !original.getBoolean("can_close_with_escape",true))
+        String afterAction=original.getString("after_action");
+        if(afterAction.isEmpty())afterAction="close";
+        if(!Set.of("none","close","wait_for_response").contains(afterAction))
             return decline(session,"UNSUPPORTED_LIFECYCLE");
         if(!original.getList("inputs",NbtType.COMPOUND).isEmpty())return decline(session,"INPUT_TRANSPORT_REQUIRED");
         var catalog=packs.apply(session);
@@ -63,18 +74,19 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         var resolved=catalog.resolve(original,language);
         var layout=resolved.page();
         if(layout==null)return decline(session,resolved.reason());
-        var buttons=new ArrayList<>(original.getList("actions",NbtType.COMPOUND));
-        buttons.addAll(resolved.artworkActions());
+        var plan=GraphicalActionPlan.resolve(original,resolved.artworkActions());
+        if(plan==null)return decline(session,"UNSUPPORTED_ACTION_LAYOUT");
+        var buttons=plan.buttons();
         if(buttons.isEmpty() || buttons.size()>DialogPageUi.SLOTS-DialogPageUi.ACTION_SLOT)
             return decline(session,"ACTION_CAPACITY");
-        var definition=original.toBuilder().putList("actions",NbtType.COMPOUND,buttons).build();
         var actions=DialogButton.readList(session.javaRegistries(),buttons);
         if(actions.size()!=buttons.size())return decline(session,"ACTION_COUNT_MISMATCH");
         for(int i=0;i<actions.size();i++){
             var action=actions.get(i).action().orElse(null);
             if(action==null && buttons.get(i).containsKey("action"))return decline(session,"ACTION_PARSE_FAILED");
             if(action!=null && !(action instanceof DialogAction.CommandAction || action instanceof DialogAction.Custom
-                    || action instanceof DialogAction.DynamicCustom))return decline(session,"UNSUPPORTED_ACTION");
+                    || action instanceof DialogAction.DynamicCustom || action instanceof DialogAction.ShowDialog
+                    || action instanceof DialogAction.OpenUrl))return decline(session,"UNSUPPORTED_ACTION");
         }
         var encoded=DialogPageUi.encode(layout);
         String title=caption(original.get("title"),language);
@@ -85,24 +97,33 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
             captions.add(label);
         }
         if(title==null)return decline(session,"UNRESOLVED_TITLE");
-        var dialog=new MultiActionDialog(session.javaRegistries(),definition){
-            @Override public void sendForm(DialogHolder holder){
-                if(stopped || session.isClosed() || session.getDialogManager().open()!=holder)return;
-                active.put(session.javaUuid(),holder);
-                Bukkit.getScheduler().runTask(plugin,()->display(session,original,holder,title,encoded,captions,actions));
-            }
-            @Override public void restoreForm(DialogHolder holder,ParsedInputs inputs){
-                // A command confirmation may have temporarily taken over the screen.
-                // An active page with this holder needs no refresh.
-                sendForm(holder);
-            }
+        Optional<DialogButton> cancel=plan.cancelIndex()<0?Optional.empty():Optional.of(actions.get(plan.cancelIndex()));
+        String lifecycle=afterAction;
+        java.util.function.Consumer<DialogHolder> present=holder->{
+            if(stopped || session.isClosed() || session.getDialogManager().open()!=holder)return;
+            active.put(session.javaUuid(),holder);
+            Bukkit.getScheduler().runTask(plugin,()->display(session,original,holder,title,encoded,captions,actions,cancel,lifecycle));
+        };
+        Dialog dialog=switch(type){
+            case "notice" -> new NoticeDialog(session.javaRegistries(),original){
+                @Override public void sendForm(DialogHolder holder){present.accept(holder);}
+                @Override public void restoreForm(DialogHolder holder,ParsedInputs inputs){present.accept(holder);}
+            };
+            case "confirmation" -> new ConfirmationDialog(session.javaRegistries(),original){
+                @Override public void sendForm(DialogHolder holder){present.accept(holder);}
+                @Override public void restoreForm(DialogHolder holder,ParsedInputs inputs){present.accept(holder);}
+            };
+            default -> new MultiActionDialog(session.javaRegistries(),original){
+                @Override public void sendForm(DialogHolder holder){present.accept(holder);}
+                @Override public void restoreForm(DialogHolder holder,ParsedInputs inputs){present.accept(holder);}
+            };
         };
         session.getDialogManager().openDialog(dialog);
         return true;
     }
 
     private void display(GeyserSession session,NbtMap original,DialogHolder holder,String title,List<String> encoded,
-                         List<String> captions,List<DialogButton> actions){
+                         List<String> captions,List<DialogButton> actions,Optional<DialogButton> cancel,String afterAction){
         if(stopped||session.isClosed()||active.get(session.javaUuid())!=holder)return;
         UUID id=session.javaUuid();
         var player=Bukkit.getPlayer(id);
@@ -115,7 +136,7 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         for(int i=0;i<encoded.size();i++)items[i]=paper(encoded.get(i));
         items[DialogPageUi.TITLE_SLOT]=paper("[tw:caption]"+title);
         for(int i=0;i<captions.size();i++)items[DialogPageUi.ACTION_SLOT+i]=paper("[tw:caption]"+captions.get(i));
-        var view=new View(inv,session,holder,actions,new java.util.concurrent.atomic.AtomicLong());
+        var view=new View(inv,session,holder,actions,cancel,afterAction,new java.util.concurrent.atomic.AtomicLong());
         views.put(id,view);
         inv.setContents(items);
         if(!reuse){
@@ -159,24 +180,46 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
         v.session().executeInEventLoop(()->{
             if(!isCurrent(v))return;
             var button=v.actions().get(index);
-            if(button.action().orElse(null) instanceof DialogAction.CommandAction command){
-                String root=command.trimmedCommand(v.session(),ParsedInputs.EMPTY).split(" ",2)[0];
-                if(!v.session().getKnownCommands().contains(root)||v.session().getRestrictedCommands().contains(root)){
-                    // Release our inventory before Geyser opens its native confirmation.
-                    Bukkit.getScheduler().runTask(plugin,()->{
-                        UUID id=v.session().javaUuid();
-                        if(views.get(id)!=v || active.get(id)!=v.holder())return;
-                        closeView(id,v);
-                        v.session().executeInEventLoop(()->{
-                            if(isCurrent(v))v.holder().runButton(Optional.of(button),ParsedInputs.EMPTY);
-                        });
-                    });
-                    return;
+            var action=button.action().orElse(null);
+            if(action instanceof DialogAction.ShowDialog nested){
+                // A show_dialog action opens its target and does not run the previous
+                // dialog's after-action. Route only a resolvable original holder.
+                try{
+                    var target=nested.holder()==null?null:definitions.apply(v.session(),nested.holder());
+                    if(target!=null && show(v.session(),target))return;
+                }catch(RuntimeException|LinkageError failed){
+                    DialogTrace.log(v.session(),"nested graphical route declined: "+failed.getClass().getSimpleName());
                 }
             }
-            v.holder().runButton(Optional.of(button),ParsedInputs.EMPTY);
+            boolean release=!"none".equals(v.afterAction()) || action instanceof DialogAction.OpenUrl
+                    || action instanceof DialogAction.ShowDialog;
+            if(action instanceof DialogAction.CommandAction command){
+                String root=command.trimmedCommand(v.session(),ParsedInputs.EMPTY).split(" ",2)[0];
+                release|=!v.session().getKnownCommands().contains(root)||v.session().getRestrictedCommands().contains(root);
+            }
+            if(release){
+                // Geyser owns command and URL confirmations, waiting screens and
+                // incompatible nested targets. Never overlay those with our carrier.
+                Bukkit.getScheduler().runTask(plugin,()->{
+                    UUID id=v.session().javaUuid();
+                    if(views.get(id)!=v || active.get(id)!=v.holder())return;
+                    closeView(id,v);
+                    v.session().executeInEventLoop(()->dispatch(v,button));
+                });
+            }else dispatch(v,button);
         });
     }
+    private void dispatch(View view,DialogButton button){
+        if(!isCurrent(view))return;
+        view.holder().runButton(Optional.of(button),ParsedInputs.EMPTY);
+        if(view.session().getDialogManager().open()!=view.holder()){
+            UUID id=view.session().javaUuid();
+            if(active.remove(id,view.holder()))Bukkit.getScheduler().runTask(plugin,()->{
+                if(active.get(id)==null)closeView(id,view);
+            });
+        }
+    }
+
     // Called only on the Geyser event loop. The Paper view can be replaced
     // before queued clicks or confirmation callbacks are delivered.
     private boolean isCurrent(View view) {
@@ -200,7 +243,7 @@ public final class LiveDialogPages implements GeyserDialogBridge.Pages, Listener
                 v.session().executeInEventLoop(()->{
                     if(!stopped && !v.session().isClosed()
                             && v.session().getDialogManager().open()==v.holder())
-                        v.holder().closeDialog(Optional.empty());
+                        v.holder().closeDialog(v.cancel());
                 });
         }
     }

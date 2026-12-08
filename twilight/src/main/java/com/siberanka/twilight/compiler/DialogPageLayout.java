@@ -23,13 +23,30 @@ public final class DialogPageLayout {
     private final Map<String,String> language;
 
     DialogPageLayout(JsonObject fonts, Map<String,String> language) {
+        this(fonts,language,ignored->true);
+    }
+
+    private DialogPageLayout(JsonObject fonts, Map<String,String> language,
+                             java.util.function.Predicate<String> textureExists) {
         var root=new JsonObject();
         root.addProperty("format",2);
         root.add("fonts",fonts);
-        metrics=com.siberanka.twilight.dialog.DialogGlyphCatalog.parse(root,ignored->true);
+        metrics=com.siberanka.twilight.dialog.DialogGlyphCatalog.parse(root,textureExists);
         for(var font:fonts.entrySet())for(var entry:font.getValue().getAsJsonObject().entrySet()){
             var glyph=entry.getValue().getAsJsonObject();
-            if(glyph.has("texture"))variants.put(glyph.get("texture").getAsString(),glyph);
+            if(!glyph.has("texture"))continue;
+            String texture=glyph.get("texture").getAsString();
+            if(!texture.matches("textures/twilight/dialog/[ag][0-9]{4}") ||
+                    !textureExists.test(texture+".png"))continue;
+            var valid=variants.computeIfAbsent(texture,ignored->new JsonObject());
+            valid.addProperty("texture",texture);
+            for(var color:glyph.entrySet()){
+                if(!color.getKey().matches("[0-9a-f]{1,6}") || !color.getValue().isJsonPrimitive()
+                        || !color.getValue().getAsJsonPrimitive().isString())continue;
+                String tint=color.getValue().getAsString();
+                if(tint.matches("textures/twilight/dialog/t[0-9]{4}") && textureExists.test(tint+".png"))
+                    valid.addProperty(color.getKey(),tint);
+            }
         }
         this.language = Map.copyOf(language);
     }
@@ -50,7 +67,8 @@ public final class DialogPageLayout {
                 var root = JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
                 var language = new java.util.HashMap<String,String>();
                 root.getAsJsonObject("language").entrySet().forEach(e -> language.put(e.getKey(),e.getValue().getAsString()));
-                return new DialogPageLayout(root.getAsJsonObject("fonts"), language);
+                return new DialogPageLayout(root.getAsJsonObject("fonts"), language,
+                        name->{var image=zip.getEntry(name);return image!=null&&!image.isDirectory();});
             }
         }
     }
@@ -75,6 +93,7 @@ public final class DialogPageLayout {
             var colors=variants.get(draw.texture());
             String key=draw.rgb()==0xffffff?"texture":Integer.toHexString(draw.rgb());
             // A tint omitted by the pack budget can still display the original artwork.
+            if(colors==null)return null; // no valid texture for this carrier
             if(!colors.has(key))key="texture";
             sprites.add(new Sprite(colors.get(key).getAsString(),draw.x()-layout.minX(),draw.y()-layout.minY(),
                     draw.width(),draw.height(),draw.rgb()));

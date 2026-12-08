@@ -84,6 +84,35 @@ class DialogPageTest {
         assertEquals(3,files.size());
     }
 
+    @Test void deployedCatalogRejectsMissingBaseAndUsesBaseForMissingTint() throws Exception {
+        var fonts=JsonParser.parseString("""
+            {"fonts":{"demo:art":{"65":{"advance":5,"ascent":3,"width":4,"height":4,
+            "texture":"textures/twilight/dialog/g0001","7b613a":"textures/twilight/dialog/t0001"},
+            "66":{"advance":5,"ascent":3,"width":4,"height":4,"texture":"textures/twilight/dialog/g0002"}}},
+            "language":{}}
+            """);
+        var pack=java.nio.file.Files.createTempFile("dialog-catalog",".zip");
+        try {
+            try(var out=new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(pack))){
+                out.putNextEntry(new java.util.zip.ZipEntry(DialogPageLayout.PATH));
+                out.write(fonts.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.closeEntry();
+                var cell=new java.awt.image.BufferedImage(4,4,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                cell.setRGB(0,0,0xffffffff);
+                out.putNextEntry(new java.util.zip.ZipEntry("textures/twilight/dialog/g0001.png"));
+                out.write(TextureSet.png(cell));
+                out.closeEntry();
+            }
+            var deployed=DialogPageLayout.read(pack);
+            var colored=deployed.layout(List.of(new Run("demo:art","A",0x7b613a)));
+            assertNotNull(colored);
+            assertEquals("textures/twilight/dialog/g0001",colored.sprites().getFirst().texture());
+            assertNull(deployed.layout(List.of(new Run("demo:art","B"))));
+        }finally{
+            java.nio.file.Files.deleteIfExists(pack);
+        }
+    }
+
     @Test void bothChestProfilesKeepTheirExistingRoutes(){
         var files=new HashMap<String,byte[]>();
         var chest=JavaContainerUi.chestScreen(true,true,true);

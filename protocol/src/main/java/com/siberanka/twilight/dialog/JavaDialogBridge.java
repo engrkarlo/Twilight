@@ -12,6 +12,13 @@ import org.geysermc.geyser.api.event.EventRegistrar;
 import org.geysermc.geyser.api.event.lifecycle.GeyserPostInitializeEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserPostReloadEvent;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.inventory.LecternContainer;
+import org.geysermc.geyser.item.Items;
+import org.geysermc.geyser.util.InventoryUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenBookPacket;
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket;
+import java.util.concurrent.TimeUnit;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.mcprotocollib.network.packet.Packet;
@@ -53,6 +60,8 @@ public final class JavaDialogBridge implements AutoCloseable {
         attach(ClientboundRegistryDataPacket.class);
         attach(ClientboundShowDialogGamePacket.class);
         attach(ClientboundShowDialogConfigurationPacket.class);
+        attach(ClientboundOpenBookPacket.class);
+        attach(ClientboundClearDialogPacket.class);
     }
 
     @SuppressWarnings("unchecked")
@@ -84,6 +93,30 @@ public final class JavaDialogBridge implements AutoCloseable {
         return packet;
     }
 
+    private void trace(GeyserSession session, String event) {
+        logger.info("Java dialog parity [session=" + Integer.toHexString(System.identityHashCode(session)) + "]: " + event);
+    }
+
+    // Only a synthetic held-book inventory belongs to this handoff, never a real lectern.
+    private void releaseVirtualBook(GeyserSession session) {
+        var holder = session.getInventoryHolder();
+        if (holder == null || !(holder.inventory() instanceof LecternContainer book)
+                || !book.isBookInPlayerInventory()) return;
+        if (holder.pending() && !book.isDisplayed() && book.getBlockEntityTag() == null) {
+            // An unprepared inventory has no fake block to restore (holder position defaults to zero).
+            session.setInventoryHolder(null);
+            if (session.getPendingOrCurrentBedrockInventoryId() == holder.bedrockId())
+                session.setPendingOrCurrentBedrockInventoryId(-1);
+        } else {
+            InventoryUtils.closeInventory(session, holder, true);
+        }
+        trace(session, "released virtual held-book inventory before dialog");
+    }
+
+    private boolean dialogActive(GeyserSession session) {
+        return session.getDialogManager().open() != null && session.hasFormOpen();
+    }
+
     private void warn(String reason) {
         if (warned.add(reason)) logger.warning("Java dialog parity: " + reason + "; native Geyser behavior retained");
     }
@@ -97,12 +130,59 @@ public final class JavaDialogBridge implements AutoCloseable {
             P packet = original;
             if (!closed) {
                 try {
-                    if (ready.test(session)) packet = type.cast(decorate(session, original));
+                    if (ready.test(session)) {
+                        if (original instanceof ClientboundOpenBookPacket && deferEmptyBook(session, original)) return;
+                        packet = type.cast(decorate(session, original));
+                        if (original instanceof ClientboundShowDialogGamePacket show) {
+                            releaseVirtualBook(session);
+                            trace(session, "open play " + (show.getDialog().isId()
+                                    ? "registry=" + show.getDialog().id()
+                                    : "inline") + " pack=v2");
+                        } else if (original instanceof ClientboundShowDialogConfigurationPacket) {
+                            trace(session, "open configuration pack=v2");
+                        } else if (original instanceof ClientboundClearDialogPacket) {
+                            trace(session, "clear from Java");
+                        } else if (original instanceof ClientboundRegistryDataPacket registry) {
+                            int count = RegistryPacketAccess.dialogCount(registry);
+                            if (count >= 0) trace(session, "registry entries=" + count + " pack=v2");
+                        }
+                    }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     warn("adapter " + type.getSimpleName() + ": " + failure.getClass().getSimpleName());
                 }
             }
             next.translate(session, packet);
+        }
+
+        private boolean deferEmptyBook(GeyserSession session, P original) {
+            var stack = session.getPlayerInventory().getItemInHand();
+            var written = stack.getComponent(DataComponentTypes.WRITTEN_BOOK_CONTENT);
+            if ((!stack.is(Items.WRITTEN_BOOK) && written == null)
+                    || stack.getComponent(DataComponentTypes.WRITABLE_BOOK_CONTENT) != null
+                    || (written != null && !written.getPages().isEmpty())) return false;
+            // shortcut: a 200 ms arbitration window for empty written books; extend only with packet traces.
+            // A normal readable or editable book is never deferred.
+            if (dialogActive(session)) {
+                session.setCurrentBook(null);
+                trace(session, "ignored empty held-book open: dialog already active");
+                return true;
+            }
+            var previous = session.getDialogManager().open();
+            session.scheduleInEventLoop(() -> {
+                if (session.getPlayerInventory().getItemInHand() != stack) {
+                    trace(session, "discarded stale empty-book open: held stack changed");
+                    return;
+                }
+                if (!closed && ready.test(session) && (dialogActive(session)
+                        || session.getDialogManager().open() != previous)) {
+                    session.setCurrentBook(null);
+                    trace(session, "ignored empty held-book open: dialog won handoff");
+                    return;
+                }
+                next.translate(session, original);
+            }, 200, TimeUnit.MILLISECONDS);
+            trace(session, "deferred empty held-book open");
+            return true;
         }
 
         @Override public boolean shouldExecuteInEventLoop() { return next.shouldExecuteInEventLoop(); }

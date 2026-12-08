@@ -39,7 +39,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "((#title_text - 'tw:dialog:v1:') = #title_text)",
+              "source_property_name": "((#title_text - 'tw:dialog:v2:') = #title_text)",
               "target_property_name": "#visible",
               "binding_condition": "once"
             }
@@ -59,7 +59,7 @@
                   },
                   {
                     "binding_type": "view",
-                    "source_property_name": "((#title_text - 'tw:dialog:locked:v1:') = #title_text)",
+                    "source_property_name": "((#title_text - 'tw:dialog:locked:v2:') = #title_text)",
                     "target_property_name": "#visible",
                     "binding_condition": "once"
                   }
@@ -85,7 +85,7 @@
   "tw_dialog_button": {
     "type": "button",
     "size": [
-      252,
+      "100%",
       24
     ],
     "default_control": "idle",
@@ -293,7 +293,7 @@
             "default"
           ],
           "max_size": [
-            248,
+            "100%",
             "default"
           ],
           "text": "#form_text",
@@ -358,7 +358,7 @@
       },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#title_text - 'tw:dialog:v1:') = #title_text))",
+        "source_property_name": "((not ((#title_text - 'tw:dialog:v2:') = #title_text)) and ((#title_text - 'tw:dialog:locked:v2:') = #title_text))",
         "target_property_name": "#visible",
         "binding_condition": "once"
       }
@@ -378,11 +378,8 @@
         }
       },
       {
-        "frame": {
-          "type": "image",
-          "texture": "textures/twilight/dialog/frame",
-          "keep_ratio": false,
-          "fill": true,
+        "dialog_frame": {
+          "type": "panel",
           "size": [
             280,
             "100% - 24px"
@@ -391,86 +388,96 @@
             "100% - 12px",
             "100% - 24px"
           ],
-          "layer": 1
-        }
-      },
-      {
-        "title": {
-          "type": "label",
-          "anchor_from": "top_middle",
-          "anchor_to": "top_middle",
-          "offset": [
-            0,
-            18
-          ],
-          "size": [
-            "100% - 40px",
-            20
-          ],
-          "text": "#text",
-          "text_alignment": "center",
-          "shadow": true,
-          "color": [
-            1,
-            1,
-            1
-          ],
-          "layer": 3,
-          "bindings": [
+          "controls": [
             {
-              "binding_name": "#title_text",
-              "binding_name_override": "#tw_title"
+              "frame": {
+                "type": "image",
+                "texture": "textures/twilight/dialog/frame",
+                "keep_ratio": false,
+                "fill": true,
+                "size": [
+                  "100%",
+                  "100%"
+                ],
+                "layer": 1
+              }
             },
             {
-              "binding_type": "view",
-              "source_property_name": "(#tw_title - 'tw:dialog:v1:')",
-              "target_property_name": "#text"
+              "title": {
+                "type": "label",
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  6
+                ],
+                "size": [
+                  "100% - 40px",
+                  20
+                ],
+                "text": "#text",
+                "text_alignment": "center",
+                "shadow": true,
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_name": "#title_text",
+                    "binding_name_override": "#tw_title"
+                  },
+                  {
+                    "binding_type": "view",
+                    "source_property_name": "(#tw_title - 'tw:dialog:v2:')",
+                    "target_property_name": "#text"
+                  }
+                ]
+              }
+            },
+            {
+              "scroll@common.scrolling_panel": {
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  32
+                ],
+                "size": [
+                  "100% - 16px",
+                  "100% - 40px"
+                ],
+                "layer": 2,
+                "$show_background": false,
+                "$scrolling_content": "server_form.tw_dialog_page",
+                "$scroll_size": [
+                  5,
+                  "100% - 4px"
+                ],
+                "$scrolling_pane_size": [
+                  "100% - 6px",
+                  "100% - 2px"
+                ],
+                "$scrolling_pane_offset": [
+                  2,
+                  0
+                ]
+              }
+            },
+            {
+              "close@common.close_button": {
+                "anchor_from": "top_right",
+                "anchor_to": "top_right",
+                "offset": [
+                  -8,
+                  6
+                ],
+                "layer": 4
+              }
             }
           ]
-        }
-      },
-      {
-        "scroll@common.scrolling_panel": {
-          "anchor_from": "top_middle",
-          "anchor_to": "top_middle",
-          "offset": [
-            0,
-            44
-          ],
-          "size": [
-            264,
-            "100% - 64px"
-          ],
-          "max_size": [
-            "100% - 24px",
-            "100% - 64px"
-          ],
-          "layer": 2,
-          "$show_background": false,
-          "$scrolling_content": "server_form.tw_dialog_page",
-          "$scroll_size": [
-            5,
-            "100% - 4px"
-          ],
-          "$scrolling_pane_size": [
-            "100% - 6px",
-            "100% - 2px"
-          ],
-          "$scrolling_pane_offset": [
-            2,
-            0
-          ]
-        }
-      },
-      {
-        "close@common.close_button": {
-          "anchor_from": "top_right",
-          "anchor_to": "top_right",
-          "offset": [
-            -8,
-            8
-          ],
-          "layer": 4
         }
       }
     ]
@@ -489,7 +496,7 @@
       },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#title_text - 'tw:dialog:locked:v1:') = #title_text))",
+        "source_property_name": "(not ((#title_text - 'tw:dialog:locked:v2:') = #title_text))",
         "target_property_name": "#visible",
         "binding_condition": "once"
       }
@@ -509,11 +516,8 @@
         }
       },
       {
-        "frame": {
-          "type": "image",
-          "texture": "textures/twilight/dialog/frame",
-          "keep_ratio": false,
-          "fill": true,
+        "dialog_frame": {
+          "type": "panel",
           "size": [
             280,
             "100% - 24px"
@@ -522,74 +526,84 @@
             "100% - 12px",
             "100% - 24px"
           ],
-          "layer": 1
-        }
-      },
-      {
-        "title": {
-          "type": "label",
-          "anchor_from": "top_middle",
-          "anchor_to": "top_middle",
-          "offset": [
-            0,
-            18
-          ],
-          "size": [
-            "100% - 40px",
-            20
-          ],
-          "text": "#text",
-          "text_alignment": "center",
-          "shadow": true,
-          "color": [
-            1,
-            1,
-            1
-          ],
-          "layer": 3,
-          "bindings": [
+          "controls": [
             {
-              "binding_name": "#title_text",
-              "binding_name_override": "#tw_title"
+              "frame": {
+                "type": "image",
+                "texture": "textures/twilight/dialog/frame",
+                "keep_ratio": false,
+                "fill": true,
+                "size": [
+                  "100%",
+                  "100%"
+                ],
+                "layer": 1
+              }
             },
             {
-              "binding_type": "view",
-              "source_property_name": "(#tw_title - 'tw:dialog:locked:v1:')",
-              "target_property_name": "#text"
+              "title": {
+                "type": "label",
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  6
+                ],
+                "size": [
+                  "100% - 40px",
+                  20
+                ],
+                "text": "#text",
+                "text_alignment": "center",
+                "shadow": true,
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_name": "#title_text",
+                    "binding_name_override": "#tw_title"
+                  },
+                  {
+                    "binding_type": "view",
+                    "source_property_name": "(#tw_title - 'tw:dialog:locked:v2:')",
+                    "target_property_name": "#text"
+                  }
+                ]
+              }
+            },
+            {
+              "scroll@common.scrolling_panel": {
+                "anchor_from": "top_middle",
+                "anchor_to": "top_middle",
+                "offset": [
+                  0,
+                  32
+                ],
+                "size": [
+                  "100% - 16px",
+                  "100% - 40px"
+                ],
+                "layer": 2,
+                "$show_background": false,
+                "$scrolling_content": "server_form.tw_dialog_page",
+                "$scroll_size": [
+                  5,
+                  "100% - 4px"
+                ],
+                "$scrolling_pane_size": [
+                  "100% - 6px",
+                  "100% - 2px"
+                ],
+                "$scrolling_pane_offset": [
+                  2,
+                  0
+                ]
+              }
             }
-          ]
-        }
-      },
-      {
-        "scroll@common.scrolling_panel": {
-          "anchor_from": "top_middle",
-          "anchor_to": "top_middle",
-          "offset": [
-            0,
-            44
-          ],
-          "size": [
-            264,
-            "100% - 64px"
-          ],
-          "max_size": [
-            "100% - 24px",
-            "100% - 64px"
-          ],
-          "layer": 2,
-          "$show_background": false,
-          "$scrolling_content": "server_form.tw_dialog_page",
-          "$scroll_size": [
-            5,
-            "100% - 4px"
-          ],
-          "$scrolling_pane_size": [
-            "100% - 6px",
-            "100% - 2px"
-          ],
-          "$scrolling_pane_offset": [
-            2,
-            0
           ]
         }
       }

@@ -22,7 +22,7 @@ final class JavaDialogUi {
         sprite(files, resources, vanilla, "button_highlighted", "button_pressed", 0xff444444, 0xffffffff, 0xff777777);
         files.put("textures/twilight/dialog/shade.png", panel(1, 1, 0x78000000, 0x78000000, 0x78000000));
         files.put("textures/twilight/dialog/frame.png", panel(280, 200, 0xee202020, 0xff888888, 0xff444444));
-        files.put(DialogRoute.INDEX, "{\"revision\":1,\"layout\":\"factory-list\"}".getBytes(StandardCharsets.UTF_8));
+        files.put(DialogRoute.INDEX, "{\"revision\":2,\"layout\":\"factory-list\"}".getBytes(StandardCharsets.UTF_8));
     }
 
     private static void sprite(Map<String, byte[]> files, ResourceIndex resources, VanillaAssetCache vanilla,

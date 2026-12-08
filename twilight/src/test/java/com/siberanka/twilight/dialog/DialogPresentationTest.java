@@ -27,6 +27,33 @@ class DialogPresentationTest {
         assertEquals(result, DialogPresentation.decorate(result));
     }
 
+    @Test void inlineListMembersKeepTheirExternalTitlesAndReferences() {
+        var inline = NbtMap.builder().putString("type", "minecraft:notice").putString("title", "Child").build();
+        var reference = NbtMap.builder().putString("", "fixture:registered").build();
+        var dialog = NbtMap.builder().putString("type", "minecraft:dialog_list").putString("title", "List")
+                .putList("dialogs", NbtType.COMPOUND, List.of(reference, inline)).build();
+        var result = DialogPresentation.decorate(dialog);
+        var members = result.getList("dialogs", NbtType.COMPOUND);
+        assertEquals(reference, members.get(0));
+        assertEquals(DialogRoute.MARKER + "Child", members.get(1).getString("title"));
+        assertEquals("Child", members.get(1).getString("external_title"));
+        assertEquals(inline, dialog.getList("dialogs", NbtType.COMPOUND).get(1));
+        var single = dialog.toBuilder().putCompound("dialogs", inline).build();
+        assertEquals(DialogRoute.MARKER + "Child", DialogPresentation.decorate(single).getCompound("dialogs").getString("title"));
+    }
+
+    @Test void confirmationActionsAndExitRemainUnchanged() {
+        var yes = NbtMap.builder().putString("label", "Yes").putCompound("action",
+                NbtMap.builder().putString("type", "minecraft:run_command").putString("command", "say yes").build()).build();
+        var no = NbtMap.builder().putString("label", "No").build();
+        var dialog = NbtMap.builder().putString("type", "minecraft:confirmation").putString("title", "Confirm")
+                .putCompound("yes", yes).putCompound("no", no).build();
+        var marked = DialogPresentation.decorate(dialog);
+        assertEquals(yes, marked.getCompound("yes"));
+        assertEquals(no, marked.getCompound("no"));
+        assertEquals(DialogRoute.MARKER + "Confirm", marked.getString("title"));
+    }
+
     @Test void typedInputStaysNativeAndLockedDialogHasItsOwnRoute() {
         var input = NbtMap.builder().putString("type", "minecraft:text").putString("key", "name").build();
         var dialog = NbtMap.builder().putString("type", "minecraft:notice").putString("title", "Input")

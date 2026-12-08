@@ -2,7 +2,7 @@
 
 The new renderer is opt-in; it does not restore the old dialog viewer, HUD, or lectern hooks.
 Set `ui.java-dialog-parity: true`, rebuild and deploy the pack, restart Twilight/Geyser, then reconnect.
-On proxy installations update twilight-proxy too: the offered pack carries the v1 marker and UI together.
+On proxy installations update twilight-proxy too: the offered pack carries the v2 marker and UI together.
 Disable the setting, rebuild/deploy and restart/reconnect to roll back. Do not stack another
 server_form.json override above Twilight's pack during this experiment.
 
@@ -22,6 +22,16 @@ Compare with stock Android Bedrock at comparable GUI scale. Check every index, s
 close, double tap and an unrelated plugin form. A run_command requires the original Java permissions.
 Then test a registry dialog and an inline show_dialog child; capture the Bedrock content log and screenshots.
 The fixture command syntax and UI require live testing.
+
+## Stage 2 handoff revision
+
+Build #127 Android baseline: two command actions, seven visible buttons, scrolling, notice, nested child and X passed by user report. Seven distinct action effects and unrelated forms remain unverified.
+
+The v2 pack moves the X into the frame, makes its scroll region and buttons frame-relative, and decorates inline dialog-list members without changing registry references or external titles. This revision requires rebuilding and reconnecting; a v1 pack is not eligible for v2 routing.
+
+For a held written book with no readable pages, the bridge waits up to 200 ms for a Java dialog. If a dialog wins, it suppresses that empty book open. Readable and editable books are delegated immediately. On a Java show packet, only Geyser's synthetic held-book lectern is explicitly released; real lecterns are not intercepted. A pending unprepared lectern is discarded without restoring a nonexistent block. These are candidate fixes, not device-verified. The trace records session correlation, play/configuration/registry/clear and book arbitration events without text or inputs.
+
+Test a long-pressed cookbook, ordinary signed book, real lectern, unrelated Bedrock form, inline dialog list and registry dialog. Capture logs if a floating lectern or flicker remains. Do not change the Java action dispatch.
 
 ## Open gates
 

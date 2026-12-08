@@ -50,8 +50,31 @@ final class DialogPresentation {
             }
         }
         if (updated != null) copy.putList("actions", NbtType.COMPOUND, updated);
+        // A dialog-list holder set may contain inline definitions as well as registry references.
+        if (type.equals("dialog_list")) {
+            Object members = dialog.get("dialogs");
+            Object marked = decorateMembers(members, depth, budget);
+            if (marked != members) copy.put("dialogs", marked);
+        }
         var result = copy.build();
         return result.equals(dialog) ? dialog : result;
+    }
+
+    private static Object decorateMembers(Object members, int depth, int[] budget) {
+        if (members instanceof NbtMap entry) {
+            // Heterogeneous NBT lists wrap reference strings in a compound with an empty key.
+            return entry.containsKey("type") ? decorate(entry, depth + 1, budget) : entry;
+        }
+        if (!(members instanceof NbtList<?> list) || list.getType() != NbtType.COMPOUND) return members;
+        var entries = new ArrayList<NbtMap>();
+        boolean changed = false;
+        for (Object value : list) {
+            if (!(value instanceof NbtMap entry)) return members;
+            var marked = budget[0] > 0 && entry.containsKey("type") ? decorate(entry, depth + 1, budget) : entry;
+            entries.add(marked);
+            changed |= marked != entry;
+        }
+        return changed ? new NbtList<>(NbtType.COMPOUND, entries) : members;
     }
 
     private static NbtMap child(NbtMap button, int depth, int[] budget) {

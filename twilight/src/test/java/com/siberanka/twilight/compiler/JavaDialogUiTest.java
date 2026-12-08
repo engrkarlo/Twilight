@@ -20,6 +20,10 @@ class JavaDialogUiTest {
         assertEquals("form_buttons", actions.get("collection_name").getAsString());
         assertEquals("server_form.tw_dialog_button", actions.getAsJsonObject("factory").get("control_name").getAsString());
         assertTrue(ui.getAsJsonObject("tw_dialog_button").getAsJsonArray("bindings").toString().contains("collection_details"));
+        var frame = ui.getAsJsonObject("tw_dialog_open").getAsJsonArray("controls").get(1)
+                .getAsJsonObject().getAsJsonObject("dialog_frame");
+        assertTrue(frame.getAsJsonArray("controls").get(3).getAsJsonObject().has("close@common.close_button"));
+        assertEquals("100%", ui.getAsJsonObject("tw_dialog_button").getAsJsonArray("size").get(0).getAsString());
         assertTrue(files.containsKey(DialogRoute.INDEX));
         for (String name : java.util.List.of("button", "button_focus", "button_pressed", "frame", "shade"))
             assertNotNull(files.get("textures/twilight/dialog/" + name + ".png"));

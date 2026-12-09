@@ -12,13 +12,16 @@ base {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
-    compileOnly("org.geysermc.geyser:api:2.12.1-SNAPSHOT")
+    compileOnly(libs.geyser.api)
     // Item-display translation is not exposed by Geyser's public API yet.
     // Pin the adapter to a reviewed core build; never bundle Geyser classes.
-    compileOnly("org.geysermc.geyser:core:2.12.1-20261207.030839-49")
+    compileOnly(libs.geyser.core) {
+        // Core requests a rolling API snapshot. Use the matching published API above.
+        exclude(group = "org.geysermc.geyser", module = "api")
+    }
     // Bukkit's YAML for the configuration checks.
     testImplementation("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT") { isTransitive = false }
-    testImplementation("org.geysermc.geyser:api:2.12.1-SNAPSHOT") { isTransitive = false }
+    testImplementation(libs.geyser.api) { isTransitive = false }
     testRuntimeOnly("net.md-5:bungeecord-chat:1.20-R0.2-deprecated+build.19") { isTransitive = false }
     testImplementation("org.yaml:snakeyaml:2.2")
     testImplementation("com.google.guava:guava:33.3.1-jre") { isTransitive = false }
@@ -34,7 +37,7 @@ dependencies {
     testImplementation("org.cloudburstmc:nbt:3.0.5.Final")
     // The Bedrock network layer is tested in a real Netty pipeline with Geyser's Bedrock packets.
     for (module in listOf("bedrock-connection", "bedrock-codec", "common")) {
-        testImplementation("org.cloudburstmc.protocol:$module:3.0.0.Beta15-20261026.210753-2") { isTransitive = false }
+        testImplementation("org.cloudburstmc.protocol:$module:${libs.versions.cloudburst.protocol.get()}") { isTransitive = false }
     }
     testImplementation("org.cloudburstmc.math:api:2.0") { isTransitive = false }
     testImplementation("org.cloudburstmc.math:immutable:2.0") { isTransitive = false }
@@ -92,7 +95,7 @@ tasks.withType<Jar>().configureEach {
 
 // Paper 1.21.4's proxy interfaces reference Adventure 4 types removed in 5.
 // Exercise those platform-only tests in a separate JVM, without downgrading the
-// main Geyser 2.12.1 / MCProtocolLib test runtime or skipping any test.
+// main Geyser / MCProtocolLib test runtime or skipping any test.
 val legacyPaperRuntime = configurations.create("legacyPaperTestRuntimeClasspath") {
     isCanBeConsumed = false
     isCanBeResolved = true

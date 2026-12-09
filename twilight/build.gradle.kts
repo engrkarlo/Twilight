@@ -11,30 +11,24 @@ base {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
-    compileOnly("org.geysermc.geyser:api:2.12.1-SNAPSHOT")
+    compileOnly(libs.paper.api)
+    compileOnly(libs.geyser.api)
     // Item-display translation is not exposed by Geyser's public API yet.
     // Pin the adapter to a reviewed core build; never bundle Geyser classes.
-    compileOnly("org.geysermc.geyser:core:2.12.1-20261207.030839-49")
-    // Bukkit's YAML for the configuration checks.
-    testImplementation("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT") { isTransitive = false }
-    testImplementation("org.geysermc.geyser:api:2.12.1-SNAPSHOT") { isTransitive = false }
-    testRuntimeOnly("net.md-5:bungeecord-chat:1.20-R0.2-deprecated+build.19") { isTransitive = false }
-    testImplementation("org.yaml:snakeyaml:2.2")
-    testImplementation("com.google.guava:guava:33.3.1-jre") { isTransitive = false }
-    // Title layout tests drive the reflective Adventure bridge with unrelocated components.
-    testImplementation("net.kyori:adventure-api:5.2.0")
-    testRuntimeOnly("net.kyori:adventure-text-minimessage:5.2.0") { isTransitive = false }
-    testRuntimeOnly("net.kyori:adventure-text-logger-slf4j:5.2.0") { isTransitive = false }
-    testRuntimeOnly("org.slf4j:slf4j-api:2.0.9")
-    testRuntimeOnly("org.apache.logging.log4j:log4j-api:2.17.1")
+    compileOnly(libs.geyser.core) {
+        // Core requests a rolling API snapshot. Use the matching published API above.
+        exclude(group = "org.geysermc.geyser", module = "api")
+    }
+    // Exercise Bukkit interfaces with the same dependencies Paper provides at runtime.
+    testImplementation(libs.paper.api)
+    testImplementation(libs.geyser.api) { isTransitive = false }
     // Text surface tests rewrite real protocol packets.
     testImplementation("org.geysermc.mcprotocollib:protocol:26.3-4") { isTransitive = false }
     testImplementation("io.netty:netty-buffer:4.2.20.Final")
     testImplementation("org.cloudburstmc:nbt:3.0.5.Final")
     // The Bedrock network layer is tested in a real Netty pipeline with Geyser's Bedrock packets.
     for (module in listOf("bedrock-connection", "bedrock-codec", "common")) {
-        testImplementation("org.cloudburstmc.protocol:$module:3.0.0.Beta15-20261026.210753-2") { isTransitive = false }
+        testImplementation("org.cloudburstmc.protocol:$module:${libs.versions.cloudburst.protocol.get()}") { isTransitive = false }
     }
     testImplementation("org.cloudburstmc.math:api:2.0") { isTransitive = false }
     testImplementation("org.cloudburstmc.math:immutable:2.0") { isTransitive = false }
@@ -59,7 +53,7 @@ sourceSets.main {
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.release = 21
+    options.release = 25
     options.compilerArgs.add("-Xlint:deprecation")
 }
 
@@ -90,41 +84,8 @@ tasks.withType<Jar>().configureEach {
     }
 }
 
-// Paper 1.21.4's proxy interfaces reference Adventure 4 types removed in 5.
-// Exercise those platform-only tests in a separate JVM, without downgrading the
-// main Geyser 2.12.1 / MCProtocolLib test runtime or skipping any test.
-val legacyPaperRuntime = configurations.create("legacyPaperTestRuntimeClasspath") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    extendsFrom(configurations.testImplementation.get(), configurations.testRuntimeOnly.get())
-    attributes {
-        attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
-            objects.named(org.gradle.api.attributes.Usage::class.java, org.gradle.api.attributes.Usage.JAVA_RUNTIME))
-    }
-    resolutionStrategy.eachDependency {
-        if (requested.group == "net.kyori" && requested.name.startsWith("adventure-")) {
-            useVersion("4.17.0")
-            because("Paper 1.21.4 platform mock interfaces require Adventure 4")
-        }
-    }
-}
-val legacyPaperPatterns = listOf("**/BetterModelCarrierLookupTest.class", "**/EntityModelDiscoveryTest.class")
 tasks.test {
     useJUnitPlatform()
-    exclude(legacyPaperPatterns)
-}
-val legacyPaperTest = tasks.register<Test>("legacyPaperTest") {
-    group = "verification"
-    description = "Runs legacy Paper platform mock tests with their matching Adventure 4 runtime."
-    dependsOn(tasks.testClasses)
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().output + sourceSets.main.get().output + legacyPaperRuntime
-    include(legacyPaperPatterns)
-    useJUnitPlatform()
-    shouldRunAfter(tasks.test)
-}
-tasks.check {
-    dependsOn(legacyPaperTest)
 }
 tasks.withType<Test>().configureEach {
     testLogging {

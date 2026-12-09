@@ -13,10 +13,12 @@ dependencies {
     // Compiled against current APIs; only long-standing events and methods are used.
     compileOnly("com.velocitypowered:velocity-api:3.3.0-SNAPSHOT")
     compileOnly("net.md-5:bungeecord-api:1.21-R0.1")
-    compileOnly("org.geysermc.geyser:api:2.12.1-SNAPSHOT")
+    compileOnly(libs.geyser.api)
     // Twilight's text layout and loading protection run on the proxy's Geyser through its core classes,
     // like on a backend's own Geyser. Pinned to the reviewed core build; never bundled.
-    compileOnly("org.geysermc.geyser:core:2.12.1-20261207.030839-49") {
+    compileOnly(libs.geyser.core) {
+        // Core requests a rolling API snapshot. Use the matching published API above.
+        exclude(group = "org.geysermc.geyser", module = "api")
         // The proxies bring their own Adventure; the bridges reach Geyser's copy by name.
         exclude(group = "net.kyori")
     }

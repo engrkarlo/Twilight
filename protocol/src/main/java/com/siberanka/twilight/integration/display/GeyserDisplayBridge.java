@@ -22,7 +22,7 @@ import java.util.*;
 import java.util.logging.Logger;
 
 /**
- * Isolated adapter for the pinned Geyser 2.12.1 item-display metadata schema.
+ * Isolated adapter for the pinned Geyser item-display metadata schema.
  *
  * <p>Runs on a backend's own Geyser (one pack) and on a proxy's Geyser (each session has the pack of its server).
  * The pack's {@link DisplayIndex} names the variant of every item; on the client the variant selects a sheet

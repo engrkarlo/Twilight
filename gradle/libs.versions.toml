@@ -6,6 +6,7 @@ junit = "5.14.1"
 junit-platform = "1.14.1"
 
 [libraries]
+paper-api = { group = "io.papermc.paper", name = "paper-api", version = "26.4.build.54-alpha" }
 geyser-api = { group = "org.geysermc.geyser", name = "api", version.ref = "geyser" }
 geyser-core = { group = "org.geysermc.geyser", name = "core", version.ref = "geyser" }
 junit-jupiter = {group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit"}

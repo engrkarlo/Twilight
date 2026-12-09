@@ -4,7 +4,7 @@ main: com.siberanka.twilight.TwilightPlugin
 description: Server-side Java-to-Bedrock custom-content compiler and Geyser deployment manager.
 authors: [siberanka]
 website: https://github.com/siberanka/twilight
-api-version: '1.21.4'
+api-version: '26.4'
 folia-supported: true
 softdepend: [Geyser-Spigot, floodgate, ItemsAdder, CraftEngine, Nexo, Oraxen, BetterModel, ModelEngine, RealisticSeasons]
 commands:

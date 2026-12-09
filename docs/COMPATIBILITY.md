@@ -12,7 +12,7 @@ surface. Planned scenarios do not change the support statuses below.
 
 | Platform | Status | Notes |
 |---|---|---|
-| Paper 26.4 | Implemented | Primary compile and runtime target. |
+| Paper 26.3–26.4 | Implemented | Compiles against Paper 26.3 build 273. |
 | Folia 26.4 | Live verification pending | Global scheduler adapter and a dedicated conversion worker. ModelEngine entity mode uses entity and region scheduling. Bedrock tested live on Folia 1.21.11 with Geyser-Spigot 2.12.1 and ViaVersion (required by that Geyser version on 1.21.11). BetterModel 3.3.0 passed entity rendering, animation, near and far viewing, reloads, melee and bow checks. ModelEngine R4.1.0 passed entity rendering, animation, tint, reload, hit and right-click checks. Its own save cache can log `main thread check` errors on Folia. |
 | Spigot 26.4 | Live verification pending | Bukkit scheduler fallback; no Paper-only hard link at runtime. |
 | Fabric client | Unsupported | Retired. Twilight is server-only. |
@@ -183,7 +183,7 @@ geniş gerekli test yüzeyini tanımlar. Planlanan senaryolar aşağıdaki deste
 
 | Platform | Durum | Notlar |
 |---|---|---|
-| Paper 26.4 | Uygulandı | Birincil derleme ve çalışma zamanı hedefi. |
+| Paper 26.3–26.4 | Uygulandı | Paper 26.3 build 273 ile derlenir. |
 | Folia 26.4 | Canlı doğrulama bekleniyor | Genel zamanlayıcı bağdaştırıcısı ve ayrı dönüşüm iş parçacığı. ModelEngine varlık modu, varlık ve bölge zamanlayıcılarını kullanır. Bedrock, Folia 1.21.11 üzerinde Geyser-Spigot 2.12.1 ve ViaVersion (bu Geyser sürümünün 1.21.11'deki gereksinimi) ile canlı test edildi. BetterModel 3.3.0 için varlık çizimi, animasyon, yakın ve uzak mesafeden görünüm, yeniden yükleme, yakın dövüş ve yay çalıştı. ModelEngine R4.1.0 için varlık çizimi, animasyon, renk tonu, yeniden yükleme, vuruş ve sağ tıklama çalıştı. ModelEngine'in kendi kayıt önbelleği Folia'da `main thread check` hataları yazabilir. |
 | Spigot 26.4 | Canlı doğrulama bekleniyor | Bukkit zamanlayıcı yedeği; çalışma zamanında Paper'a özgü sabit bağlantı yok. |
 | Fabric istemcisi | Desteklenmiyor | Kaldırıldı. Twilight yalnızca sunucu tarafındadır. |

@@ -4,11 +4,11 @@
 
 All notable changes in Twilight are documented here.
 
-## Unreleased — Paper 26.4
+## Unreleased — Paper 26.3–26.4
 
-- Run the backend on Paper 26.4 with Java 25. If your server is still on 1.21.11, keep your current Twilight JAR until you upgrade Paper.
+- Run the backend on Paper 26.3 or 26.4 with Java 25. If your server is still on 1.21.11, keep your current Twilight JAR until you upgrade Paper.
 - The backend and proxy now use the same Geyser API and core from build #1329. Bedrock packet tests use the codec that Geyser ships for 26.70.
-- Paper and Geyser now use the same Adventure version. The model tests run alongside the rest of the suite against Paper 26.4.
+- The backend declares Paper API 26.3 and builds and tests against Paper 26.3 build 273.
 
 Geyser #1329 speaks Java 26.3. To connect through it to Paper 26.4, use ViaVersion and ViaBackwards builds that support 26.4.
 

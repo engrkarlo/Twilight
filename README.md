@@ -42,7 +42,7 @@ installing, keep backups, and [report problems](https://github.com/siberanka/twi
 | Component | Supported | Notes |
 |---|---|---|
 | Java | 25 for the backend, 21+ for the proxy | Twilight.jar / TwilightProxy.jar |
-| Server | Paper 26.4 | Upgrade from 1.21.11 before installing this build |
+| Server | Paper 26.3–26.4 | Upgrade from 1.21.11 before installing this build |
 | Geyser | 2.12.2 #1329 | Enable custom content. Use ViaVersion and ViaBackwards for the 26.3 to 26.4 connection. |
 | Bedrock clients | The current release | Tested with 1.26.5203 on Windows. Phones and consoles are not tested live; large packs load slowly on phones |
 | Java clients | What the server supports | Tested with 26.2 and 1.21.4 |
@@ -164,7 +164,7 @@ Older reports keep their measurements:
 ## Requirements
 
 - Java 25 for the backend
-- Paper 26.4
+- Paper 26.3–26.4
 - Geyser with custom content enabled for generated mappings and packs
 - Bedrock clients of the current release; Twilight targets the newest Bedrock and Java versions first
   (tested with Java 26.2 and Bedrock 1.26.5203.0) and older clients as far as Geyser supports them
@@ -378,7 +378,7 @@ yedek alın ve [sorunları bildirin](https://github.com/siberanka/twilight/issue
 | Bileşen | Desteklenen | Notlar |
 |---|---|---|
 | Java | Arka uç için 25, proxy için 21+ | Twilight.jar / TwilightProxy.jar |
-| Sunucu | Paper 26.4 | 1.21.11 desteği sona erdi |
+| Sunucu | Paper 26.3–26.4 | 1.21.11 desteği sona erdi |
 | Geyser | 2.12.2 #1329 | Özel içeriği açın. Paper 26.4 için ViaVersion ve ViaBackwards gerekir. |
 | Bedrock istemcileri | Güncel sürüm | Windows'ta 1.26.5203 ile test edildi. Telefonlar ve konsollar canlı test edilmedi; büyük paketler telefonlarda yavaş yüklenir |
 | Java istemcileri | Sunucunun desteklediği sürümler | 26.2 ve 1.21.4 ile test edildi |
@@ -451,7 +451,7 @@ ve [yazı yüzeyleri](docs/TEXT_SURFACES_2026-10-04.md).
 #### Gereksinimler
 
 - Arka uç için Java 25
-- Paper 26.4
+- Paper 26.3–26.4
 - Üretilen eşlemeler ve paketler için özel içeriği açık Geyser
 - Güncel sürümdeki Bedrock istemcileri; Twilight önce en yeni Bedrock ve Java sürümlerini hedefler (Java 26.2
   ve Bedrock 1.26.5203.0 ile test edildi), eski istemcileri ise Geyser'ın desteklediği kadar destekler

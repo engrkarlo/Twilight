@@ -11,7 +11,7 @@ project ships two plugins:
 
 | Plugin | Runs on | Purpose |
 |---|---|---|
-| `Twilight.jar` | Paper 26.4 (backend servers) | Builds the Bedrock pack, deploys it to Geyser, lays out text, biomes and names at runtime |
+| `Twilight.jar` | Paper 26.3–26.4 (backend servers) | Builds the Bedrock pack, deploys it to Geyser, lays out text, biomes and names at runtime |
 | `TwilightProxy.jar` (twilight-proxy) | Velocity, BungeeCord/Waterfall (proxies) | Gives every backend server its own Bedrock pack through Geyser on the proxy |
 
 This page is the reference for administrators and plugin developers. Measurements and screenshots
@@ -45,7 +45,7 @@ are in the [reports](docs/); limits per feature are in [docs/COMPATIBILITY.md](d
 | Component | Version |
 |---|---|
 | Java | 25 for the backend, 21+ for the proxy |
-| Backend server | Paper 26.4 |
+| Backend server | Paper 26.3–26.4 |
 | Geyser | 2.12.2 #1329, Enable custom content. Use ViaVersion and ViaBackwards for the 26.3 to 26.4 connection. |
 | Bedrock clients | The current release (tested with 1.26.5203); older ones as far as Geyser supports them |
 | Proxy (optional) | Velocity 3.x/4.x or BungeeCord/Waterfall with Geyser on the proxy (tested on Velocity 4.2.0 and BungeeCord 26.1) |
@@ -1317,7 +1317,7 @@ Proje iki eklentiyle gelir:
 
 | Eklenti | Çalıştığı yer | Amaç |
 |---|---|---|
-| `Twilight.jar` | Paper 26.4 (arka uç sunucular) | Bedrock paketini derler, Geyser'a dağıtır, çalışma zamanında yazıyı, biyomları ve adları yerleştirir |
+| `Twilight.jar` | Paper 26.3–26.4 (arka uç sunucular) | Bedrock paketini derler, Geyser'a dağıtır, çalışma zamanında yazıyı, biyomları ve adları yerleştirir |
 | `TwilightProxy.jar` (twilight-proxy) | Velocity, BungeeCord/Waterfall (proxy'ler) | Proxy'deki Geyser üzerinden her arka uç sunucuya kendi Bedrock paketini verir |
 
 Bu sayfa yöneticiler ve eklenti geliştiricileri için başvuru kaynağıdır. Ölçümler ve ekran görüntüleri
@@ -1351,7 +1351,7 @@ Bu sayfa yöneticiler ve eklenti geliştiricileri için başvuru kaynağıdır. 
 | Bileşen | Sürüm |
 |---|---|
 | Java | Arka uç için 25, proxy için 21+ |
-| Arka uç sunucu | Paper 26.4 |
+| Arka uç sunucu | Paper 26.3–26.4 |
 | Geyser | 2.12.2 #1329, Özel içeriği açın. Paper 26.4 için ViaVersion ve ViaBackwards gerekir. |
 | Bedrock istemcileri | Güncel sürüm (1.26.5203 ile test edildi); eskileri Geyser'ın desteklediği kadar |
 | Proxy (isteğe bağlı) | Proxy'de Geyser bulunan Velocity 3.x/4.x veya BungeeCord/Waterfall (Velocity 4.2.0 ve BungeeCord 26.1 üzerinde test edildi) |

@@ -203,11 +203,17 @@ public final class DisplayedItems implements Listener, AutoCloseable {
                 for (String skin : skins) if (!skin.startsWith("name:")) result.add(DisplayKeys.head(skin));
             }
             if (result.isEmpty()) {
-                String own = DisplayKeys.item(stack.getType().getKey().toString().toLowerCase(Locale.ROOT));
-                if (DisplayKeys.valid(own)) result.add(own);
+                String own = vanillaItemKey(stack.getType().getKey().toString());
+                if (own != null) result.add(own);
             }
         }
         return result;
+    }
+
+    /** A vanilla item's own display key, or null when its namespaced key is invalid. */
+    static String vanillaItemKey(String itemKey) {
+        String key = DisplayKeys.item(itemKey.toLowerCase(Locale.ROOT));
+        return DisplayKeys.valid(key) ? key : null;
     }
 
     /** The keys of a stack: its custom model data (number and string) and its item model. */

@@ -200,7 +200,10 @@ public final class ConfigMaintenance {
             info.accept(file + ": added " + report.added().size() + " new setting(s) with their defaults: "
                     + summary(report.added()) + " (old file: " + backup + ").");
         }
-        for (String repaired : report.repaired()) warn.accept(file + ": " + repaired + " (old file: " + backup + ").");
+        for (String repaired : report.repaired()) {
+            Consumer<String> log = repaired.endsWith(" is retired; removed") ? info : warn;
+            log.accept(file + ": " + repaired + " (old file: " + backup + ").");
+        }
     }
 
     static String summary(List<String> paths) {

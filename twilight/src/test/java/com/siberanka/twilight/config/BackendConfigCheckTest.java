@@ -46,9 +46,10 @@ class BackendConfigCheckTest {
         assertTrue(warn.isEmpty(), warn.toString());
     }
 
-    @Test void retiredDialogOptionsAreRemovedWithBackupAndOtherValuesPreserved() throws Exception {
+    @Test void retiredDialogSectionIsRemovedWithoutAnUnknownSettingWarning() throws Exception {
         String defaults = resource("/config.yml");
         String old = defaults.replace("  backups-to-keep: 3", "  backups-to-keep: 5") + "\n" + """
+                # Old experimental dialog settings.
                 dialogs:
                   enabled: true
                   extract-assets: true
@@ -59,7 +60,7 @@ class BackendConfigCheckTest {
                   live-pages: true
                   experimental-artwork-hit-targets: true
                   trace: true
-                  local-note: keep
+                  local-note: remove with the retired section
                 """;
         Path file = root.resolve("config.yml");
         Files.writeString(file, old);
@@ -68,11 +69,11 @@ class BackendConfigCheckTest {
         assertEquals(old, Files.readString(report.backup()));
         var yaml = new YamlConfiguration();
         yaml.loadFromString(Files.readString(file));
-        for (String key : List.of("enabled","extract-assets","learn-scenes","lab-enabled",
-                "normal-layout","graphical-body","live-pages","experimental-artwork-hit-targets","trace"))
-            assertFalse(yaml.contains("dialogs."+key));
-        assertEquals("keep", yaml.getString("dialogs.local-note"));
+        assertFalse(yaml.contains("dialogs"));
         assertEquals(5, yaml.getInt("geyser.backups-to-keep"));
+        assertTrue(report.unknown().isEmpty(), report.unknown().toString());
+        assertTrue(warn.isEmpty(), warn.toString());
+        assertTrue(report.repaired().contains("dialogs is retired; removed"));
         assertFalse(maintain(file).written());
     }
 

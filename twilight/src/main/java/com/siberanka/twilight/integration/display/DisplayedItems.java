@@ -136,7 +136,7 @@ public final class DisplayedItems implements Listener, AutoCloseable {
             }
             if (entity instanceof Item item) return keys(item.getItemStack());
             // Furniture plugins draw items in invisible frames, which Bedrock shows with the item's display model.
-            if (entity instanceof org.bukkit.entity.ItemFrame frame && !frame.isVisible()) return keys(frame.getItem());
+            if (entity instanceof org.bukkit.entity.ItemFrame frame && !frame.isVisible()) return frameKeys(frame.getItem());
         } catch (RuntimeException | LinkageError unreadable) {
             // An entity a plugin left half set up: nothing to learn from it.
         }
@@ -191,6 +191,23 @@ public final class DisplayedItems implements Listener, AutoCloseable {
         } catch (LinkageError | RuntimeException spigot) {
             Bukkit.getScheduler().runTaskLater(plugin, read, 5L);
         }
+    }
+
+    /** The keys of an invisible frame's item; plain vanilla items need their own display model too. */
+    static List<String> frameKeys(ItemStack stack) {
+        List<String> result = keys(stack);
+        if (result.isEmpty() && stack != null && !stack.getType().isAir() && !itemModel(stack)) {
+            if (stack.getType() == org.bukkit.Material.PLAYER_HEAD) {
+                List<String> skins = new ArrayList<>();
+                com.siberanka.twilight.integration.heads.PlayerHeads.head(stack, skins);
+                for (String skin : skins) if (!skin.startsWith("name:")) result.add(DisplayKeys.head(skin));
+            }
+            if (result.isEmpty()) {
+                String own = DisplayKeys.item(stack.getType().getKey().toString().toLowerCase(Locale.ROOT));
+                if (DisplayKeys.valid(own)) result.add(own);
+            }
+        }
+        return result;
     }
 
     /** The keys of a stack: its custom model data (number and string) and its item model. */

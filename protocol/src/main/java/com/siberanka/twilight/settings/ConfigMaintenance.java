@@ -247,9 +247,14 @@ public final class ConfigMaintenance {
         boolean changed = false;
         for (var entry : entries) {
             if (!retired.contains(entry.path()) || wanted.get(entry.path()) != null
-                    || freeForm(entry.path(), freeForm) || entry.kind() != YamlOutline.Kind.SCALAR) continue;
-            // Leave administrator comments and unknown keys intact. The verified backup retains the old value.
-            lines.remove(entry.line());
+                    || freeForm(entry.path(), freeForm)
+                    || entry.kind() != YamlOutline.Kind.SCALAR && entry.kind() != YamlOutline.Kind.SECTION) continue;
+            // A retired section goes with all its children; its preceding administrator comments stay.
+            if (entry.kind() == YamlOutline.Kind.SECTION) {
+                lines.subList(entry.line(), entry.end()).clear();
+            } else {
+                lines.remove(entry.line());
+            }
             repaired.add(entry.path() + " is retired; removed");
             changed = true;
         }

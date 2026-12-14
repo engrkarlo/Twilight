@@ -715,6 +715,14 @@ public final class BedrockPackCompiler {
                     .maxCell(maxGlyphCell).compile(packFiles);
             sounds = new SoundCompiler(resources, config.vanillaOverride(), vanillaAssets).compile(packFiles);
         }
+        if (config.javaTextLayout() && config.javaTextSurfaces()) {
+            try {
+                RgbGlyphCompiler.Result rgb = RgbGlyphCompiler.compile(packFiles, vanillaAssets);
+                notices.add(rgb.message());
+            } catch (IOException | RuntimeException failure) {
+                notices.add("RGB gradient glyph generation was skipped: " + failure.getMessage());
+            }
+        }
         problems.addAll(fonts.problems());
         problems.addAll(sounds.problems());
         notices.addAll(fonts.notices());

@@ -105,6 +105,56 @@ final class TextSurfaces {
         return replaced == null ? packet : packet.withMetadata(replaced);
     }
 
+    /** Rewrites RGB-coloured component properties to the pack's pre-coloured glyphs before layout. */
+    @SuppressWarnings("unchecked")
+    static <P> P rgbRewrite(P packet, Function<Object, Object> converter, String... properties)
+            throws ReflectiveOperationException {
+        P current = packet;
+        for (String property : properties) {
+            Accessor accessor = accessor(packet.getClass(), property);
+            Object value = accessor.getter.invoke(current);
+            if (value instanceof Optional<?> optional && optional.isPresent()
+                    && (optional.get() instanceof String || AdventureTextLayout.isComponent(optional.get()))) {
+                Object inner = optional.get();
+                Object converted = converter.apply(inner);
+                if (converted != inner) current = (P) accessor.wither.invoke(current, Optional.of(converted));
+                continue;
+            }
+            if (!(value instanceof String) && !AdventureTextLayout.isComponent(value)) continue;
+            Object converted = converter.apply(value);
+            if (converted != value && !converted.equals(value)) current = (P) accessor.wither.invoke(current, converted);
+        }
+        return current;
+    }
+
+    /** RGB rewrite for component-valued entity metadata (custom names and text displays). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static ClientboundSetEntityDataPacket rgbEntityData(ClientboundSetEntityDataPacket packet,
+                                                         Function<Object, Object> converter) {
+        EntityMetadata<?, ?>[] metadata = packet.getMetadata();
+        EntityMetadata<?, ?>[] replaced = null;
+        for (int index = 0; index < metadata.length; index++) {
+            if (!(metadata[index] instanceof ObjectEntityMetadata<?> entry)) continue;
+            Object value = entry.getValue();
+            if (value instanceof Optional<?> optional && optional.isPresent()
+                    && (optional.get() instanceof String || AdventureTextLayout.isComponent(optional.get()))) {
+                Object inner = optional.get();
+                Object converted = converter.apply(inner);
+                if (converted != inner) {
+                    if (replaced == null) replaced = metadata.clone();
+                    replaced[index] = new ObjectEntityMetadata(entry.getId(), (MetadataType) entry.getType(), Optional.of(converted));
+                }
+                continue;
+            }
+            if (!(value instanceof String) && !AdventureTextLayout.isComponent(value)) continue;
+            Object converted = converter.apply(value);
+            if (converted == value || converted.equals(value)) continue;
+            if (replaced == null) replaced = metadata.clone();
+            replaced[index] = new ObjectEntityMetadata(entry.getId(), (MetadataType) entry.getType(), converted);
+        }
+        return replaced == null ? packet : packet.withMetadata(replaced);
+    }
+
     static <P> P rewrite(P packet, TextLayoutTable table, TextLayout.Mode mode, String... properties)
             throws ReflectiveOperationException {
         return rewrite(packet, table, Options.NONE, mode, properties);

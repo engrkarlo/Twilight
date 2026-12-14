@@ -155,8 +155,11 @@ ui:
   # Geyser. Changing it requires a rebuild.
   java-text-layout: true
   # Apply the layout beyond container titles: chat, action bar, titles, boss
-  # bars, scoreboards, entity names and text displays (holograms). Text without
-  # custom font characters passes through unchanged. Takes effect on restart.
+  # bars, scoreboards, entity names and text displays (holograms). This also
+  # enables RGB hex-colour glyph substitution in chat, tab names, scoreboards
+  # and text displays when the generated pack contains the RGB glyph manifest.
+  # Text without supported RGB/font characters passes through or uses Bedrock's
+  # nearest legacy tint. Takes effect on restart.
   java-text-surfaces: true
   # Java multiplies bitmap glyph images by the text colour, so a menu title
   # without a colour code (drawn at 0x404040) shows its images darkened. Bedrock

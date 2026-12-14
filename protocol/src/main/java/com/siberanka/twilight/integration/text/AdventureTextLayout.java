@@ -182,6 +182,51 @@ final class AdventureTextLayout {
         return Adventure.of(sample).text(text);
     }
 
+    /**
+     * Rewrites RGB-coloured text leaves without flattening the Adventure tree, preserving click/hover events,
+     * component hierarchy, inherited styles and fonts. Returns null when the tree contains no RGB text.
+     */
+    static Object rewriteRgb(Object component, com.siberanka.twilight.text.RgbGlyphTable table,
+                             Function<Object, String> serializer) throws ReflectiveOperationException {
+        Adventure adventure = Adventure.of(component);
+        RgbNode result = rewriteRgbNode(adventure, component, null, table, serializer);
+        return result.changed() ? result.component() : null;
+    }
+
+    private record RgbNode(Object component, boolean changed) {}
+
+    private static RgbNode rewriteRgbNode(Adventure adventure, Object component, Object inheritedStyle,
+                                          com.siberanka.twilight.text.RgbGlyphTable table,
+                                          Function<Object, String> serializer) throws ReflectiveOperationException {
+        Object ownStyle = adventure.inherit(adventure.style.invoke(component), inheritedStyle);
+        Object rebuilt = component;
+        boolean changed = false;
+        if (adventure.isText(component)) {
+            Object styledText = adventure.withStyle(adventure.text(adventure.content(component)), ownStyle);
+            String legacy = serializer.apply(styledText);
+            String rewritten = table.rewriteLegacy(legacy);
+            if (!rewritten.equals(legacy)) {
+                rebuilt = adventure.withContent(component, rewritten);
+                changed = true;
+            }
+        }
+        List<?> children = adventure.children(component);
+        if (!children.isEmpty()) {
+            List<Object> replaced = new ArrayList<>(children.size());
+            boolean childChanged = false;
+            for (Object child : children) {
+                RgbNode next = rewriteRgbNode(adventure, child, ownStyle, table, serializer);
+                replaced.add(next.component());
+                childChanged |= next.changed();
+            }
+            if (childChanged) {
+                rebuilt = adventure.withChildren(rebuilt, replaced);
+                changed = true;
+            }
+        }
+        return new RgbNode(rebuilt, changed);
+    }
+
     /** Pre-order like {@link #collect}: each segment's style with everything it inherits. */
     private static void effectiveStyles(Adventure adventure, Object component, Object inherited, List<Object> styles,
                                         Function<String, String> translations) throws ReflectiveOperationException {

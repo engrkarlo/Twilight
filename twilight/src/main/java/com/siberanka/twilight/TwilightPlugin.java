@@ -980,6 +980,9 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .withBaseEquipment(runtimeCollection.baseEquipment())
+                                .withParityPacks(getConfig().getBoolean("bedrock-packs.small-caps", false),
+                                        getConfig().getBoolean("bedrock-packs.no-red-scoreboard-numbers", false),
+                                        getConfig().getBoolean("bedrock-packs.flat-glass-panes", false))
                                 .build(sources, liveItems);
                     } catch (ConversionException rejected) {
                         if (!firstPack) {
@@ -1006,6 +1009,9 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withPocketContainerLayout(pocketContainerLayout())
                                 .withCustomBlocks(getConfig().getBoolean("geyser.custom-blocks", true)).withBlockLights(blockLights)
                                 .withBaseEquipment(runtimeCollection.baseEquipment())
+                                .withParityPacks(getConfig().getBoolean("bedrock-packs.small-caps", false),
+                                        getConfig().getBoolean("bedrock-packs.no-red-scoreboard-numbers", false),
+                                        getConfig().getBoolean("bedrock-packs.flat-glass-panes", false))
                                 .build(sources, liveItems);
                     }
                 }

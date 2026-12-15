@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.6-dev - 2026-12-16
+
+### In progress
+
+- Start the Bedrock resource-pack parity work for the supplied GeyserFontFixer.Fidelity, NoRedScoreboardNumbers and flat_glass_panes packs. Integration and Bedrock validation are still in progress; see [the parity notes](docs/bedrock-pack-parity.md).
+
+
 > Türkçe: [aşağıda](#türkçe)
 
 All notable changes in Twilight are documented here.

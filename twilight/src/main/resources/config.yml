@@ -235,6 +235,12 @@ ui:
   # bedrock: Bedrock's own pocket screens. Needs ui.java-container-layout; changing it needs a rebuild.
   pocket-container-layout: java
 
+# Optional Bedrock parity assets are extracted under plugins/Twilight/parity-packs.
+bedrock-packs:
+  small-caps: false
+  no-red-scoreboard-numbers: false
+  flat-glass-panes: false
+
 world:
   # Geyser shows biomes it does not know (datapack biomes such as Terralith or
   # Incendium, and plugin biomes such as RealisticSeasons' seasonal ones) as the

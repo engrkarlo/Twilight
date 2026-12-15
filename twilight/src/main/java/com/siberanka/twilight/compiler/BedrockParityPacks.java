@@ -19,7 +19,16 @@ final class BedrockParityPacks {
     private BedrockParityPacks() {}
     static void merge(Path root, Map<String, byte[]> files, boolean smallCaps, boolean noRedScores,
                       boolean flatPanes, List<String> notices) throws IOException {
-        if (smallCaps) copyTree(root.resolve("geyser-font-fixer"), "font", files);
+        if (smallCaps) {
+            copyTree(root.resolve("geyser-font-fixer/font"), "font", files);
+            copyTree(root.resolve("geyser-font-fixer/texts"), "texts", files);
+            for (String name : List.of("CREDITS", "LICENSE")) {
+                Path notice = root.resolve("geyser-font-fixer").resolve(name);
+                if (!Files.isRegularFile(notice)) throw new IOException("Missing GeyserFontFixer " + name);
+                files.put(name.equals("LICENSE") ? "licenses/geyser-font-fixer/LICENSE" : "licenses/geyser-font-fixer/CREDITS",
+                        Files.readAllBytes(notice));
+            }
+        }
         if (noRedScores) mergeUi(root.resolve("no-red-scoreboard-numbers/ui/scoreboards.json"), "ui/scoreboards.json", files, notices);
         if (flatPanes) for (String name : List.of("stonecutter_screen.json", "ui_common.json", "trade_2_screen.json", "chat_screen.json"))
             mergeUi(root.resolve("flat-glass-panes/ui").resolve(name), "ui/" + name, files, notices);

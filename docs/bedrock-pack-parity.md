@@ -10,11 +10,41 @@ The three supplied packs were inspected as source material:
 - **NoRedScoreboardNumbers**: a Bedrock scoreboard UI override in `ui/scoreboards.json` that hides the sidebar score-number control.
 - **flat_glass_panes**: Bedrock UI overrides for the stonecutter, shared UI, trade and chat screens.
 
+## Runtime integration
+
+The compiler now has three independent switches under `bedrock-packs`:
+
+- `small-caps`
+- `no-red-scoreboard-numbers`
+- `flat-glass-panes`
+
+Each enabled feature is merged into Twilight's generated pack before JSON minification and ZIP creation. The switches are part of the build fingerprint, so changing one requests a rebuild. UI JSON is recursively merged by object key; a patch replaces only colliding leaf values.
+
+The source assets are currently staged outside the repository under `plugins/Twilight/parity-packs`:
+
+```text
+parity-packs/
+  geyser-font-fixer/
+    font/                 # font/default8.png and glyph_*.png
+    texts/                # language files
+    CREDITS
+    LICENSE
+  no-red-scoreboard-numbers/
+    ui/scoreboards.json
+  flat-glass-panes/
+    ui/stonecutter_screen.json
+    ui/ui_common.json
+    ui/trade_2_screen.json
+    ui/chat_screen.json
+```
+
+Only the selected feature's files are copied into the generated pack. The GeyserFontFixer license and credits are copied to `licenses/geyser-font-fixer/` inside the generated pack.
+
 ## Integration requirements
 
 These files cannot safely be installed by blindly extracting each pack over Twilight's output. The UI JSON files must be merged with Twilight's generated UI definitions, preserving unrelated definitions and avoiding duplicate keys. Font pages and language files must be carried through with their original paths and attribution.
 
-The finished implementation should expose independent configuration switches for the three features, defaulting to the documented behavior, and include the switches in the generated-pack rebuild fingerprint so changing a switch rebuilds the pack. The No Red Scoreboard Numbers and Flat Glass Panes UI changes must be tested against the target Bedrock UI schema.
+The No Red Scoreboard Numbers and Flat Glass Panes UI changes still need validation against the target Bedrock UI schema and live Geyser/Bedrock clients. The three source packs are not bundled into the plugin jar yet; operators must stage their extracted files in the directory layout above.
 
 ## Attribution and licensing
 
@@ -24,4 +54,4 @@ The other two supplied packs should retain their own manifest/author attribution
 
 ## Status
 
-This is an implementation checklist, not a claim that the runtime integration is complete. In particular, asset merging, config loading, build fingerprinting, runtime pack deployment and in-game Bedrock validation remain required before this work is ready to merge.
+The compiler hooks, independent config switches and rebuild fingerprint are implemented. Asset files are not yet bundled into the plugin, and live Bedrock validation has not been performed. This remains a draft until the supplied assets are packaged or staged automatically, builds pass, and the UI patches are verified in-game.

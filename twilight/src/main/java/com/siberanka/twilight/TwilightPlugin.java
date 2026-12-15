@@ -922,6 +922,9 @@ public final class TwilightPlugin extends JavaPlugin {
                 WorldInputs world = buildRequested ? worldInputs(operationLog) : WorldInputs.NONE;
                 // Build options that change the pack without changing its sources.
                 String inputFingerprint = SourceFingerprint.compute(sources, liveItems, effectiveConfig()) + world.fingerprint()
+                        + "|bedrock-packs=" + getConfig().getBoolean("bedrock-packs.small-caps", false)
+                        + "," + getConfig().getBoolean("bedrock-packs.no-red-scoreboard-numbers", false)
+                        + "," + getConfig().getBoolean("bedrock-packs.flat-glass-panes", false)
                         + "|craftengine=" + conflictAssessment.craftEngine().fingerprint()
                         + "|displays=" + displays + "|shown=" + (shownItems == null ? "all"
                                 : Integer.toHexString(new java.util.TreeSet<>(shownItems).hashCode()))

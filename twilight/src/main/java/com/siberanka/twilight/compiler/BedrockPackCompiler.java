@@ -919,7 +919,7 @@ public final class BedrockPackCompiler {
         SkullItemLanguage.add(packFiles);
         PackTextureOptimizer.Stats textureStats = enabled(ExperimentalFeature.PACK_TEXTURE_DEDUPLICATION)
                 ? PackTextureOptimizer.optimize(packFiles) : null;
-        BedrockParityPacks.merge(dataDirectory.resolve("parity-packs"), packFiles,
+        BedrockParityPacks.merge(packFiles,
                 smallCapsPack, noRedScoreboardNumbers, flatGlassPanes, notices);
         minifyJson(packFiles);
         packFiles.put("manifest.json", jsonBytes(manifest(packFiles)));

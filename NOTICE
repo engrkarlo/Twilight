@@ -28,6 +28,11 @@ animated-frame cap, placed furniture and horse armour slots.
 
 Third-party material
 
+Three optional Bedrock pack fragments are off by default (`bundled-packs` in config.yml). Flat Glass Panes is the
+fork author's own work (Karlo, engrkarlo), used in his own resource pack, and is bundled in the JAR. No Red Scoreboard
+Numbers (UI change by DuneSciFye) is bundled in the JAR. GeyserFontFixer Fidelity by Klisee (GPL-3.0) is not in the
+JAR and is downloaded at runtime. Credits and licences of the third-party works are in THIRD_PARTY_NOTICES.md.
+
 Twilight contains no files made by Mojang. Some features, named in config.yml, download files made by Mojang
 (from Mojang's bedrock-samples repository and the Minecraft Java client assets) on the server that runs
 Twilight, and use parts of them in the Bedrock resource pack that this server builds for its players.

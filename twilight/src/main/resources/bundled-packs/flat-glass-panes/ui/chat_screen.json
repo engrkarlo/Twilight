@@ -1,0 +1,43 @@
+{
+  "namespace": "chat",
+  "auto_complete_panel_contents_with_item": {
+    "modifications": [
+      {
+        "control_name": "auto_complete_item_renderer",
+        "operation": "remove"
+      }
+    ]
+  },
+  "title_text": {
+    "type": "panel",
+    "size": [
+      "100%c",
+      "100%c"
+    ],
+    "controls": [
+      {
+        "title_panel": {
+          "type": "label",
+          "size": [
+            "default",
+            10
+          ],
+          "font_type": "smooth",
+          "text": "Khadzvcl",
+          "offset": [
+            0,
+            -1
+          ],
+          "color": "$title_text_color",
+          "layer": 2,
+          "bindings": [
+            {
+              "binding_name": "#chat_title_text",
+              "binding_name_override": "#text"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

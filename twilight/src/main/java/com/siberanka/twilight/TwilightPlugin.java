@@ -971,6 +971,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
                                 .withPlayerSkins(joinedSkins)
                                 .withExperimentalFeatures(features)
+                                .withBundledPacks(bundledPacks())
                                 .withVanillaItemNames(getConfig().getBoolean("generation.vanilla-item-names", true))
                                 .withDatapackHeadLimit(datapackHeadLimit)
                                 .withEntityTextures(nativeTextures, nativeVariants)
@@ -997,6 +998,7 @@ public final class TwilightPlugin extends JavaPlugin {
                                 .withPlayerHeads(headSkins, headNames, getDataFolder().toPath().resolve("cache/skins"), playerHeadsEnabled())
                                 .withPlayerSkins(joinedSkins)
                                 .withExperimentalFeatures(features)
+                                .withBundledPacks(bundledPacks())
                                 .withVanillaItemNames(getConfig().getBoolean("generation.vanilla-item-names", true))
                                 .withDatapackHeadLimit(datapackHeadLimit)
                                 .withEntityTextures(nativeTextures, nativeVariants)
@@ -1654,6 +1656,11 @@ public final class TwilightPlugin extends JavaPlugin {
         } catch (java.io.IOException | RuntimeException | LinkageError failure) {
             return restartRequest.models() ? 1 : 0;
         }
+    }
+
+    /** Bundled third-party pack fragments switched on under {@code bundled-packs} in config.yml. */
+    private java.util.Set<com.siberanka.twilight.compiler.BundledPacks.Pack> bundledPacks() {
+        return com.siberanka.twilight.compiler.BundledPacks.selected(key -> getConfig().getBoolean(key, false));
     }
 
     private boolean experimental(ExperimentalFeature feature) {

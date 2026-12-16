@@ -77,6 +77,12 @@ public final class BackendConfigCheck implements ConfigMaintenance.Validator {
         if (animatedFrame > 0 && animatedFrame < 64) {
             throw new IllegalArgumentException("generation.max-animated-texture-frame must be 0 or 64–2048");
         }
+        for (com.siberanka.twilight.compiler.BundledPacks.Pack pack : com.siberanka.twilight.compiler.BundledPacks.Pack.values()) {
+            Object value = yaml.get(pack.configKey());
+            if (value != null && !(value instanceof Boolean)) {
+                throw new IllegalArgumentException(pack.configKey() + " must be true or false");
+            }
+        }
         Object cell = yaml.get("ui.max-glyph-cell");
         if (cell != null && !(cell instanceof Number number && GLYPH_CELLS.contains(number.intValue())
                 && number.doubleValue() == number.intValue())) {

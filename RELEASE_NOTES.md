@@ -1,6 +1,28 @@
-# Twilight 1.0.5 - stable
+# Twilight 1.0.6-dev-1 - development
 
 > Türkçe: [aşağıda](#türkçe)
+
+A development build from the `engrkarlo/Twilight` fork, not a release. The stable release stays 1.0.5.
+
+**Optional bundled packs.** A new `bundled-packs` section in `config.yml` has three switches, all `false` by
+default, that merge small third-party Bedrock pack fragments into the pack Twilight builds, so players get them
+without a second pack: `flat-glass-panes` (glass panes drawn flat like Java, the fork author's own assets),
+`no-red-scoreboard-numbers` (hides the red sidebar score numbers) and `geyser-font-fixer` (GeyserFontFixer
+Fidelity by Klisee: small caps and Java-like symbols). Twilight's own files and UI controls always win on a
+conflict. Before and after screenshots, the test setup and the merge rules are in `docs/BUNDLED_PACKS.md`.
+
+**The font pack is downloaded, not shipped.** GeyserFontFixer Fidelity is GPL-3.0, so it is not in the JAR. With
+`bundled-packs.geyser-font-fixer: true` the next build downloads it from the author's repository (one pinned
+commit, every file checked against a SHA-256 list), caches it in `plugins/Twilight/cache/bundled-packs/` and uses
+the cache offline. If the download fails the pack is built without the font and the build report says why. Credits
+and licences are in `THIRD_PARTY_NOTICES.md`; if you share your pack, read its open points first.
+
+**Upgrade.** Replace the JAR. Nothing changes until you switch a pack on; then run `/twilight convert`.
+Configurations written by 1.0.5 get the new section with every switch `false`.
+
+---
+
+## Twilight 1.0.5 - stable
 
 **CraftEngine's Geyser extension.** CraftEngine 26.11 ships its own Geyser extension. When it is installed and
 has generated its `craftengine.cedata`, Twilight now leaves the CraftEngine items and block states the extension
@@ -626,6 +648,30 @@ Geyser 2.11.3; other Geyser core versions require validation.
 ---
 
 ## Türkçe
+
+### Twilight 1.0.6-dev-1 - geliştirme sürümü
+
+`engrkarlo/Twilight` fork'undan bir geliştirme sürümüdür, resmi sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
+
+**İsteğe bağlı paketlenmiş paketler.** `config.yml` içindeki yeni `bundled-packs` bölümünde üç anahtar vardır
+(varsayılan olarak hepsi `false`). Anahtarlar küçük üçüncü taraf Bedrock paket parçalarını Twilight'ın ürettiği
+pakete ekler; oyuncular ikinci bir paket kullanmaz: `flat-glass-panes` (cam paneller Java'daki gibi düz çizilir,
+fork yazarının kendi varlıkları), `no-red-scoreboard-numbers` (kenar çubuğundaki kırmızı puan sayılarını gizler)
+ve `geyser-font-fixer` (Klisee'nin GeyserFontFixer Fidelity paketi: küçük büyük harfler ve Java benzeri
+semboller). Çakışmada Twilight'ın kendi dosyaları ve arayüz öğeleri her zaman önceliklidir. Öncesi ve sonrası
+ekran görüntüleri, test kurulumu ve birleştirme kuralları `docs/BUNDLED_PACKS.md` içindedir.
+
+**Yazı tipi paketi gönderilmez, indirilir.** GeyserFontFixer Fidelity GPL-3.0 lisanslıdır, bu yüzden JAR içinde
+değildir. `bundled-packs.geyser-font-fixer: true` yapıldığında sonraki derleme paketi yazarın deposundan indirir
+(tek sabit commit, her dosya SHA-256 listesiyle doğrulanır), `plugins/Twilight/cache/bundled-packs/` içinde
+önbelleğe alır ve çevrimdışıyken önbelleği kullanır. İndirme başarısız olursa paket yazı tipi olmadan derlenir ve
+derleme raporu nedenini yazar. Katkı ve lisanslar `THIRD_PARTY_NOTICES.md` dosyasındadır; paketinizi paylaşırsanız
+önce oradaki açık noktaları okuyun.
+
+**Yükseltme.** JAR'ı değiştirin. Bir paketi açana kadar hiçbir şey değişmez; açtıktan sonra `/twilight convert`
+çalıştırın. 1.0.5 ile yazılmış yapılandırmalar yeni bölümü tüm anahtarlar `false` olarak alır.
+
+---
 
 ### Twilight 1.0.5 - kararlı sürüm
 

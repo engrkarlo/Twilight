@@ -181,6 +181,14 @@ public final class BedrockPackCompiler {
         return this;
     }
 
+    private Set<BundledPacks.Pack> bundledPacks = Set.of();
+
+    /** Third-party pack fragments from the JAR (configuration {@code bundled-packs.*}) merged into the built pack. */
+    public BedrockPackCompiler withBundledPacks(Set<BundledPacks.Pack> packs) {
+        bundledPacks = Set.copyOf(packs);
+        return this;
+    }
+
     private boolean vanillaItemNames;
 
     /** Mappings name items after their base item (a Bedrock vanilla key, else the Java en_us name). */
@@ -912,6 +920,8 @@ public final class BedrockPackCompiler {
         if (!config.modelsRender().equals("display")) {
             entityModels = addEntityModels(resources, packFiles, notices);
         }
+        notices.addAll(BundledPacks.apply(bundledPacks, packFiles, dataDirectory.resolve("cache/bundled-packs"),
+                BundledPacks.httpFetcher()));
         SkullItemLanguage.add(packFiles);
         PackTextureOptimizer.Stats textureStats = enabled(ExperimentalFeature.PACK_TEXTURE_DEDUPLICATION)
                 ? PackTextureOptimizer.optimize(packFiles) : null;

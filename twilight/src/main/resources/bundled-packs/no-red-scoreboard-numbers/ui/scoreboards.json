@@ -1,0 +1,6 @@
+// Original UI modification by DuneSciFye, from ofunny/ofunnysBedrockExamples.
+{
+  "scoreboard_sidebar_score": {
+    "visible": false
+  }
+}

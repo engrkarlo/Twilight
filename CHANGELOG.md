@@ -4,6 +4,22 @@
 
 All notable changes in Twilight are documented here.
 
+## 1.0.6-dev-1 - development
+
+### Added
+
+- Bundled packs: three optional third-party Bedrock pack fragments are merged into the pack Twilight builds, each
+  behind a switch in the new `bundled-packs` section of `config.yml` (all `false` by default): `flat-glass-panes` and
+  `no-red-scoreboard-numbers` (in the JAR) and `geyser-font-fixer` (GeyserFontFixer Fidelity by Klisee, GPL-3.0),
+  which is not in the JAR: it is downloaded at runtime from the author's repository (pinned commit, SHA-256 checked,
+  cached, skipped with a notice if the download fails). Twilight's own files and UI controls always win on a
+  conflict. Credits and licences:
+  `THIRD_PARTY_NOTICES.md` (also in the JAR's `META-INF`) and `docs/BUNDLED_PACKS.md`.
+
+### Changed
+
+- Version 1.0.6-dev-1 is a development build, not a release.
+
 ## 1.0.5 - 2026-12-13
 
 ### Added
@@ -492,6 +508,17 @@ First public beta of Twilight and twilight-proxy.
 ### Değişiklik günlüğü
 
 Twilight'taki tüm önemli değişiklikler burada belgelenir.
+
+#### 1.0.6-dev-1 - geliştirme
+
+##### Eklenenler
+
+- Paketlenmiş paketler: üç isteğe bağlı üçüncü taraf Bedrock paket parçası, `config.yml` dosyasındaki yeni
+  `bundled-packs` bölümünden açıldığında Twilight'ın ürettiği pakete eklenir (varsayılan olarak hepsi `false`):
+  `flat-glass-panes` ve `no-red-scoreboard-numbers` (JAR içinde) ile `geyser-font-fixer` (Klisee'nin GeyserFontFixer
+  Fidelity paketi, GPL-3.0). Yazı tipi paketi JAR içinde değildir; çalışma anında yazarın deposundan indirilir (sabit
+  commit, SHA-256 doğrulaması, önbellek; indirme başarısız olursa uyarıyla atlanır). Çakışmada Twilight'ın kendi dosyaları ve arayüz öğeleri her zaman önceliklidir.
+  Katkı ve lisanslar: `THIRD_PARTY_NOTICES.md` ve `docs/BUNDLED_PACKS.md`.
 
 #### 1.0.5 - 2026-12-13
 

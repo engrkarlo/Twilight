@@ -1,0 +1,236 @@
+{
+  "namespace": "trade2",
+  "specific_trade_icon_renderer": {
+    "type": "custom",
+    "renderer": "inventory_item_renderer",
+    "size": "$icon_size",
+    "variables": [
+      {
+        "requires": "$desktop_screen",
+        "$icon_size": [
+          15.98,
+          15.98
+        ]
+      },
+      {
+        "requires": "$pocket_screen",
+        "$icon_size": [
+          23.97,
+          23.97
+        ]
+      }
+    ],
+    "layer": 1,
+    "bindings": [
+      {
+        "binding_type": "collection_details"
+      },
+      {
+        "binding_name": "#item_id_aux"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not (not (#item_id_aux < 6684672) and not (#item_id_aux > 6684672)))",
+        "target_property_name": "#visible"
+      },
+      {
+        "binding_name": "#item_custom_color"
+      },
+      {
+        "binding_name": "#item_pickup_time"
+      },
+      {
+        "binding_name": "#banner_patterns"
+      },
+      {
+        "binding_name": "#banner_colors"
+      },
+      {
+        "binding_name": "#banner_type"
+      }
+    ]
+  },
+  "glass_pane_icon": {
+    "type": "image",
+    "texture": "textures/blocks/glass",
+    "size": "$glass_icon_size",
+    "variables": [
+      {
+        "requires": "$desktop_screen",
+        "$glass_icon_size": [
+          16,
+          16
+        ]
+      },
+      {
+        "requires": "$pocket_screen",
+        "$glass_icon_size": [
+          24,
+          24
+        ]
+      }
+    ],
+    "layer": 1,
+    "bindings": [
+      {
+        "binding_type": "collection_details"
+      },
+      {
+        "binding_name": "#item_id_aux"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not (#item_id_aux < 6684672) and not (#item_id_aux > 6684672))",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+  "hover_button": {
+    "bindings": [
+      {
+        "binding_type": "collection_details"
+      }
+    ]
+  },
+  "trade_toggle_content@common.empty_button_element": {
+    "size": [
+      0,
+      0
+    ],
+    "offset": [
+      "-100% - 1px",
+      0
+    ]
+  },
+  "trade_toggle": {
+    "$button_content": "trade2.trade_toggle_content"
+  },
+  "trade_icons@trade2.trade_toggle": {
+    "layer": 11,
+    "controls": [
+      {
+        "trade_content@trade2.toggle_content": {
+          "bindings": [
+            {
+              "binding_type": "$toggle_tab_focus_binding_type",
+              "binding_name": "$toggle_tab_focus_binding_name",
+              "binding_name_override": "#default_focus_precedence"
+            },
+            {
+              "binding_type": "$toggle_on_hover_binding_type",
+              "binding_name": "$toggle_on_hover_binding_name",
+              "binding_name_override": "#toggle_on_hover"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "trade_toggle_holder": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "50%c - 1px"
+    ],
+    "controls": [
+      {
+        "trade_toggle@trade2.trade_toggle": {
+          "anchor_from": "top_middle",
+          "anchor_to": "top_middle"
+        }
+      },
+      {
+        "trade_icons@trade2.trade_icons": {
+          "anchor_from": "top_middle",
+          "anchor_to": "top_middle"
+        }
+      }
+    ]
+  },
+  "single_item_grid": {
+    "controls": [
+      {
+        "item_with_count": {
+          "type": "panel",
+          "size": [
+            "100%cm",
+            "100%cm"
+          ],
+          "$stack_count_required": true,
+          "controls": [
+            {
+              "item_renderer": {
+                "type": "panel",
+                "size": "$item_renderer_size",
+                "$item_renderer_size|default": [
+                  16,
+                  16
+                ],
+                "layer": 1,
+                "controls": [
+                  {
+                    "specific_trade_icon_renderer@trade2.specific_trade_icon_renderer": {}
+                  },
+                  {
+                    "glass_pane_icon@trade2.glass_pane_icon": {}
+                  },
+                  {
+                    "stack_count_label@trade2.stack_count_label": {
+                      "layer": 5,
+                      "text": "#trade_item_count",
+                      "anchor_from": "bottom_right",
+                      "anchor_to": "bottom_right",
+                      "offset": [
+                        1,
+                        1
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "collection_details"
+                        },
+                        {
+                          "binding_name": "#trade_item_count"
+                        },
+                        {
+                          "binding_name": "(not #trade_price_different)",
+                          "binding_name_override": "#visible"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "changed_item_count_label@trade2.changed_item_count_label": {
+                      "anchor_from": "bottom_middle",
+                      "anchor_to": "bottom_middle",
+                      "offset": [
+                        4,
+                        1
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "collection_details"
+                        },
+                        {
+                          "binding_name": "#trade_item_count"
+                        },
+                        {
+                          "binding_name": "#trade_price_different",
+                          "binding_name_override": "#visible"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "hover_button@trade2.hover_button": {
+                      "layer": 6
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

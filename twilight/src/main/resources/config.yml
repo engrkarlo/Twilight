@@ -235,6 +235,29 @@ ui:
   # bedrock: Bedrock's own pocket screens. Needs ui.java-container-layout; changing it needs a rebuild.
   pocket-container-layout: java
 
+# Third-party Bedrock resource pack fragments merged into the pack Twilight builds, so players get them without a
+# second pack. All three are off by default. Twilight's own files always win: a file or UI control the build already
+# produced is kept and the bundled one is skipped (the build report says so). Changing a switch requires a rebuild
+# (/twilight convert). Credits and licences: THIRD_PARTY_NOTICES.md and docs/BUNDLED_PACKS.md.
+bundled-packs:
+  # GeyserFontFixer Fidelity by Klisee (GPL-3.0, uses parts of Monocraft): replaces Bedrock's default font pages with
+  # small caps and extra symbols that Java has and Bedrock lacks. It changes how ALL plain Bedrock text looks, so
+  # turn it off if Java menus must keep Bedrock's stock glyph widths. Adds font/ pages only; Twilight's own glyph
+  # pages are never replaced.
+  # NOT inside Twilight's JAR: when true, the files are downloaded from github.com/Klisee/GeyserFontFixer
+  # (raw.githubusercontent.com, one pinned commit, SHA-256 checked) into plugins/Twilight/cache/bundled-packs/ on
+  # the next build and reused from there. If the download fails the pack is built without it and the build report
+  # says why. The pack is GPL-3.0: you are the one who copies it into the pack your server hands to players, so
+  # read docs/BUNDLED_PACKS.md first.
+  geyser-font-fixer: false
+  # Flat Glass Panes: Karlo's (engrkarlo) own assets, used in his own resource pack. Glass panes are drawn flat like
+  # Java in inventories, trades, the stonecutter and chat suggestions. Merged into ui/ui_common.json with Twilight's
+  # chest-layout controls kept.
+  flat-glass-panes: false
+  # No Red Scoreboard Numbers: hides the red score numbers in the sidebar scoreboard on Bedrock, as Java 1.20.3+
+  # does for scores without a custom format.
+  no-red-scoreboard-numbers: false
+
 world:
   # Geyser shows biomes it does not know (datapack biomes such as Terralith or
   # Incendium, and plugin biomes such as RealisticSeasons' seasonal ones) as the

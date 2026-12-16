@@ -87,6 +87,7 @@ tasks.withType<Jar>().configureEach {
     into("META-INF") {
         from(rootProject.file("LICENSE"))
         from(rootProject.file("NOTICE"))
+        from(rootProject.file("THIRD_PARTY_NOTICES.md"))
     }
 }
 

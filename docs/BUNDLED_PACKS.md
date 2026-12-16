@@ -29,6 +29,12 @@ Screenshots from a Bedrock client, taken by the fork author (Karlo, engrkarlo). 
 switch `false`; **With** is all three `true`. The pack column says which switch causes the difference, because all
 three were on at the same time in the "With" shots.
 
+Setup used for the screenshots:
+
+- A PaperMC server running Geyser-Spigot, build 1333, with Twilight, and a Bedrock client joining through Geyser.
+- The sidebar scoreboard is drawn by the [TAB plugin by NEZNAMY](https://github.com/NEZNAMY/TAB); Twilight does not
+  provide scoreboards. The "TWILIGHT SB TEST" text in the shots is that plugin's test layout.
+
 | Screen | Without (all `false`) | With (all `true`) | What changes, and which switch |
 | --- | --- | --- | --- |
 | Chest with stained glass panes | <img src="images/bundled-packs/chest-off.jpg" width="260" alt="chest-off.jpg"> | <img src="images/bundled-packs/chest-on.jpg" width="260" alt="chest-on.jpg"> | Panes get the Java-style bordered, glassy look (`flat-glass-panes`). The stack counts are drawn in the font pack's glyphs (`geyser-font-fixer`). |

@@ -6,19 +6,38 @@ All notable changes in Twilight are documented here.
 
 ## 1.0.6-dev-1 - development
 
+A development build from the `engrkarlo/Twilight` fork (branch `feat/bundled-bedrock-packs`), not a release. The
+stable release stays 1.0.5.
+
 ### Added
 
-- Bundled packs: three optional third-party Bedrock pack fragments are merged into the pack Twilight builds, each
-  behind a switch in the new `bundled-packs` section of `config.yml` (all `false` by default): `flat-glass-panes` and
-  `no-red-scoreboard-numbers` (in the JAR) and `geyser-font-fixer` (GeyserFontFixer Fidelity by Klisee, GPL-3.0),
-  which is not in the JAR: it is downloaded at runtime from the author's repository (pinned commit, SHA-256 checked,
-  cached, skipped with a notice if the download fails). Twilight's own files and UI controls always win on a
-  conflict. Before and after screenshots are in `docs/BUNDLED_PACKS.md`. Credits and licences:
-  `THIRD_PARTY_NOTICES.md` (also in the JAR's `META-INF`) and `docs/BUNDLED_PACKS.md`.
+- Bundled packs: a new `bundled-packs` section in `config.yml` with three commented switches, all `false` by default.
+  Each merges a small third-party Bedrock pack fragment into the pack Twilight builds, so players get it without a
+  second pack. Changing a switch needs a rebuild (`/twilight convert`).
+  - `flat-glass-panes`: glass panes drawn flat like Java in the chest and inventory screens, the stonecutter, trades
+    and chat suggestions. The fork author's own assets (Karlo, engrkarlo), in the JAR.
+  - `no-red-scoreboard-numbers`: hides the red score numbers of the sidebar scoreboard (UI change by DuneSciFye),
+    in the JAR.
+  - `geyser-font-fixer`: GeyserFontFixer Fidelity by Klisee (GPL-3.0), small caps and Java-like symbols in the
+    Bedrock font. **Not in the JAR**: it is downloaded at runtime from the author's repository (one pinned commit,
+    host `raw.githubusercontent.com` only, every file checked against a SHA-256 list), cached in
+    `plugins/Twilight/cache/bundled-packs/` and reused offline. A failed download or a hash mismatch builds the pack
+    without the font, says why in the build report and never fails the build.
+- Merge rules: Twilight's own files and UI controls always win. `ui/ui_common.json`, which Twilight also writes for
+  `ui.java-container-layout`, is merged control by control; a UI file in another namespace is left alone. Each pack
+  adds a line to the build notices, and so does every file that was skipped.
+- Documentation: `docs/BUNDLED_PACKS.md` with before and after screenshots, the test setup (PaperMC, Geyser-Spigot
+  build 1333, the TAB plugin by NEZNAMY for the scoreboard) and notes on merging and licences;
+  `THIRD_PARTY_NOTICES.md` with the credits and licences, also packaged in the JAR's `META-INF`; a third-party note
+  in `NOTICE`; a "Bundled packs" section in the README.
+- Tests: `BundledPacksTest` covers the file lists, merging, the download (hash check, cache, offline fallback), the
+  pinned remote list, the config defaults and that every pack is credited.
 
 ### Changed
 
-- Version 1.0.6-dev-1 is a development build, not a release.
+- Version 1.0.6-dev-1.
+- A `bundled-packs.*` value that is not `true` or `false` is rejected by the configuration check like other invalid
+  settings.
 
 ## 1.0.5 - 2026-12-13
 
@@ -511,14 +530,39 @@ Twilight'taki tüm önemli değişiklikler burada belgelenir.
 
 #### 1.0.6-dev-1 - geliştirme
 
+`engrkarlo/Twilight` fork'undan (`feat/bundled-bedrock-packs` dalı) bir geliştirme sürümüdür, resmi sürüm değildir.
+Kararlı sürüm 1.0.5 olarak kalır.
+
 ##### Eklenenler
 
-- Paketlenmiş paketler: üç isteğe bağlı üçüncü taraf Bedrock paket parçası, `config.yml` dosyasındaki yeni
-  `bundled-packs` bölümünden açıldığında Twilight'ın ürettiği pakete eklenir (varsayılan olarak hepsi `false`):
-  `flat-glass-panes` ve `no-red-scoreboard-numbers` (JAR içinde) ile `geyser-font-fixer` (Klisee'nin GeyserFontFixer
-  Fidelity paketi, GPL-3.0). Yazı tipi paketi JAR içinde değildir; çalışma anında yazarın deposundan indirilir (sabit
-  commit, SHA-256 doğrulaması, önbellek; indirme başarısız olursa uyarıyla atlanır). Çakışmada Twilight'ın kendi dosyaları ve arayüz öğeleri her zaman önceliklidir.
-  Öncesi ve sonrası ekran görüntüleri `docs/BUNDLED_PACKS.md` içindedir. Katkı ve lisanslar: `THIRD_PARTY_NOTICES.md` ve `docs/BUNDLED_PACKS.md`.
+- Paketlenmiş paketler: `config.yml` içinde yeni bir `bundled-packs` bölümü ve açıklamalı üç anahtar (varsayılan
+  olarak hepsi `false`). Her biri küçük bir üçüncü taraf Bedrock paket parçasını Twilight'ın ürettiği pakete ekler;
+  oyuncular ikinci bir paket kullanmaz. Bir anahtarı değiştirince yeniden derleme gerekir (`/twilight convert`).
+  - `flat-glass-panes`: cam paneller sandık ve envanter ekranlarında, taş kesicide, ticarette ve sohbet
+    önerilerinde Java'daki gibi düz çizilir. Fork yazarının kendi varlıkları (Karlo, engrkarlo), JAR içinde.
+  - `no-red-scoreboard-numbers`: kenar çubuğu skor tablosundaki kırmızı puan sayılarını gizler (DuneSciFye'nin arayüz
+    değişikliği), JAR içinde.
+  - `geyser-font-fixer`: Klisee'nin GeyserFontFixer Fidelity paketi (GPL-3.0), Bedrock yazı tipine küçük büyük
+    harfler ve Java benzeri semboller ekler. **JAR içinde değildir**: çalışma anında yazarın deposundan indirilir
+    (tek sabit commit, yalnızca `raw.githubusercontent.com`, her dosya SHA-256 listesiyle doğrulanır),
+    `plugins/Twilight/cache/bundled-packs/` içinde önbelleğe alınır ve çevrimdışıyken de kullanılır. İndirme
+    başarısız olursa veya özet uyuşmazsa paket yazı tipi olmadan derlenir, neden derleme raporunda yazar ve derleme
+    asla başarısız olmaz.
+- Birleştirme kuralları: Twilight'ın kendi dosyaları ve arayüz öğeleri her zaman önceliklidir. Twilight'ın
+  `ui.java-container-layout` için yazdığı `ui/ui_common.json` öğe öğe birleştirilir; başka bir ad alanındaki arayüz
+  dosyasına dokunulmaz. Her paket derleme bildirimlerine bir satır ekler, atlanan her dosya da öyle.
+- Belgeler: `docs/BUNDLED_PACKS.md` (öncesi ve sonrası ekran görüntüleri, test kurulumu: PaperMC, Geyser-Spigot
+  1333, skor tablosu için NEZNAMY'nin TAB eklentisi, birleştirme ve lisans notları); katkı ve lisansları içeren
+  `THIRD_PARTY_NOTICES.md` (JAR'ın `META-INF` klasörüne de konur); `NOTICE` içinde üçüncü taraf notu; README'de
+  "Bundled packs" bölümü.
+- Testler: `BundledPacksTest` dosya listelerini, birleştirmeyi, indirmeyi (özet doğrulaması, önbellek, çevrimdışı
+  geri dönüş), sabit uzak listeyi, yapılandırma varsayılanlarını ve her paketin anıldığını sınar.
+
+##### Değişenler
+
+- Sürüm 1.0.6-dev-1.
+- `true` veya `false` olmayan bir `bundled-packs.*` değeri, diğer geçersiz ayarlar gibi yapılandırma denetiminde
+  reddedilir.
 
 #### 1.0.5 - 2026-12-13
 

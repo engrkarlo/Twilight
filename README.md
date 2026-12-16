@@ -24,6 +24,11 @@ Twilight is a server-side Java-to-Bedrock custom-content compiler for Geyser. It
 installing, keep backups, and [report problems](https://github.com/siberanka/twilight/issues/new/choose)
 ([GitLab](https://gitlab.com/siberanka/twilight/-/issues)).
 
+**1.0.6-dev-1 is a development build** from the [engrkarlo/Twilight](https://github.com/engrkarlo/Twilight) fork, not a
+release. It adds [optional bundled packs](#bundled-packs) (flat glass panes, no red scoreboard numbers and the
+GeyserFontFixer Fidelity font), all off by default; see the [changelog](CHANGELOG.md) and
+[release notes](RELEASE_NOTES.md).
+
 1.0.5 leaves CraftEngine content to CraftEngine's own Geyser extension when that extension has generated its
 data, gives items from content plugins their Java eating and use behaviour on Bedrock, and, in new configurations,
 removes the round shadow under invisible item frames that show a model. 1.0.4 shows plain vanilla items and player
@@ -47,7 +52,7 @@ See the [datapack and custom content guide](docs/DATAPACK_DISCOVERY.md) for setu
 Before installing:
 
 - Install the same version of `Twilight.jar` (backends) and `TwilightProxy.jar` (proxy).
-- Rebuild the pack when upgrading to 1.0.5. Restart the server or proxy running Geyser after the first
+- Rebuild the pack when upgrading to 1.0.5, and after switching a `bundled-packs` setting of the 1.0.6-dev-1 build on or off. Restart the server or proxy running Geyser after the first
   build or a build that adds or changes custom items, blocks, player heads or entity models.
 - Settings added in 1.0.3 are off by default, except `generation.vanilla-item-names` and
   `geyser.visible-frame-models`. Turn on what you need in `config.yml`, then run `/twilight convert`
@@ -231,10 +236,25 @@ loading protection in the proxy's Geyser, with each player's pack
 ## Bundled packs
 
 Three optional third-party Bedrock pack fragments are merged into the pack Twilight builds when switched on under
-`bundled-packs` in `config.yml` (all off by default): Flat Glass Panes and No Red Scoreboard Numbers (in the JAR) and
-GeyserFontFixer Fidelity (GPL-3.0, downloaded from its author's repository at runtime, not in the JAR). See [docs/BUNDLED_PACKS.md](docs/BUNDLED_PACKS.md) and
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for what they do (with before and after screenshots), their credits
-and licences.
+`bundled-packs` in `config.yml` (added in 1.0.6-dev-1, all off by default). Changing a switch needs a rebuild
+(`/twilight convert`).
+
+```yaml
+bundled-packs:
+  geyser-font-fixer: false
+  flat-glass-panes: false
+  no-red-scoreboard-numbers: false
+```
+
+| Switch | Effect | Source |
+| --- | --- | --- |
+| `flat-glass-panes` | Glass panes drawn flat like Java in chests, inventories, trades, the stonecutter and chat suggestions | The fork author's own assets, in the JAR |
+| `no-red-scoreboard-numbers` | Hides the red score numbers of the sidebar scoreboard | UI change by DuneSciFye, in the JAR |
+| `geyser-font-fixer` | Small caps and Java-like symbols in the Bedrock font | GeyserFontFixer Fidelity by Klisee (GPL-3.0), **not in the JAR**: downloaded at runtime from its author's repository, hash-checked and cached |
+
+Twilight's own files and UI controls always win on a conflict. See [docs/BUNDLED_PACKS.md](docs/BUNDLED_PACKS.md) for
+before and after screenshots, the merge rules and the download details, and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for credits and licences.
 
 ## Pack hosting
 
@@ -560,6 +580,17 @@ sunucunun paketi karar verir ([saha raporu](docs/FIELD_REPORT_2026-10-09.md),
 [wiki](WIKI.md#proxyde-eşya-eşlemeleri)). twilight-proxy ayrıca Twilight'ın yazı yerleşimini, çevirilerini ve
 yükleme korumasını proxy'deki Geyser'da, her oyuncunun paketiyle çalıştırır
 ([wiki](WIKI.md#proxyde-bedrock-çalışma-zamanı)).
+
+#### Paketlenmiş paketler
+
+1.0.6-dev-1 ile gelen üç isteğe bağlı üçüncü taraf Bedrock paket parçası, `config.yml` içindeki `bundled-packs`
+bölümünden açıldığında Twilight'ın ürettiği pakete eklenir (varsayılan olarak hepsi kapalı). Bir anahtarı
+değiştirince yeniden derleme gerekir (`/twilight convert`): `flat-glass-panes` (cam paneller Java'daki gibi düz;
+fork yazarının kendi varlıkları, JAR içinde), `no-red-scoreboard-numbers` (skor tablosundaki kırmızı sayıları
+gizler, JAR içinde) ve `geyser-font-fixer` (Klisee'nin GeyserFontFixer Fidelity paketi, GPL-3.0; JAR içinde
+değildir, çalışma anında yazarın deposundan indirilir, doğrulanır ve önbelleğe alınır). Çakışmada Twilight'ın kendi
+dosyaları önceliklidir. Ayrıntılar, ekran görüntüleri ve lisanslar için
+[docs/BUNDLED_PACKS.md](docs/BUNDLED_PACKS.md) ve [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyalarına bakın.
 
 #### Paket sunucusu
 

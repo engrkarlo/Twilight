@@ -26,9 +26,9 @@ stable release stays 1.0.5.
 - Merge rules: Twilight's own files and UI controls always win. `ui/ui_common.json`, which Twilight also writes for
   `ui.java-container-layout`, is merged control by control; a UI file in another namespace is left alone. Each pack
   adds a line to the build notices, and so does every file that was skipped.
-- Documentation: `docs/BUNDLED_PACKS.md` with before and after screenshots, the test setup (PaperMC, Geyser-Spigot
+- Documentation: [BUNDLED_PACKS.md](BUNDLED_PACKS.md) with before and after screenshots, the test setup (PaperMC, Geyser-Spigot
   build 1333, the TAB plugin by NEZNAMY for the scoreboard) and notes on merging and licences;
-  `THIRD_PARTY_NOTICES.md` with the credits and licences, also packaged in the JAR's `META-INF`; a third-party note
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with the credits and licences, also packaged in the JAR's `META-INF`; a third-party note
   in `NOTICE`; a "Bundled packs" section in the README.
 - Tests: `BundledPacksTest` covers the file lists, merging, the download (hash check, cache, offline fallback), the
   pinned remote list, the config defaults and that every pack is credited.

@@ -23,6 +23,23 @@ but `true` or `false`) are reset by Twilight's configuration maintenance, like o
 | `bundled-packs.flat-glass-panes` | Glass panes drawn flat like Java in inventories, trades, the stonecutter and chat suggestions. | `ui/ui_common.json` (merged), `ui/chat_screen.json`, `ui/stonecutter_screen.json`, `ui/trade_2_screen.json` | Karlo (engrkarlo): own assets, used in his own resource pack |
 | `bundled-packs.no-red-scoreboard-numbers` | Hides the red sidebar score numbers. | `ui/scoreboards.json` | DuneSciFye, from ofunny/ofunnysBedrockExamples |
 
+## Before and after
+
+Screenshots from a Bedrock client, taken by the fork author (Karlo, engrkarlo). **Without** is every `bundled-packs`
+switch `false`; **With** is all three `true`. The pack column says which switch causes the difference, because all
+three were on at the same time in the "With" shots.
+
+| Screen | Without (all `false`) | With (all `true`) | What changes, and which switch |
+| --- | --- | --- | --- |
+| Chest with stained glass panes | <img src="images/bundled-packs/chest-off.jpg" width="260" alt="chest-off.jpg"> | <img src="images/bundled-packs/chest-on.jpg" width="260" alt="chest-on.jpg"> | Panes get the Java-style bordered, glassy look (`flat-glass-panes`). The stack counts are drawn in the font pack's glyphs (`geyser-font-fixer`). |
+| Creative inventory, Construction tab | <img src="images/bundled-packs/creative-off.jpg" width="360" alt="creative-off.jpg"> | <img src="images/bundled-packs/creative-on.jpg" width="360" alt="creative-on.jpg"> | Same pane change in the creative item grid (`flat-glass-panes`). |
+| Sidebar scoreboard | <img src="images/bundled-packs/scoreboard-off.jpg" width="240" alt="scoreboard-off.jpg"> | <img src="images/bundled-packs/scoreboard-on.jpg" width="240" alt="scoreboard-on.jpg"> | The red score numbers (12 to 1) on the right are gone (`no-red-scoreboard-numbers`); the text uses the font pack's glyphs (`geyser-font-fixer`). |
+| Hotbar with stained glass panes | not captured | <img src="images/bundled-packs/hotbar-on.jpg" width="360" alt="hotbar-on.jpg"> | Panes in the hotbar, drawn flat (`flat-glass-panes`). |
+| HUD with chat and scoreboard | not captured | <img src="images/bundled-packs/hud-font-on.jpg" width="360" alt="hud-font-on.jpg"> | Small caps and Java-like symbols in chat and on the scoreboard, which stock Bedrock lacks (`geyser-font-fixer`); no red score numbers (`no-red-scoreboard-numbers`). |
+
+The "With" scoreboard and chat shots show touch-control buttons and a translucent panel from the client, not from these
+packs. The screenshots are for orientation only; what you see depends on your client, platform and other packs.
+
 ## How they are merged
 
 - Twilight's own output always wins. A file the build already produced (for example one of Twilight's glyph pages)

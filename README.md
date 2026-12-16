@@ -233,7 +233,8 @@ loading protection in the proxy's Geyser, with each player's pack
 Three optional third-party Bedrock pack fragments are merged into the pack Twilight builds when switched on under
 `bundled-packs` in `config.yml` (all off by default): Flat Glass Panes and No Red Scoreboard Numbers (in the JAR) and
 GeyserFontFixer Fidelity (GPL-3.0, downloaded from its author's repository at runtime, not in the JAR). See [docs/BUNDLED_PACKS.md](docs/BUNDLED_PACKS.md) and
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for what they do, their credits and licences.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for what they do (with before and after screenshots), their credits
+and licences.
 
 ## Pack hosting
 

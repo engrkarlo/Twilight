@@ -1,4 +1,4 @@
-name: Compile Twilight dev build
+name: Build and Release
 
 on:
   workflow_dispatch:

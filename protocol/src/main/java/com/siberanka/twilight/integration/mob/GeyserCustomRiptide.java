@@ -2,6 +2,8 @@
 package com.siberanka.twilight.integration.mob;
 
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.nbt.NbtMap;
+import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
@@ -13,17 +15,16 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.PlayerInventory;
-import org.geysermc.geyser.inventory.item.BedrockEnchantment;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
-import org.geysermc.geyser.util.ItemUtils;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -44,6 +45,8 @@ import java.util.logging.Logger;
  */
 public final class GeyserCustomRiptide implements AutoCloseable {
     private static final String VANILLA_TRIDENT = "minecraft:trident";
+    /** Riptide's id in a Bedrock item's {@code ench} list; fixed by Bedrock, whatever the Geyser build. */
+    private static final int BEDROCK_RIPTIDE = 30;
 
     private final Logger logger;
     private final EventRegistrar registrar;
@@ -94,16 +97,30 @@ public final class GeyserCustomRiptide implements AutoCloseable {
         PlayerInventory inventory = session.getPlayerInventory();
         for (GeyserItemStack stack : new GeyserItemStack[]{inventory.getItemInHand(), inventory.getOffhand()}) {
             if (stack == null || stack.isEmpty() || !stack.is(Items.TRIDENT)) continue;
-            int level = ItemUtils.getEnchantmentLevel(session, stack.getComponents(), BedrockEnchantment.RIPTIDE);
+            // The item as Geyser sends it to the client: its enchantments and its identifier are what Bedrock sees,
+            // and reading them here does not depend on how a Geyser build stores Java's enchantment registry.
+            ItemData data = ItemTranslator.translateToBedrock(session, stack);
+            int level = riptideLevel(data);
             if (level < 1) continue;
             // The first trident with Riptide is the one that was used. A vanilla one launches its own client.
-            if (isCustom(session, stack)) send(session, self, level);
+            if (isCustom(data)) send(session, self, level);
             return;
         }
     }
 
-    private static boolean isCustom(GeyserSession session, GeyserItemStack stack) {
-        ItemData data = ItemTranslator.translateToBedrock(session, stack);
+    /** The Riptide level in the {@code ench} list of the Bedrock item; 0 without one. */
+    static int riptideLevel(ItemData data) {
+        NbtMap tag = data == null ? null : data.getTag();
+        if (tag == null) return 0;
+        List<NbtMap> enchantments = tag.getList("ench", NbtType.COMPOUND);
+        if (enchantments == null) return 0;
+        for (NbtMap enchantment : enchantments) {
+            if (enchantment.getShort("id") == BEDROCK_RIPTIDE) return enchantment.getShort("lvl");
+        }
+        return 0;
+    }
+
+    private static boolean isCustom(ItemData data) {
         return data != null && data.getDefinition() != null && !VANILLA_TRIDENT.equals(data.getDefinition().getIdentifier());
     }
 

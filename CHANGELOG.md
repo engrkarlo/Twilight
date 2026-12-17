@@ -34,6 +34,7 @@ release. The stable release stays 1.0.5.
 
 ### Tests
 
+- Documentation: [CUSTOM_TRIDENT_RIPTIDE.md](https://github.com/engrkarlo/Twilight/blob/master/docs/CUSTOM_TRIDENT_RIPTIDE.md) explains the cause, the fix and its limits; the acceptance list in `docs/VALIDATION.md` now includes Riptide with a custom trident.
 - `RiptideLaunchTest` covers the Riptide strength per level, the launch direction for yaw and pitch as Java
   computes it, and that the speed does not depend on the angle.
 
@@ -591,6 +592,7 @@ sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
 
 ##### Testler
 
+- Belgeler: [CUSTOM_TRIDENT_RIPTIDE.md](https://github.com/engrkarlo/Twilight/blob/master/docs/CUSTOM_TRIDENT_RIPTIDE.md) nedeni, düzeltmeyi ve sınırlarını açıklar; `docs/VALIDATION.md` kabul listesine özel trident ile Riptide eklendi.
 - `RiptideLaunchTest` seviye başına Riptide gücünü, Java'nın hesapladığı gibi yaw ve pitch için fırlatma yönünü ve
   hızın açıya bağlı olmadığını sınar.
 

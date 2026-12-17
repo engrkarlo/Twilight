@@ -47,7 +47,7 @@ Visual acceptance begins only after structural validation passes. Use a disposab
 
 - 2D single/multi-layer icons and animation frames;
 - 3D simple and composite models in GUI, first-person hands, third-person hands, ground/frame, and head contexts;
-- bow/crossbow pull and charge states, fishing cast/line, shield use, trident/spear, armor, and elytra;
+- bow/crossbow pull and charge states, fishing cast/line, shield use, trident/spear (including Riptide I to III with a custom trident in rain or water, on a backend Geyser and on a proxy Geyser, next to a vanilla Riptide trident that must not get a second push), armor, and elytra;
 - emoji, glyph, menu, and HUD baselines;
 - custom mobs/furniture with idle/move/attack/death animations;
 - biome and seasonal transitions in affected worlds.
@@ -118,7 +118,7 @@ otomatik bir istemci çalıştırması kullanın. Gerekli matrisler:
 - 2B tek/çok katmanlı simgeler ve animasyon kareleri;
 - arayüz, birinci şahıs eller, üçüncü şahıs eller, yer/çerçeve ve kafa bağlamlarında 3B basit ve
   bileşik modeller;
-- yay/arbalet germe ve dolum durumları, olta atma/ipi, kalkan kullanımı, trident/mızrak, zırh ve elytra;
+- yay/arbalet germe ve dolum durumları, olta atma/ipi, kalkan kullanımı, trident/mızrak (yağmurda veya suda özel trident ile Riptide I-III, backend Geyser'da ve proxy Geyser'da; yanındaki vanilla Riptide trident ikinci bir itme almamalıdır), zırh ve elytra;
 - emoji, glif, menü ve HUD taban çizgileri;
 - bekleme/yürüme/saldırı/ölüm animasyonlu özel moblar/mobilyalar;
 - etkilenen dünyalarda biyom ve mevsim geçişleri.

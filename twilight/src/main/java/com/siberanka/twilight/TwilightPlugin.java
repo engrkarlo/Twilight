@@ -75,6 +75,7 @@ public final class TwilightPlugin extends JavaPlugin {
     private com.siberanka.twilight.integration.text.GeyserTextLayoutBridge textBridge;
     private com.siberanka.twilight.integration.world.GeyserBiomeBridge biomeBridge;
     private com.siberanka.twilight.integration.display.GeyserRiderNames riderNames;
+    private com.siberanka.twilight.integration.mob.GeyserCustomRiptide customRiptide;
     private com.siberanka.twilight.integration.display.GeyserWornElytra wornElytra;
     private com.siberanka.twilight.integration.mob.MobSkinBridge mobSkins;
     private com.siberanka.twilight.integration.mob.TridentProjectileBridge tridentProjectiles;
@@ -381,6 +382,7 @@ public final class TwilightPlugin extends JavaPlugin {
         layers.add(layer("custom biomes", biomeBridge != null, "exact biome looks", geyser ? "off (geyser.bedrock-biome-matching) or unavailable" : none));
         layers.add(layer("custom elytras on other players", wornElytra != null, "Java elytra models", geyser ? "unavailable for this Geyser build" : none));
         layers.add(layer("rider name rule", riderNames != null, "ridden mobs show no name, as on Java", geyser ? "unavailable for this Geyser build" : none));
+        layers.add(layer("custom trident riptide", customRiptide != null, "Riptide launches Bedrock players using custom tridents", geyser ? "unavailable for this Geyser build" : none));
         layers.add(layer("loading protection", loadingGuard != null, "keeps clients alive while packs load", geyser ? "off or unavailable" : none));
         layers.add(layer("custom blocks", customBlocks != null, "note block / tripwire / mushroom blocks", geyser ? "off (geyser.custom-blocks) or unavailable" : none));
         layers.add(layer("Bedrock network layer", bedrockNetwork != null, "held-back updates, per-connection limits", geyser ? "off (bedrock-network.enabled) or unavailable" : none));
@@ -569,6 +571,11 @@ public final class TwilightPlugin extends JavaPlugin {
                 riderNames = com.siberanka.twilight.integration.display.GeyserRiderNames.create(this, getLogger());
             } catch (Exception | LinkageError failure) {
                 getLogger().log(Level.WARNING, "Java's rider name rule is unavailable for this Geyser build.", failure);
+            }
+            try {
+                customRiptide = com.siberanka.twilight.integration.mob.GeyserCustomRiptide.create(this, getLogger());
+            } catch (Exception | LinkageError failure) {
+                getLogger().log(Level.WARNING, "Riptide for custom tridents is unavailable for this Geyser build.", failure);
             }
             try {
                 wornElytra = com.siberanka.twilight.integration.display.GeyserWornElytra.create(this, getLogger(), ownElytraWings());
@@ -776,6 +783,10 @@ public final class TwilightPlugin extends JavaPlugin {
         if (riderNames != null) {
             try { riderNames.close(); }
             catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the rider name rule", failure); }
+        }
+        if (customRiptide != null) {
+            try { customRiptide.close(); }
+            catch (Exception failure) { getLogger().log(Level.WARNING, "Could not close the custom trident riptide bridge", failure); }
         }
         if (spearComponents != null) spearComponents.close();
         if (tridentProjectiles != null) {

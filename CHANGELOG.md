@@ -28,6 +28,9 @@ release. The stable release stays 1.0.5.
 ### Changed
 
 - Version 1.0.6-dev-2.
+- Twilight and twilight-proxy are now built against Geyser 2.12.2-SNAPSHOT (API and core) instead of 2.11.2/2.11.3. The
+  Geyser calls of the new Riptide bridge were checked against Geyser's source of 2026-12-15 and still match the
+  2.11.3 build.
 - The build workflow now builds both modules and uploads two artifacts: `Twilight.jar` for Geyser-Spigot servers
   and `TwilightProxy.jar` for Velocity and BungeeCord networks, each with its SHA-256 file. A tagged build attaches
   both to the pre-release.
@@ -586,6 +589,9 @@ sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
 ##### Değişenler
 
 - Sürüm 1.0.6-dev-2.
+- Twilight ve twilight-proxy artık Geyser 2.11.2/2.11.3 yerine Geyser 2.12.2-SNAPSHOT (API ve çekirdek) ile derlenir.
+  Yeni Riptide köprüsünün Geyser çağrıları Geyser'ın 2026-12-15 kaynağına karşı denetlendi ve 2.11.3 sürümüyle de
+  eşleşir.
 - Derleme iş akışı artık iki modülü de derler ve iki çıktı yükler: Geyser-Spigot sunucuları için `Twilight.jar` ve
   Velocity ile BungeeCord ağları için `TwilightProxy.jar`; her biri SHA-256 dosyasıyla gelir. Etiketli bir derleme
   ikisini de ön sürüme ekler.

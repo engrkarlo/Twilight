@@ -14,6 +14,11 @@ without Riptide, thrown tridents and other players are not touched; `/twilight d
 "custom trident riptide". The Riptide level is read from the Bedrock item Geyser builds, so it does not depend on
 a Geyser build's internals, and a vanilla Riptide enchantment applied in an anvil works like any other.
 
+**Water.** Neither a vanilla nor a custom trident propelled the player in water. Geyser's own tracker lists the same
+for vanilla tridents on Geyser 2.12.1 with Bedrock 26.65 (issue 6939). Twilight now launches any Riptide trident whose
+spin attack the Java server starts and the Bedrock client did not start first; a client that launches itself is not
+pushed twice. The first five launches are logged (level, trident kind, swimming). Not yet confirmed in game.
+
 **Tested.** In game on Geyser-Spigot with a Bedrock client in rain: a custom trident with an anvil-applied Riptide
 now propels and turns the player like a vanilla one. The proxy build shares the code and is not yet tested in game.
 
@@ -687,6 +692,11 @@ backend'de veya proxy'de çalıştığı kurulumlarda çalışır. Vanilla tride
 trident'lere ve diğer oyunculara dokunulmaz; `/twilight diagnose` katmanı "custom trident riptide" olarak gösterir.
 Riptide seviyesi Geyser'ın oluşturduğu Bedrock eşyasından okunur; bu yüzden bir Geyser sürümünün iç yapısına bağlı
 değildir ve örste uygulanan vanilla Riptide büyüsü diğerleri gibi çalışır.
+
+**Su.** Ne vanilla ne de özel trident suda oyuncuyu fırlatıyordu. Geyser'ın kendi takipçisi, Geyser 2.12.1 ve Bedrock
+26.65'te vanilla trident'ler için aynısını listeler (6939). Twilight artık Java sunucusunun dönme saldırısını
+başlattığı ve Bedrock istemcisinin önce başlatmadığı her Riptide trident'ini fırlatır; kendini fırlatan istemci iki
+kez itilmez. İlk beş fırlatma günlüğe yazılır (seviye, trident türü, yüzme). Oyun içinde henüz doğrulanmadı.
 
 **Denendi.** Oyun içinde Geyser-Spigot ile, yağmurda Bedrock istemcisiyle: örste Riptide uygulanmış özel bir
 trident artık oyuncuyu vanilla trident gibi fırlatır ve döndürür. Proxy derlemesi aynı kodu paylaşır, oyun içinde

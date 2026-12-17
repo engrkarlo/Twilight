@@ -26,9 +26,15 @@ release. The stable release stays 1.0.5.
   Geyser's `ItemUtils.getEnchantmentLevel`, which newer Geyser builds no longer have; it threw `NoSuchMethodError`
   on launch and the player only spun. A vanilla Riptide enchantment put on a custom trident in an anvil is read the
   same way as any other source.
-- Nothing else about tridents changes: vanilla tridents (Bedrock launches those itself, also with a custom one in
-  the other hand), tridents without Riptide, other players, thrown tridents and every packet Geyser translates are
-  left as they were. A failure is logged once and leaves the player spinning as before. `/twilight diagnose` lists
+- Riptide in water: neither a vanilla nor a custom trident propelled the player in water. Geyser's own tracker
+  lists the same symptom for vanilla tridents on Geyser 2.12.1 with Bedrock 26.65 (issue 6939), so the Bedrock client
+  does not always launch itself. The bridge no longer asks for a custom item: it launches whenever the Java server
+  starts the spin attack of a player holding a Riptide trident and the Bedrock client did not start it first. A
+  client that launches itself announces the spin attack to Geyser before the Java server answers, so it is not
+  pushed twice. The first five launches of a run are logged with the level, the trident kind and whether the player
+  was swimming, so a server where water still fails can show what the bridge saw.
+- Nothing else about tridents changes: tridents without Riptide, other players, thrown tridents and every packet
+  Geyser translates are left as they were, and a vanilla trident whose client launches itself is not pushed again. A failure is logged once and leaves the player spinning as before. `/twilight diagnose` lists
   the new layer as "custom trident riptide".
 
 ### Changed
@@ -45,7 +51,8 @@ release. The stable release stays 1.0.5.
   computes it, and that the speed does not depend on the angle.
 - In game (Geyser-Spigot, Bedrock client, rain): a custom trident with the vanilla Riptide enchantment applied in an
   anvil now propels the player and turns them toward the throw direction like a vanilla Riptide trident. The proxy
-  build shares the code but is not yet tested in game.
+  build shares the code but is not yet tested in game. The water case (vanilla and custom) is implemented from
+  Geyser's issue 6939 and the code, and is not yet confirmed in game.
 
 ## 1.0.6-dev-1 - development
 
@@ -593,9 +600,15 @@ sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
   sürümlerinde artık olmayan `ItemUtils.getEnchantmentLevel` yöntemini kullanıyordu; fırlatmada
   `NoSuchMethodError` veriyor ve oyuncu yalnızca dönüyordu. Özel bir trident'e örste uygulanan vanilla Riptide
   büyüsü de diğer kaynaklar gibi okunur.
-- Trident'lerle ilgili başka hiçbir şey değişmez: vanilla trident'ler (Bedrock bunları kendisi fırlatır, diğer elde
-  özel bir trident olsa bile), Riptide'sız trident'ler, diğer oyuncular, atılan trident'ler ve Geyser'ın çevirdiği
-  tüm paketler olduğu gibi kalır. Bir hata bir kez günlüğe yazılır ve oyuncu eskisi gibi dönmeye devam eder.
+- Suda Riptide: ne vanilla ne de özel trident suda oyuncuyu ileri fırlatıyordu. Geyser'ın kendi takipçisi, Geyser
+  2.12.1 ve Bedrock 26.65'te vanilla trident'ler için aynı belirtiyi listeler (6939 numaralı sorun); yani Bedrock
+  istemcisi her zaman kendini fırlatmaz. Köprü artık özel eşya aramaz: Java sunucusu Riptide'lı trident tutan
+  oyuncunun dönme saldırısını başlattığında ve Bedrock istemcisi onu önce başlatmadıysa fırlatır. Kendini fırlatan
+  istemci, Java sunucusu yanıt vermeden önce dönme saldırısını Geyser'a bildirir; bu yüzden iki kez itilmez. Bir
+  çalışmanın ilk beş fırlatması seviye, trident türü ve oyuncunun yüzüp yüzmediğiyle günlüğe yazılır; suda hâlâ
+  çalışmayan bir sunucu köprünün ne gördüğünü gösterebilir.
+- Trident'lerle ilgili başka hiçbir şey değişmez: Riptide'sız trident'ler, diğer oyuncular, atılan trident'ler ve
+  Geyser'ın çevirdiği tüm paketler olduğu gibi kalır; istemcisi kendini fırlatan vanilla trident tekrar itilmez. Bir hata bir kez günlüğe yazılır ve oyuncu eskisi gibi dönmeye devam eder.
   `/twilight diagnose` yeni katmanı "custom trident riptide" olarak listeler.
 
 ##### Değişenler
@@ -612,7 +625,8 @@ sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
   hızın açıya bağlı olmadığını sınar.
 - Oyun içi (Geyser-Spigot, Bedrock istemcisi, yağmur): örste vanilla Riptide büyüsü uygulanmış özel bir trident
   artık oyuncuyu ileri fırlatır ve atış yönüne döndürür, tıpkı vanilla Riptide trident'i gibi. Proxy derlemesi aynı
-  kodu paylaşır ama oyun içinde henüz denenmedi.
+  kodu paylaşır ama oyun içinde henüz denenmedi. Su durumu (vanilla ve özel) 6939 numaralı Geyser sorunundan ve
+  koddan yola çıkılarak uygulandı; oyun içinde henüz doğrulanmadı.
 
 #### 1.0.6-dev-1 - geliştirme
 

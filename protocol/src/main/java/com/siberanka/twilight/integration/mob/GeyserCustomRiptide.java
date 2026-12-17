@@ -11,7 +11,6 @@ import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.event.EventRegistrar;
 import org.geysermc.geyser.api.event.lifecycle.GeyserPostInitializeEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserPostReloadEvent;
-import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.PlayerInventory;
@@ -23,25 +22,24 @@ import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket;
 
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Launches a Bedrock player who uses a custom trident enchanted with Riptide, as Java does.
+ * Launches a Bedrock player who uses a trident enchanted with Riptide, when the Bedrock client does not.
  *
- * <p>With a vanilla trident the Bedrock client launches itself. A custom trident is a Geyser custom item to the
- * client, which does not know it as a trident: the Java server's spin attack flag only made the player spin in
- * place. When that flag turns on for the session's own player, and the trident in hand is a Java trident with
- * Riptide whose Bedrock item is not {@code minecraft:trident}, the bridge sends the launch Java computes
- * ({@link RiptideLaunch}) as a motion packet. Nothing else is touched: other players, other items, vanilla tridents
- * (also a vanilla trident in the main hand while a custom one is in the off hand) and tridents without Riptide
- * behave exactly as before, and no packet is changed. It lives in the shared core, so it serves a Geyser on a
- * backend and a Geyser on a proxy.
+ * <p>A Bedrock client launches itself for Riptide only with the real {@code minecraft:trident}, and it announces
+ * the spin attack to Geyser before the Java server answers. A custom trident is a Geyser custom item to the client,
+ * which does not know it as a trident: the Java server's spin attack flag only made the player spin in place. A
+ * vanilla trident can fail the same way (Geyser issue 6939; seen in water). So when the Java server starts the spin
+ * attack of the session's own player and the client did not start it first, the bridge sends the launch Java computes
+ * ({@link RiptideLaunch}) as a motion packet. When the client already started the spin attack, it launched itself
+ * and nothing is sent, so a healthy vanilla trident is never pushed twice. Other players, tridents without Riptide
+ * and every packet Geyser translates are untouched. It lives in the shared core, so it serves a Geyser on a backend
+ * and a Geyser on a proxy.
  */
 public final class GeyserCustomRiptide implements AutoCloseable {
     private static final String VANILLA_TRIDENT = "minecraft:trident";
@@ -51,7 +49,7 @@ public final class GeyserCustomRiptide implements AutoCloseable {
     private final Logger logger;
     private final EventRegistrar registrar;
     private final Hook hook = new Hook();
-    private final Map<GeyserSession, Boolean> spinning = Collections.synchronizedMap(new WeakHashMap<>());
+    private final AtomicInteger decisions = new AtomicInteger();
     private final AtomicBoolean failureLogged = new AtomicBoolean();
 
     private GeyserCustomRiptide(Object owner, Logger logger) {
@@ -82,14 +80,13 @@ public final class GeyserCustomRiptide implements AutoCloseable {
         }
     }
 
-    /** Runs after Geyser applied the entity data: acts only when the own player's spin attack starts. */
-    private void after(GeyserSession session, ClientboundSetEntityDataPacket packet) {
-        SessionPlayerEntity self = session.getPlayerEntity();
-        Entity entity = session.getEntityCache().getEntityByJavaId(packet.getEntityId());
-        if (self == null || entity != self) return;
-        boolean now = self.getFlag(EntityFlag.DAMAGE_NEARBY_MOBS);
-        Boolean before = spinning.put(session, now);
-        if (!now || Boolean.TRUE.equals(before)) return;
+    /**
+     * Runs after Geyser applied the entity data. {@code clientStarted} is the spin attack flag before this packet:
+     * the Bedrock client sets it itself when it launches, so only a spin attack that starts with this packet is one
+     * the client did not start.
+     */
+    private void after(GeyserSession session, SessionPlayerEntity self, boolean clientStarted) {
+        if (clientStarted || !self.getFlag(EntityFlag.DAMAGE_NEARBY_MOBS)) return;
         launch(session, self);
     }
 
@@ -102,8 +99,13 @@ public final class GeyserCustomRiptide implements AutoCloseable {
             ItemData data = ItemTranslator.translateToBedrock(session, stack);
             int level = riptideLevel(data);
             if (level < 1) continue;
-            // The first trident with Riptide is the one that was used. A vanilla one launches its own client.
-            if (isCustom(data)) send(session, self, level);
+            // The first trident with Riptide is the one that was used.
+            send(session, self, level);
+            // The first launches of a run are logged, so a server where it still fails can say what it saw.
+            if (decisions.incrementAndGet() <= 5) {
+                logger.info("Riptide launch sent: level " + level + ", " + (isCustom(data) ? "custom" : "vanilla")
+                        + " trident, swimming " + self.getFlag(EntityFlag.SWIMMING) + ", pitch " + self.getPitch());
+            }
             return;
         }
     }
@@ -138,14 +140,27 @@ public final class GeyserCustomRiptide implements AutoCloseable {
 
         @SuppressWarnings("unchecked")
         @Override public void translate(GeyserSession session, ClientboundSetEntityDataPacket packet) {
-            ((PacketTranslator<ClientboundSetEntityDataPacket>) original).translate(session, packet);
+            SessionPlayerEntity self = session.getPlayerEntity();
+            boolean own = false, clientStarted = false;
             try {
-                after(session, packet);
+                own = self != null && session.getEntityCache().getEntityByJavaId(packet.getEntityId()) == self;
+                clientStarted = own && self.getFlag(EntityFlag.DAMAGE_NEARBY_MOBS);
             } catch (RuntimeException | LinkageError failure) {
-                if (failureLogged.compareAndSet(false, true)) {
-                    logger.log(Level.WARNING, "Could not launch a Bedrock player using a custom Riptide trident; the "
-                            + "player only spins. Further failures are not logged.", failure);
-                }
+                logFailure(failure);
+            }
+            ((PacketTranslator<ClientboundSetEntityDataPacket>) original).translate(session, packet);
+            if (!own) return;
+            try {
+                after(session, self, clientStarted);
+            } catch (RuntimeException | LinkageError failure) {
+                logFailure(failure);
+            }
+        }
+
+        private void logFailure(Throwable failure) {
+            if (failureLogged.compareAndSet(false, true)) {
+                logger.log(Level.WARNING, "Could not launch a Bedrock player using a Riptide trident; the player may "
+                        + "only spin. Further failures are not logged.", failure);
             }
         }
 

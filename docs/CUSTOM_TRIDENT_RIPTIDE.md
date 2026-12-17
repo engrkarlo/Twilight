@@ -25,9 +25,25 @@ Geyser's enchantment helpers or registries, which differ between Geyser builds (
 `NoSuchMethodError` on newer builds). An enchantment applied in an anvil, from a loot table or by a plugin is read
 the same way.
 
-Vanilla tridents, tridents without Riptide, thrown tridents, other players and every Geyser packet stay as they
-were. A failure is logged once and leaves the player spinning as before. `/twilight diagnose` lists the layer as
+Tridents without Riptide, thrown tridents, other players and every Geyser packet stay as they were. A vanilla
+trident is launched only when its Bedrock client did not start the spin attack itself (see "Water"). A failure is logged once and leaves the player spinning as before. `/twilight diagnose` lists the layer as
 "custom trident riptide". There is no setting and no pack rebuild.
+
+## Water
+
+In water neither a vanilla nor a custom trident propelled the player. Twilight has no water or swimming movement
+code, and the Geyser spin attack and input handling I read has none that depends on water (the swimming pose only
+outranks the spin pose), so the cause is not in the pack compiler. I did not read all of Geyser's movement code. Geyser's tracker lists the same for
+vanilla tridents on Geyser 2.12.1 with Bedrock 26.65 (issue 6939, open), which means the Bedrock client does not
+always launch itself. What Twilight can see is the order of events: a client that launches itself sets the spin
+attack flag (`START_SPIN_ATTACK`) before the Java server answers, while the Java server's own flag arrives with the
+entity data. So the bridge launches whenever the spin attack starts with the Java server's entity data, whatever the
+trident: a client that already started it is not pushed again, and one that did not (custom item, or a vanilla one
+that fails) gets the launch. The first five launches of a run are logged as "Riptide launch sent", with the level,
+the trident kind and whether the player was swimming.
+
+Not confirmed in game yet: that this fixes water, and that no client is pushed twice. If it is pushed twice or water
+still fails, the logged lines say what the bridge saw.
 
 ## Limits
 
@@ -69,7 +85,23 @@ Vanilla trident'ler, Riptide'sız trident'ler, atılan trident'ler, diğer oyunc
 olduğu gibi kalır. Hata bir kez günlüğe yazılır ve oyuncu eskisi gibi döner. `/twilight diagnose` katmanı "custom
 trident riptide" olarak listeler. Ayar ve paket yeniden derlemesi yoktur.
 
-### Sınırlar
+### Su
+
+Suda ne vanilla ne de özel trident oyuncuyu fırlatıyordu. Twilight'ta su veya yüzme hareket kodu yoktur; okuduğum
+Geyser dönme saldırısı ve girdi kodunda da suya bağlı bir şey yoktur (yüzme duruşu yalnızca dönme duruşundan önce
+gelir); bu yüzden neden paket derleyicide değildir. Geyser'ın tüm hareket kodunu okumadım. Geyser'ın takipçisi, Geyser 2.12.1
+ve Bedrock 26.65'te vanilla trident'ler için aynısını listeler (6939, açık): Bedrock istemcisi her zaman kendini
+fırlatmaz. Twilight'ın görebildiği olayların sırasıdır: kendini fırlatan istemci, Java sunucusu yanıt vermeden önce
+dönme saldırısı bayrağını (`START_SPIN_ATTACK`) ayarlar; Java sunucusunun kendi bayrağı ise varlık verisiyle gelir.
+Bu yüzden köprü, trident ne olursa olsun, dönme saldırısı Java sunucusunun varlık verisiyle başladığında fırlatır:
+bunu zaten başlatmış bir istemci tekrar itilmez, başlatmayan (özel eşya veya başarısız olan vanilla) fırlatma alır.
+Bir çalışmanın ilk beş fırlatması "Riptide launch sent" olarak seviye, trident türü ve yüzme durumuyla günlüğe
+yazılır.
+
+Oyun içinde henüz doğrulanmadı: bunun suyu düzelttiği ve hiçbir istemcinin iki kez itilmediği. İki kez itilirse veya
+su hâlâ çalışmazsa, günlük satırları köprünün ne gördüğünü söyler.
+
+## Sınırlar
 
 - Java, yerdeki oyuncuyu fırlatmadan önce 1,2 blok kaldırır; Twilight yalnızca fırlatmayı gönderir.
 - Güç vanilla formülüdür; Riptide büyüsünü değiştiren bir datapack okunmaz.

@@ -4,6 +4,39 @@
 
 All notable changes in Twilight are documented here.
 
+## 1.0.6-dev-2 - development
+
+A development build from the `engrkarlo/Twilight` fork (branch `fixcustom_tridents_riptide_enchantment`), not a
+release. The stable release stays 1.0.5.
+
+### Fixed
+
+- Custom tridents with Riptide now launch Bedrock players. A custom trident (an item of a content plugin or a
+  datapack with a trident base) reaches Bedrock as a Geyser custom item, and the Bedrock client launches itself for
+  Riptide only with the real `minecraft:trident`. In rain or water such a trident therefore only made the player
+  spin in place; the launch Java applies never happened. When the Java server starts the spin attack of a player
+  holding a Riptide trident that Geyser sends as a custom item, Twilight now sends the launch Java computes
+  (`3 * (1 + level) / 4` blocks per tick along the look direction: 1.5, 2.25 and 3.0 for Riptide I to III) as a
+  motion packet, so the player is propelled while the spin pose plays, as on Java. The bridge sits in the shared
+  Geyser layer, so it works with Geyser on a backend (`Twilight.jar`) and with Geyser on a proxy
+  (`TwilightProxy.jar`).
+- Nothing else about tridents changes: vanilla tridents (Bedrock launches those itself, also with a custom one in
+  the other hand), tridents without Riptide, other players, thrown tridents and every packet Geyser translates are
+  left as they were. A failure is logged once and leaves the player spinning as before. `/twilight diagnose` lists
+  the new layer as "custom trident riptide".
+
+### Changed
+
+- Version 1.0.6-dev-2.
+- The build workflow now builds both modules and uploads two artifacts: `Twilight.jar` for Geyser-Spigot servers
+  and `TwilightProxy.jar` for Velocity and BungeeCord networks, each with its SHA-256 file. A tagged build attaches
+  both to the pre-release.
+
+### Tests
+
+- `RiptideLaunchTest` covers the Riptide strength per level, the launch direction for yaw and pitch as Java
+  computes it, and that the speed does not depend on the angle.
+
 ## 1.0.6-dev-1 - development
 
 A development build from the `engrkarlo/Twilight` fork (branch `feat/bundled-bedrock-packs`), not a release. The
@@ -527,6 +560,39 @@ First public beta of Twilight and twilight-proxy.
 ### Değişiklik günlüğü
 
 Twilight'taki tüm önemli değişiklikler burada belgelenir.
+
+#### 1.0.6-dev-2 - geliştirme
+
+`engrkarlo/Twilight` fork'undan (`fixcustom_tridents_riptide_enchantment` dalı) bir geliştirme sürümüdür, resmi
+sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
+
+##### Düzeltilenler
+
+- Riptide büyülü özel trident'ler artık Bedrock oyuncularını fırlatıyor. Özel bir trident (içerik eklentisinin veya
+  datapack'in trident tabanlı eşyası) Bedrock'a Geyser özel eşyası olarak gider ve Bedrock istemcisi Riptide için
+  yalnızca gerçek `minecraft:trident` ile kendini fırlatır. Bu yüzden yağmurda veya suda böyle bir trident oyuncuyu
+  sadece olduğu yerde döndürüyordu; Java'nın uyguladığı fırlatma hiç olmuyordu. Java sunucusu, Geyser'ın özel eşya
+  olarak gönderdiği Riptide'lı bir trident tutan oyuncunun dönme saldırısını başlattığında, Twilight artık Java'nın
+  hesapladığı fırlatmayı (bakış yönünde tick başına `3 * (1 + seviye) / 4` blok: Riptide I-III için 1,5, 2,25 ve
+  3,0) hareket paketi olarak gönderir; oyuncu dönme animasyonu sırasında Java'daki gibi ileri fırlar. Köprü ortak
+  Geyser katmanındadır; Geyser'ın bir backend'de (`Twilight.jar`) ve bir proxy'de (`TwilightProxy.jar`) çalıştığı
+  kurulumlarda çalışır.
+- Trident'lerle ilgili başka hiçbir şey değişmez: vanilla trident'ler (Bedrock bunları kendisi fırlatır, diğer elde
+  özel bir trident olsa bile), Riptide'sız trident'ler, diğer oyuncular, atılan trident'ler ve Geyser'ın çevirdiği
+  tüm paketler olduğu gibi kalır. Bir hata bir kez günlüğe yazılır ve oyuncu eskisi gibi dönmeye devam eder.
+  `/twilight diagnose` yeni katmanı "custom trident riptide" olarak listeler.
+
+##### Değişenler
+
+- Sürüm 1.0.6-dev-2.
+- Derleme iş akışı artık iki modülü de derler ve iki çıktı yükler: Geyser-Spigot sunucuları için `Twilight.jar` ve
+  Velocity ile BungeeCord ağları için `TwilightProxy.jar`; her biri SHA-256 dosyasıyla gelir. Etiketli bir derleme
+  ikisini de ön sürüme ekler.
+
+##### Testler
+
+- `RiptideLaunchTest` seviye başına Riptide gücünü, Java'nın hesapladığı gibi yaw ve pitch için fırlatma yönünü ve
+  hızın açıya bağlı olmadığını sınar.
 
 #### 1.0.6-dev-1 - geliştirme
 

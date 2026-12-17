@@ -1,6 +1,27 @@
-# Twilight 1.0.6-dev-1 - development
+# Twilight 1.0.6-dev-2 - development
 
 > Türkçe: [aşağıda](#türkçe)
+
+A development build from the `engrkarlo/Twilight` fork, not a release. The stable release stays 1.0.5.
+
+**Riptide works on custom tridents.** A custom trident enchanted with Riptide used to make a Bedrock player spin in
+place in rain or water without moving. The Bedrock client launches itself for Riptide only with the real
+`minecraft:trident`, and a custom trident reaches it as a Geyser custom item. When the Java server starts the spin
+attack of a player holding such a trident, Twilight now sends the launch Java applies (1.5, 2.25 or 3.0 blocks per
+tick along the look direction for Riptide I to III), so the player is propelled and turns toward the throw
+direction, as on Java. It works with Geyser on a backend and with Geyser on a proxy. Vanilla tridents, tridents
+without Riptide, thrown tridents and other players are not touched; `/twilight diagnose` shows the layer as
+"custom trident riptide".
+
+**Two build artifacts.** The build workflow now uploads `Twilight.jar` (Geyser-Spigot servers) and
+`TwilightProxy.jar` (Velocity and BungeeCord), each with a SHA-256 file.
+
+**Upgrade.** Replace the JAR on the server or proxy running Geyser (both JARs on a proxy network, as before) and
+restart it. No setting, no rebuild of the pack.
+
+---
+
+## Twilight 1.0.6-dev-1 - development
 
 A development build from the `engrkarlo/Twilight` fork, not a release. The stable release stays 1.0.5.
 
@@ -648,6 +669,26 @@ Geyser 2.11.3; other Geyser core versions require validation.
 ---
 
 ## Türkçe
+
+### Twilight 1.0.6-dev-2 - geliştirme sürümü
+
+`engrkarlo/Twilight` fork'undan bir geliştirme sürümüdür, resmi sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
+
+**Riptide özel trident'lerde çalışır.** Riptide büyülü özel bir trident, yağmurda veya suda Bedrock oyuncusunu
+yerinden kıpırdatmadan döndürüyordu. Bedrock istemcisi Riptide için yalnızca gerçek `minecraft:trident` ile
+kendini fırlatır; özel trident ona Geyser özel eşyası olarak gider. Java sunucusu böyle bir trident tutan oyuncunun
+dönme saldırısını başlattığında Twilight artık Java'nın uyguladığı fırlatmayı gönderir (Riptide I-III için bakış
+yönünde tick başına 1,5, 2,25 veya 3,0 blok); oyuncu Java'daki gibi ileri fırlar ve atış yönüne döner. Geyser'ın
+backend'de veya proxy'de çalıştığı kurulumlarda çalışır. Vanilla trident'lere, Riptide'sız trident'lere, atılan
+trident'lere ve diğer oyunculara dokunulmaz; `/twilight diagnose` katmanı "custom trident riptide" olarak gösterir.
+
+**İki derleme çıktısı.** Derleme iş akışı artık `Twilight.jar` (Geyser-Spigot sunucuları) ve `TwilightProxy.jar`
+(Velocity ve BungeeCord) yükler; her biri SHA-256 dosyasıyla gelir.
+
+**Yükseltme.** Geyser'ı çalıştıran sunucudaki veya proxy'deki JAR'ı değiştirip yeniden başlatın (proxy ağında
+eskisi gibi iki JAR). Ayar veya paket yeniden derlemesi gerekmez.
+
+---
 
 ### Twilight 1.0.6-dev-1 - geliştirme sürümü
 

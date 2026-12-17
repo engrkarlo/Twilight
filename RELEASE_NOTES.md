@@ -11,7 +11,11 @@ attack of a player holding such a trident, Twilight now sends the launch Java ap
 tick along the look direction for Riptide I to III), so the player is propelled and turns toward the throw
 direction, as on Java. It works with Geyser on a backend and with Geyser on a proxy. Vanilla tridents, tridents
 without Riptide, thrown tridents and other players are not touched; `/twilight diagnose` shows the layer as
-"custom trident riptide".
+"custom trident riptide". The Riptide level is read from the Bedrock item Geyser builds, so it does not depend on
+a Geyser build's internals, and a vanilla Riptide enchantment applied in an anvil works like any other.
+
+**Tested.** In game on Geyser-Spigot with a Bedrock client in rain: a custom trident with an anvil-applied Riptide
+now propels and turns the player like a vanilla one. The proxy build shares the code and is not yet tested in game.
 
 **Two build artifacts.** The build workflow now uploads `Twilight.jar` (Geyser-Spigot servers) and
 `TwilightProxy.jar` (Velocity and BungeeCord), each with a SHA-256 file.
@@ -681,6 +685,12 @@ dönme saldırısını başlattığında Twilight artık Java'nın uyguladığı
 yönünde tick başına 1,5, 2,25 veya 3,0 blok); oyuncu Java'daki gibi ileri fırlar ve atış yönüne döner. Geyser'ın
 backend'de veya proxy'de çalıştığı kurulumlarda çalışır. Vanilla trident'lere, Riptide'sız trident'lere, atılan
 trident'lere ve diğer oyunculara dokunulmaz; `/twilight diagnose` katmanı "custom trident riptide" olarak gösterir.
+Riptide seviyesi Geyser'ın oluşturduğu Bedrock eşyasından okunur; bu yüzden bir Geyser sürümünün iç yapısına bağlı
+değildir ve örste uygulanan vanilla Riptide büyüsü diğerleri gibi çalışır.
+
+**Denendi.** Oyun içinde Geyser-Spigot ile, yağmurda Bedrock istemcisiyle: örste Riptide uygulanmış özel bir
+trident artık oyuncuyu vanilla trident gibi fırlatır ve döndürür. Proxy derlemesi aynı kodu paylaşır, oyun içinde
+henüz denenmedi.
 
 **İki derleme çıktısı.** Derleme iş akışı artık `Twilight.jar` (Geyser-Spigot sunucuları) ve `TwilightProxy.jar`
 (Velocity ve BungeeCord) yükler; her biri SHA-256 dosyasıyla gelir.

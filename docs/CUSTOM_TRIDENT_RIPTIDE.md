@@ -19,6 +19,12 @@ starts, the first trident with Riptide in the main hand, then the off hand, is a
 as a Bedrock item other than `minecraft:trident`, Twilight sends a motion packet with the launch Java computes:
 the look direction times `3 * (1 + level) / 4` blocks per tick (1.5, 2.25 and 3.0 for Riptide I to III).
 
+The Riptide level and the "is it a custom item" check both come from the Bedrock item that Geyser builds for the
+held trident: its `ench` list (Riptide is Bedrock enchantment 30) and its item identifier. Twilight does not call
+Geyser's enchantment helpers or registries, which differ between Geyser builds (an early version that did threw
+`NoSuchMethodError` on newer builds). An enchantment applied in an anvil, from a loot table or by a plugin is read
+the same way.
+
 Vanilla tridents, tridents without Riptide, thrown tridents, other players and every Geyser packet stay as they
 were. A failure is logged once and leaves the player spinning as before. `/twilight diagnose` lists the layer as
 "custom trident riptide". There is no setting and no pack rebuild.
@@ -27,6 +33,12 @@ were. A failure is logged once and leaves the player spinning as before. `/twili
 
 - Java lifts a grounded player by 1.2 blocks before the launch; Twilight sends the launch only.
 - The strength is vanilla's formula; a datapack that changes the Riptide enchantment is not read.
+
+## Tested
+
+In game on Geyser-Spigot with a Bedrock client in rain: a custom trident with an anvil-applied Riptide enchantment
+propels the player and turns them toward the throw direction like a vanilla Riptide trident. The proxy build shares
+the code; it is not yet tested in game. Unit tests cover the launch numbers (`RiptideLaunchTest`).
 
 ## Türkçe
 
@@ -48,6 +60,11 @@ dönme saldırısı başladığında, ana elde (sonra yan elde) Riptide'lı ilk 
 paketi olarak gönderir: bakış yönü çarpı tick başına `3 * (1 + seviye) / 4` blok (Riptide I-III için 1,5, 2,25 ve
 3,0).
 
+Riptide seviyesi ve "özel eşya mı" denetimi, Geyser'ın tutulan trident için oluşturduğu Bedrock eşyasından gelir:
+`ench` listesi (Riptide'ın Bedrock büyü numarası 30) ve eşya kimliği. Twilight, Geyser sürümleri arasında değişen
+büyü yardımcılarını veya kayıt defterlerini çağırmaz (bunu yapan ilk sürüm yeni sürümlerde `NoSuchMethodError`
+veriyordu). Örste, ganimet tablosundan veya eklentiyle uygulanan büyü de aynı şekilde okunur.
+
 Vanilla trident'ler, Riptide'sız trident'ler, atılan trident'ler, diğer oyuncular ve Geyser'ın tüm paketleri
 olduğu gibi kalır. Hata bir kez günlüğe yazılır ve oyuncu eskisi gibi döner. `/twilight diagnose` katmanı "custom
 trident riptide" olarak listeler. Ayar ve paket yeniden derlemesi yoktur.
@@ -56,3 +73,9 @@ trident riptide" olarak listeler. Ayar ve paket yeniden derlemesi yoktur.
 
 - Java, yerdeki oyuncuyu fırlatmadan önce 1,2 blok kaldırır; Twilight yalnızca fırlatmayı gönderir.
 - Güç vanilla formülüdür; Riptide büyüsünü değiştiren bir datapack okunmaz.
+
+### Denendi
+
+Oyun içinde Geyser-Spigot ile, yağmurda Bedrock istemcisiyle: örste Riptide büyüsü uygulanmış özel bir trident
+oyuncuyu vanilla Riptide trident'i gibi fırlatır ve atış yönüne döndürür. Proxy derlemesi aynı kodu paylaşır;
+oyun içinde henüz denenmedi. Fırlatma sayıları birim testlerle (`RiptideLaunchTest`) sınanır.

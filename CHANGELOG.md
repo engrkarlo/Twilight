@@ -20,6 +20,12 @@ release. The stable release stays 1.0.5.
   motion packet, so the player is propelled while the spin pose plays, as on Java. The bridge sits in the shared
   Geyser layer, so it works with Geyser on a backend (`Twilight.jar`) and with Geyser on a proxy
   (`TwilightProxy.jar`).
+- The Riptide level and the check that the item is a custom one are read from the Bedrock item that Geyser builds
+  for the trident (its `ench` list, where Riptide is Bedrock enchantment 30, and its item identifier), not from a
+  Geyser helper, so they do not depend on how a Geyser build stores Java's enchantment registry. A first version used
+  Geyser's `ItemUtils.getEnchantmentLevel`, which newer Geyser builds no longer have; it threw `NoSuchMethodError`
+  on launch and the player only spun. A vanilla Riptide enchantment put on a custom trident in an anvil is read the
+  same way as any other source.
 - Nothing else about tridents changes: vanilla tridents (Bedrock launches those itself, also with a custom one in
   the other hand), tridents without Riptide, other players, thrown tridents and every packet Geyser translates are
   left as they were. A failure is logged once and leaves the player spinning as before. `/twilight diagnose` lists
@@ -37,6 +43,9 @@ release. The stable release stays 1.0.5.
 - Documentation: [CUSTOM_TRIDENT_RIPTIDE.md](https://github.com/engrkarlo/Twilight/blob/master/docs/CUSTOM_TRIDENT_RIPTIDE.md) explains the cause, the fix and its limits; the acceptance list in `docs/VALIDATION.md` now includes Riptide with a custom trident.
 - `RiptideLaunchTest` covers the Riptide strength per level, the launch direction for yaw and pitch as Java
   computes it, and that the speed does not depend on the angle.
+- In game (Geyser-Spigot, Bedrock client, rain): a custom trident with the vanilla Riptide enchantment applied in an
+  anvil now propels the player and turns them toward the throw direction like a vanilla Riptide trident. The proxy
+  build shares the code but is not yet tested in game.
 
 ## 1.0.6-dev-1 - development
 
@@ -578,6 +587,12 @@ sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
   3,0) hareket paketi olarak gönderir; oyuncu dönme animasyonu sırasında Java'daki gibi ileri fırlar. Köprü ortak
   Geyser katmanındadır; Geyser'ın bir backend'de (`Twilight.jar`) ve bir proxy'de (`TwilightProxy.jar`) çalıştığı
   kurulumlarda çalışır.
+- Riptide seviyesi ve eşyanın özel olduğu denetimi, Geyser'ın trident için oluşturduğu Bedrock eşyasından okunur
+  (`ench` listesi; Riptide'ın Bedrock büyü numarası 30, ve eşya kimliği), bir Geyser yardımcısından değil; bu yüzden
+  bir Geyser sürümünün Java büyü kayıt defterini nasıl sakladığına bağlı değildir. İlk sürüm, yeni Geyser
+  sürümlerinde artık olmayan `ItemUtils.getEnchantmentLevel` yöntemini kullanıyordu; fırlatmada
+  `NoSuchMethodError` veriyor ve oyuncu yalnızca dönüyordu. Özel bir trident'e örste uygulanan vanilla Riptide
+  büyüsü de diğer kaynaklar gibi okunur.
 - Trident'lerle ilgili başka hiçbir şey değişmez: vanilla trident'ler (Bedrock bunları kendisi fırlatır, diğer elde
   özel bir trident olsa bile), Riptide'sız trident'ler, diğer oyuncular, atılan trident'ler ve Geyser'ın çevirdiği
   tüm paketler olduğu gibi kalır. Bir hata bir kez günlüğe yazılır ve oyuncu eskisi gibi dönmeye devam eder.
@@ -595,6 +610,9 @@ sürüm değildir. Kararlı sürüm 1.0.5 olarak kalır.
 - Belgeler: [CUSTOM_TRIDENT_RIPTIDE.md](https://github.com/engrkarlo/Twilight/blob/master/docs/CUSTOM_TRIDENT_RIPTIDE.md) nedeni, düzeltmeyi ve sınırlarını açıklar; `docs/VALIDATION.md` kabul listesine özel trident ile Riptide eklendi.
 - `RiptideLaunchTest` seviye başına Riptide gücünü, Java'nın hesapladığı gibi yaw ve pitch için fırlatma yönünü ve
   hızın açıya bağlı olmadığını sınar.
+- Oyun içi (Geyser-Spigot, Bedrock istemcisi, yağmur): örste vanilla Riptide büyüsü uygulanmış özel bir trident
+  artık oyuncuyu ileri fırlatır ve atış yönüne döndürür, tıpkı vanilla Riptide trident'i gibi. Proxy derlemesi aynı
+  kodu paylaşır ama oyun içinde henüz denenmedi.
 
 #### 1.0.6-dev-1 - geliştirme
 

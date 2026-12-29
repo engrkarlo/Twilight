@@ -61,7 +61,7 @@ class GeyserResourcePackRegistrationTest {
     }
 
     public static final class FailingEvent {
-        public void register(ResourcePack pack, Object... options) {
+        public void register(String pack, Object... options) {
             throw new IllegalArgumentException("pack rejected");
         }
     }

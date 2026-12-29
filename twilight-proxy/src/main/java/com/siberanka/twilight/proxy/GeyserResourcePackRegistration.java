@@ -29,7 +29,7 @@ final class GeyserResourcePackRegistration {
                 .filter(method -> {
                     Class<?>[] parameters = method.getParameterTypes();
                     return parameters.length == 1 && parameters[0] == packType
-                            || parameters.length == 2 && parameters[0] == ResourcePack.class
+                            || parameters.length == 2 && parameters[0] == packType
                             && parameters[1].isArray() && method.isVarArgs();
                 })
                 .findFirst()

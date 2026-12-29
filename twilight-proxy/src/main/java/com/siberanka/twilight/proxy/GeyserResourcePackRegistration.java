@@ -4,8 +4,6 @@
  */
 package com.siberanka.twilight.proxy;
 
-import org.geysermc.geyser.api.pack.ResourcePack;
-
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -25,12 +23,12 @@ final class GeyserResourcePackRegistration {
     private GeyserResourcePackRegistration() {
     }
 
-    static void register(Class<?> eventApi, Object event, ResourcePack pack) {
+    static void register(Class<?> eventApi, Class<?> packType, Object event, Object pack) {
         Method register = Arrays.stream(eventApi.getMethods())
                 .filter(method -> method.getName().equals("register"))
                 .filter(method -> {
                     Class<?>[] parameters = method.getParameterTypes();
-                    return parameters.length == 1 && parameters[0] == ResourcePack.class
+                    return parameters.length == 1 && parameters[0] == packType
                             || parameters.length == 2 && parameters[0] == ResourcePack.class
                             && parameters[1].isArray() && method.isVarArgs();
                 })

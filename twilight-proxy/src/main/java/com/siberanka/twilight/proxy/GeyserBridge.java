@@ -54,7 +54,7 @@ final class GeyserBridge implements Sessions {
             GeyserEvents.subscribe(bridge.registrar, SessionLoadResourcePacksEvent.class, event -> {
                 GeyserConnection connection = event.connection();
                 core.packFor(connection.xuid()).ifPresent(pack -> {
-                    GeyserResourcePackRegistration.register(SessionLoadResourcePacksEvent.class, event, bridge.loaded(pack));
+                    GeyserResourcePackRegistration.register(SessionLoadResourcePacksEvent.class, ResourcePack.class, event, bridge.loaded(pack));
                     bridge.remember(connection.xuid(), pack);
                 });
             });

@@ -15,13 +15,13 @@ val adventureObjects by configurations.creating
 dependencies {
     adventureObjects("net.kyori:adventure-api:5.2.0")
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
-    compileOnly("org.geysermc.geyser:api:2.11.2-SNAPSHOT")
+    compileOnly("org.geysermc.geyser:api:2.13.0-SNAPSHOT")
     // Item-display translation is not exposed by Geyser's public API yet.
     // Pin the adapter to a reviewed core build; never bundle Geyser classes.
     compileOnly("org.geysermc.geyser:core:2.11.3-20260925.135253-13")
     // Bukkit's YAML for the configuration checks.
     testImplementation("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT") { isTransitive = false }
-    testImplementation("org.geysermc.geyser:api:2.11.2-SNAPSHOT") { isTransitive = false }
+    testImplementation("org.geysermc.geyser:api:2.13.0-SNAPSHOT") { isTransitive = false }
     testRuntimeOnly("net.md-5:bungeecord-chat:1.20-R0.2-deprecated+build.19") { isTransitive = false }
     testImplementation("org.yaml:snakeyaml:2.2")
     testImplementation("com.google.guava:guava:33.3.1-jre") { isTransitive = false }

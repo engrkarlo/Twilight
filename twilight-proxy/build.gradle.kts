@@ -14,7 +14,6 @@ dependencies {
     compileOnly("com.velocitypowered:velocity-api:3.3.0-SNAPSHOT")
     compileOnly("net.md-5:bungeecord-api:1.21-R0.1")
     compileOnly("org.geysermc.geyser:api:2.13.0-SNAPSHOT")
-    testImplementation("org.geysermc.geyser:api:2.13.0-SNAPSHOT") { isTransitive = false }
     // Twilight's text layout and loading protection run on the proxy's Geyser through its core classes,
     // like on a backend's own Geyser. Pinned to the reviewed core build; never bundled.
     compileOnly("org.geysermc.geyser:core:2.11.3-20260925.135253-13") {

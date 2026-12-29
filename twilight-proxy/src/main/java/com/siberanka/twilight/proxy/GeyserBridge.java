@@ -40,7 +40,6 @@ final class GeyserBridge implements Sessions {
      * own start-up event, which may run after twilight-proxy's): until then the result asks to try again. A
      * failure after the first listener was registered removes it again, so nothing is left half attached.
      */
-    @SuppressWarnings("deprecation") // register(ResourcePack) is the form every Geyser 2.x accepts
     static Attach attach(Object owner, ProxyCore core) {
         GeyserApi api;
         try {
@@ -55,7 +54,7 @@ final class GeyserBridge implements Sessions {
             GeyserEvents.subscribe(bridge.registrar, SessionLoadResourcePacksEvent.class, event -> {
                 GeyserConnection connection = event.connection();
                 core.packFor(connection.xuid()).ifPresent(pack -> {
-                    event.register(bridge.loaded(pack));
+                    GeyserResourcePackRegistration.register(SessionLoadResourcePacksEvent.class, ResourcePack.class, event, bridge.loaded(pack));
                     bridge.remember(connection.xuid(), pack);
                 });
             });

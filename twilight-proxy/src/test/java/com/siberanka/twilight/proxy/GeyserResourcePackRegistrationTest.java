@@ -67,7 +67,7 @@ class GeyserResourcePackRegistrationTest {
     }
 
     public static final class UnsupportedEvent {
-        public void register(String ignored) {
+        public void register(Integer ignored) {
         }
     }
 }

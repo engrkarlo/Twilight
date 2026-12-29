@@ -1,6 +1,5 @@
 package com.siberanka.twilight.proxy;
 
-import org.geysermc.geyser.api.pack.ResourcePack;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -10,7 +9,7 @@ class GeyserResourcePackRegistrationTest {
     void supportsTheLegacyBooleanRegistrationMethod() {
         LegacyEvent event = new LegacyEvent();
 
-        GeyserResourcePackRegistration.register(LegacyEvent.class, event, null);
+        GeyserResourcePackRegistration.register(LegacyEvent.class, String.class, event, "pack");
 
         assertTrue(event.registered);
     }
@@ -19,7 +18,7 @@ class GeyserResourcePackRegistrationTest {
     void supportsTheCurrentVoidRegistrationMethodWithOptionalArguments() {
         CurrentEvent event = new CurrentEvent();
 
-        GeyserResourcePackRegistration.register(CurrentEvent.class, event, null);
+        GeyserResourcePackRegistration.register(CurrentEvent.class, String.class, event, "pack");
 
         assertTrue(event.registered);
         assertNotNull(event.options);
@@ -31,7 +30,7 @@ class GeyserResourcePackRegistrationTest {
         FailingEvent event = new FailingEvent();
 
         IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
-                () -> GeyserResourcePackRegistration.register(FailingEvent.class, event, null));
+                () -> GeyserResourcePackRegistration.register(FailingEvent.class, String.class, event, "pack"));
 
         assertEquals("pack rejected", failure.getMessage());
     }
@@ -39,13 +38,13 @@ class GeyserResourcePackRegistrationTest {
     @Test
     void reportsUnsupportedApiSignaturesClearly() {
         assertThrows(IllegalStateException.class,
-                () -> GeyserResourcePackRegistration.register(UnsupportedEvent.class, new UnsupportedEvent(), null));
+                () -> GeyserResourcePackRegistration.register(UnsupportedEvent.class, String.class, new UnsupportedEvent(), "pack"));
     }
 
     public static final class LegacyEvent {
         boolean registered;
 
-        public boolean register(ResourcePack pack) {
+        public boolean register(String pack) {
             registered = true;
             return true;
         }
@@ -55,7 +54,7 @@ class GeyserResourcePackRegistrationTest {
         boolean registered;
         Object[] options;
 
-        public void register(ResourcePack pack, Object... options) {
+        public void register(String pack, Object... options) {
             registered = true;
             this.options = options;
         }
